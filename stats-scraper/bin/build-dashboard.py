@@ -485,6 +485,33 @@ DATA = {
 }
 DATA["linkedin"], DATA["substack"] = load_stats()
 
+# Header timers. "last" = when the free sources (GitHub, live site counts,
+# Chrome Web Store) last refreshed, from their own "updated" times above, so
+# it moves only when a pull succeeds. "next" = when systemd will next fire the
+# hourly pull (its random delay included), read from the timer itself; "every"
+# lets an open page roll the countdown forward once that time has passed.
+DASHBOARD_SERVER = os.environ.get("OAT_DASHBOARD_SERVER") or "http://127.0.0.1:8790/"
+
+
+def load_refresh():
+    last = [DATA["github"].get("updated"), (DATA["site"].get("live") or {}).get("fetched"), DATA["cws"].get("updated")]
+    last = [t for t in last if t]
+    out = {"last": max(last) if last else None, "next": None, "every": None, "server": DASHBOARD_SERVER}
+    try:
+        show = subprocess.run(
+            ["systemctl", "--user", "show", "stats-hourly.timer", "-p", "NextElapseUSecRealtime",
+             "-p", "TimersCalendar", "--timestamp=unix"],
+            capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return out
+    m = re.search(r"^NextElapseUSecRealtime=@(\d+)", show, re.M)
+    if m:
+        out["next"] = datetime.fromtimestamp(int(m.group(1)), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if re.search(r"OnCalendar=\*-\*-\* \*:00:00\b", show):
+        out["every"] = 3600
+    return out
+
+
 # "Data through" = the freshest date across all sources, NOT wall-clock time.
 # The per-panel "updated" times are when each source last refreshed (file
 # mtimes, the export's last_run), so the file changes whenever a source does;
@@ -498,6 +525,7 @@ if DATA["cws"].get("through"):
     _dates.append(DATA["cws"]["through"])
 _dates = [d for d in _dates if d]
 DATA["generated"] = max(_dates) if _dates else datetime.now().strftime("%Y-%m-%d")
+DATA["refresh"] = load_refresh()
 
 HTML = r"""<!doctype html>
 <html lang="en">
@@ -541,6 +569,15 @@ HTML = r"""<!doctype html>
     border:1px solid var(--border);border-radius:8px;padding:5px 11px;min-width:34px}
   .fontctl button:hover{border-color:var(--faint)}
   .sub{color:var(--muted);font-size:13px;margin-top:2px}
+  .timers{color:var(--muted);font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
+  .timers b{color:var(--text);font-weight:620}
+  .ctl{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+  .refresh{font:620 13px/1 inherit;cursor:pointer;background:var(--surface);color:var(--text);
+    border:1px solid var(--border);border-radius:8px;padding:7px 12px}
+  .refresh:hover:not(:disabled){border-color:var(--faint)}
+  .refresh:disabled{cursor:default;color:var(--faint)}
+  .rmsg{font-size:12px;color:var(--muted);max-width:360px;text-align:right;white-space:pre-wrap}
+  .rmsg.err{color:var(--p0)}
   .grid{max-width:1200px;margin:0 auto;padding:16px;display:grid;gap:16px;
     grid-template-columns:repeat(2,minmax(0,1fr))}
   @media (max-width:760px){.grid{grid-template-columns:1fr}}
@@ -615,10 +652,15 @@ HTML = r"""<!doctype html>
   <div>
     <h1>OAT Dashboard</h1>
     <div class="sub" id="sub"></div>
+    <div class="timers" id="timers"></div>
   </div>
-  <div class="fontctl">
-    <button id="fdn" title="Smaller text" aria-label="Smaller text">A&minus;</button>
-    <button id="fup" title="Larger text" aria-label="Larger text">A+</button>
+  <div class="ctl">
+    <div class="fontctl">
+      <button class="refresh" id="refresh" hidden title="Pull GitHub, GoatCounter and Chrome Web Store now, then rebuild">Refresh now</button>
+      <button id="fdn" title="Smaller text" aria-label="Smaller text">A&minus;</button>
+      <button id="fup" title="Larger text" aria-label="Larger text">A+</button>
+    </div>
+    <div class="rmsg" id="rmsg"></div>
   </div>
 </header>
 <div class="grid" id="grid"></div>
@@ -946,7 +988,51 @@ if(cw.empty){
 }
 
 document.getElementById('foot').textContent=
-  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday LinkedIn/Substack pull. Ages are measured from when you open the page. Data stays on this machine.';
+  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday LinkedIn/Substack pull. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
+
+// Header timers: time since the free sources last refreshed (counting up) and
+// until the hourly timer next fires (counting down), both from DATA.refresh.
+(function(){
+  const r=DATA.refresh||{}, el=document.getElementById('timers');
+  const last=r.last?new Date(r.last):null, every=(r.every||0)*1000;
+  let next=r.next?new Date(r.next):null;
+  const pad=n=>String(n).padStart(2,'0');
+  function since(){ if(!last) return 'unknown';
+    const m=Math.max(0,Math.floor((Date.now()-last)/60000));
+    return m<1?'just now':m<60?m+' min ago':m<48*60?Math.floor(m/60)+' h '+(m%60)+' min ago':Math.floor(m/1440)+' days ago'; }
+  function until(){ if(!next) return 'unknown';
+    let approx=false;
+    while(every && next<=Date.now()){ next=new Date(+next+every); approx=true; }
+    const s=Math.max(0,Math.round((next-Date.now())/1000));
+    if(s===0) return 'due now';
+    const h=Math.floor(s/3600), mm=Math.floor(s%3600/60), ss=s%60;
+    return (approx?'~':'')+(h?h+':'+pad(mm):mm)+':'+pad(ss); }
+  function tick(){ el.innerHTML=`Last refresh: <b>${since()}</b> · Next refresh in: <b>${until()}</b>`; }
+  tick(); setInterval(tick,1000);
+})();
+
+// Refresh button: only when served by the local dashboard server (bin/dashboard-server.py),
+// which runs the free pulls and rebuilds. Opened as a file, the page can't start them, so it's hidden.
+(function(){
+  if(!/^https?:$/.test(location.protocol)) return;
+  const b=document.getElementById('refresh'), msg=document.getElementById('rmsg');
+  const say=(t,err)=>{ msg.textContent=t; msg.className='rmsg'+(err?' err':''); };
+  fetch('/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(st=>{
+    if(!st) return;
+    b.hidden=false;
+    if(st.running){ b.disabled=true; b.textContent='Refreshing\u2026'; say('A refresh is already running.'); }
+  }).catch(()=>{});
+  b.onclick=async()=>{
+    b.disabled=true; b.textContent='Refreshing\u2026'; say('Pulling GitHub, GoatCounter and Chrome Web Store\u2026');
+    try{
+      const res=await fetch('/refresh',{method:'POST',headers:{'X-OAT-Refresh':'1'},cache:'no-store'});
+      const body=await res.json().catch(()=>({error:'HTTP '+res.status}));
+      if(res.ok){ location.reload(); return; }
+      say(body.error||('HTTP '+res.status), true);
+    }catch(e){ say('The dashboard server didn\u2019t answer: '+e.message, true); }
+    b.disabled=false; b.textContent='Refresh now';
+  };
+})();
 
 // Font-size control: scales the whole page via CSS zoom; remembered per viewer.
 (function(){

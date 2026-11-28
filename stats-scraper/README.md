@@ -112,6 +112,25 @@ run midway, and it avoids traffic patterns that look automated to LinkedIn.
 binding limit is LinkedIn's automated-access detection against a logged-in
 account.)
 
+### The dashboard page and "Refresh now"
+
+Open **http://127.0.0.1:8790/** (bookmark it). `bin/dashboard-server.py`
+(stdlib only, bound to 127.0.0.1, run by `stats-dashboard-server.service`)
+serves `~/oat-data/stats/dashboard.html` and backs its **Refresh now** button:
+`POST /refresh` runs `bin/stats-manual-refresh.sh`, which pulls only the free
+sources (GitHub traffic, GoatCounter, `cws_stats.py pull --force`) and
+rebuilds without committing. It never runs the LinkedIn/Substack pull. One
+refresh at a time, at most one every 5 minutes (counted from the start of the
+last one, kept in `~/.local/state/stats-scraper/manual-refresh.json`). The
+forced Chrome Web Store pull records `cws.lastForcedRun`, so the guard's
+`cws.lastRun` doesn't move. `/refresh` also needs the page's own
+`X-OAT-Refresh` header, origin and host, so other web pages can't trigger it.
+
+The header shows "Last refresh" (the newest of the free sources' update
+times) and "Next refresh in" (when `stats-hourly.timer` next fires, read from
+systemd at build time). Opened as a file, the page keeps both timers but hides
+the button. Log: `~/.local/state/stats-scraper/logs/manual-YYYY-MM-DD.log`.
+
 ### Install the schedule (new or rebuilt machine)
 
 The three jobs' systemd user units live in [`systemd/`](systemd/):
@@ -143,6 +162,7 @@ The units use `%h` (your home directory), so this repo must be at
 cp ~/dev/oat-tools/stats-scraper/systemd/*.{service,timer} ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now stats-hourly.timer stats-dashboard.timer stats-weekly-pull.timer
+systemctl --user enable --now stats-dashboard-server.service   # the dashboard at http://127.0.0.1:8790/
 systemctl --user disable --now github-traffic.timer 2>/dev/null   # replaced by stats-hourly.timer (2026-11-27)
 loginctl enable-linger "$USER"     # run even when you're not logged in
 systemctl --user list-timers       # check the next run times
