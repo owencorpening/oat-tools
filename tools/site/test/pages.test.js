@@ -205,6 +205,8 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.ok(nf.includes('src="/oat-web/brand/oat-mark.png"'), '404 logo uses an absolute path');
     assert.ok(!nf.includes('part-01') && !nf.includes('rel="canonical"'), '404 lists nothing');
     assert.ok(!files.includes('CNAME'), 'no CNAME file on a github.io address');
+    assert.ok(read(out, 'sitemap.xml').includes('<loc>https://owencorpening.github.io/oat-web/writing/water/part-01/</loc>'), 'sitemap under the project path');
+    assert.ok(!files.includes('robots.txt'), 'no robots.txt when the site is not at the host root');
   } finally {
     img.close();
   }
@@ -218,6 +220,43 @@ test('a custom domain writes CNAME and serves from the root', async () => {
   assert.ok(read(out, 'writing/water/part-01/index.html').includes('<link rel="canonical" href="https://owensappliedthinking.com/writing/water/part-01/">'));
   const nf = read(out, '404.html');
   assert.ok(nf.includes('href="/"') && nf.includes('src="/brand/oat-mark.png"'), '404 uses root paths');
+});
+
+test('sitemap.xml lists every page at its canonical address, and no Moved page or 404', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' }), art('vectors', 'essay')], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+  const sitemap = read(out, 'sitemap.xml');
+  assert.ok(sitemap.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
+  const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.strictEqual(new Set(locs).size, locs.length, 'no duplicates');
+
+  // Every HTML file is either listed (its canonical, once) or a Moved page or the 404.
+  const html = [];
+  (function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.html')) html.push(path.relative(out, p).split(path.sep).join('/'));
+    }
+  })(out);
+  const expected = [];
+  for (const rel of html) {
+    const text = read(out, rel);
+    if (rel === '404.html' || text.includes('http-equiv="refresh"')) {
+      const url = `https://owensappliedthinking.com/${rel.replace(/index\.html$/, '')}`;
+      assert.ok(!locs.includes(url), `${rel} (Moved or 404) is not in the sitemap`);
+      continue;
+    }
+    const canon = /<link rel="canonical" href="([^"]+)">/.exec(text)[1];
+    assert.strictEqual(canon, `https://owensappliedthinking.com/${rel.replace(/index\.html$/, '')}`, `${rel} canonical is its own address`);
+    expected.push(canon);
+  }
+  assert.deepStrictEqual([...locs].sort(), expected.sort(), 'sitemap = the pages with a canonical');
+  assert.ok(locs.includes('https://owensappliedthinking.com/writing/water/part-01/'));
+  assert.ok(!locs.includes('https://owensappliedthinking.com/water/part-01/'), 'old address stays out');
+  for (const u of locs) assert.ok(/^https:\/\/owensappliedthinking\.com\/(.*\/)?$/.test(u), `${u}: https, no www, trailing slash`);
+
+  assert.strictEqual(read(out, 'robots.txt'), 'User-agent: *\nAllow: /\n\nSitemap: https://owensappliedthinking.com/sitemap.xml\n');
 });
 
 test('a GoatCounter code adds count.js, with a no-JavaScript image fallback, to each page', async () => {

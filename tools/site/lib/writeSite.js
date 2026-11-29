@@ -499,6 +499,13 @@ async function writeSite(articles, outDir, options = {}) {
   const baseUrl = options.baseUrl ? options.baseUrl.replace(/\/?$/, '/') : null;
   const basePath = baseUrl ? new URL(baseUrl).pathname : '/';
   const canonical = (rel) => (baseUrl ? baseUrl + rel : null);
+  // Every page written with a canonical address is listed in sitemap.xml.
+  // Moved pages (redirectPage) and 404.html have none, so they stay out.
+  const listed = [];
+  const sitePage = (opts) => {
+    if (opts.canonical && !listed.includes(opts.canonical)) listed.push(opts.canonical);
+    return page(opts);
+  };
   // Visitor counter: GoatCounter's count.js plus a no-JavaScript image fallback; no cookies.
   const code = options.goatcounter || null;
   if (code && !/^[a-z0-9-]+$/.test(code)) throw new Error(`bad GoatCounter code: ${code}`);
@@ -561,7 +568,7 @@ async function writeSite(articles, outDir, options = {}) {
     `<li class="has-thumb"><img class="thumb" src="brand/search-grid-icon.png" alt="" width="72" height="72" loading="lazy"><div><a href="tools/">Free tools</a><p>${andList(FREE_TOOLS.map((t) => t.short))} · ${FREE_TOOLS.length} tools</p></div></li>`,
     '<li class="has-thumb"><span class="thumb none" aria-hidden="true">OAT</span><div><a href="products/">Products</a><p>Coming soon</p></div></li>'
   ].join('\n');
-  writeFile(outDir, 'index.html', page({
+  writeFile(outDir, 'index.html', sitePage({
     title: SITE_NAME,
     description: TAGLINE,
     footerTagline: false,
@@ -577,7 +584,7 @@ async function writeSite(articles, outDir, options = {}) {
     const first = bySeries.get(x.id).find((a) => a.cover);
     return `<li class="has-thumb">${thumb(coverOf(first), '../')}<div><a href="${x.id}/">${escapeHtml(x.name)}</a><p>${escapeHtml(x.description)} · ${n} article${n === 1 ? '' : 's'}</p></div></li>`;
   }).join('\n');
-  writeFile(outDir, `${WRITING}/index.html`, page({
+  writeFile(outDir, `${WRITING}/index.html`, sitePage({
     title: `Writing · ${SITE_NAME}`,
     description: TAGLINE,
     canonical: canonical(`${WRITING}/`),
@@ -596,7 +603,7 @@ async function writeSite(articles, outDir, options = {}) {
       const desc = a.description || firstParagraph(a.body);
       return `<li class="has-thumb">${thumb(coverOf(a), '../../')}<div><a href="${a.slug}/">${escapeHtml(a.title)}</a><p>${label ? `${escapeHtml(label)} · ` : ''}${formatDate(a.published)}${desc ? ` · ${escapeHtml(desc)}` : ''}</p></div></li>`;
     }).join('\n');
-    writeFile(outDir, `${WRITING}/${s.id}/index.html`, page({
+    writeFile(outDir, `${WRITING}/${s.id}/index.html`, sitePage({
       title: `${s.name} · ${SITE_NAME}`,
       description: s.description,
       canonical: canonical(`${WRITING}/${s.id}/`),
@@ -634,7 +641,7 @@ async function writeSite(articles, outDir, options = {}) {
       // repeated above the title; it still appears on the cards.
       const cover = coverOf(a);
       const coverOnTop = cover && !html.includes(`src="../../../${cover}"`);
-      writeFile(outDir, `${WRITING}/${s.id}/${a.slug}/index.html`, page({
+      writeFile(outDir, `${WRITING}/${s.id}/${a.slug}/index.html`, sitePage({
         title: `${a.title} · ${SITE_NAME}`,
         description: a.description || firstParagraph(a.body),
         canonical: canonical(`${WRITING}/${s.id}/${a.slug}/`),
@@ -680,7 +687,7 @@ async function writeSite(articles, outDir, options = {}) {
   }
 
   // About: fixed wording from oat-standards, no article content.
-  writeFile(outDir, 'about/index.html', page({
+  writeFile(outDir, 'about/index.html', sitePage({
     title: `About · ${SITE_NAME}`,
     description: TAGLINE,
     canonical: canonical('about/'),
@@ -692,7 +699,7 @@ async function writeSite(articles, outDir, options = {}) {
   }));
 
   // Free tools index.
-  writeFile(outDir, 'tools/index.html', page({
+  writeFile(outDir, 'tools/index.html', sitePage({
     title: `Free tools · ${SITE_NAME}`,
     description: 'Free software by Owen Corpening.',
     canonical: canonical('tools/'),
@@ -705,7 +712,7 @@ async function writeSite(articles, outDir, options = {}) {
   }));
 
   // Products: nothing for sale yet.
-  writeFile(outDir, 'products/index.html', page({
+  writeFile(outDir, 'products/index.html', sitePage({
     title: `Products · ${SITE_NAME}`,
     description: 'Products from Owen\'s Applied Thinking: coming soon.',
     canonical: canonical('products/'),
@@ -718,7 +725,7 @@ async function writeSite(articles, outDir, options = {}) {
   }));
 
   // Search Grid extension: support page and privacy policy (fixed URLs).
-  writeFile(outDir, 'tools/search-grid/index.html', page({
+  writeFile(outDir, 'tools/search-grid/index.html', sitePage({
     title: `Search Grid & Recency Filter for YouTube · ${SITE_NAME}`,
     description: 'Free Chrome extension: YouTube search results as a grid, plus a filter that hides older videos.',
     canonical: canonical('tools/search-grid/'),
@@ -728,7 +735,7 @@ async function writeSite(articles, outDir, options = {}) {
     crumbs: [['OAT', '../../'], ['Free tools', '../'], ['Search Grid', null]],
     body: SEARCH_GRID_BODY
   }));
-  writeFile(outDir, 'tools/search-grid/privacy/index.html', page({
+  writeFile(outDir, 'tools/search-grid/privacy/index.html', sitePage({
     title: `Privacy policy · Search Grid & Recency Filter for YouTube · ${SITE_NAME}`,
     description: 'Privacy policy for the Search Grid & Recency Filter Chrome extension.',
     canonical: canonical('tools/search-grid/privacy/'),
@@ -741,7 +748,7 @@ async function writeSite(articles, outDir, options = {}) {
 
   // OAT stats OAuth app: home page and privacy policy (fixed URLs, linked from
   // Google's consent-screen Branding). Not in the Free tools list.
-  writeFile(outDir, 'tools/oat-stats/index.html', page({
+  writeFile(outDir, 'tools/oat-stats/index.html', sitePage({
     title: `OAT stats · ${SITE_NAME}`,
     description: 'OAT stats: a personal tool that reads Chrome Web Store statistics for the Search Grid extension.',
     canonical: canonical('tools/oat-stats/'),
@@ -751,7 +758,7 @@ async function writeSite(articles, outDir, options = {}) {
     crumbs: [['OAT', '../../'], ['Free tools', '../'], ['OAT stats', null]],
     body: OAT_STATS_BODY
   }));
-  writeFile(outDir, 'tools/oat-stats/privacy/index.html', page({
+  writeFile(outDir, 'tools/oat-stats/privacy/index.html', sitePage({
     title: `Privacy policy · OAT stats · ${SITE_NAME}`,
     description: 'Privacy policy for OAT stats.',
     canonical: canonical('tools/oat-stats/privacy/'),
@@ -764,7 +771,7 @@ async function writeSite(articles, outDir, options = {}) {
 
   // Draftsman: home page and privacy policy of its Google OAuth client (fixed
   // URLs, linked from Google's consent-screen Branding). Not in Free tools yet.
-  writeFile(outDir, 'tools/draftsman/index.html', page({
+  writeFile(outDir, 'tools/draftsman/index.html', sitePage({
     title: `Draftsman · ${SITE_NAME}`,
     description: 'Draftsman: a free, open-source tool that takes a markdown draft to a publish-ready post.',
     canonical: canonical('tools/draftsman/'),
@@ -774,7 +781,7 @@ async function writeSite(articles, outDir, options = {}) {
     crumbs: [['OAT', '../../'], ['Free tools', '../'], ['Draftsman', null]],
     body: DRAFTSMAN_BODY
   }));
-  writeFile(outDir, 'tools/draftsman/privacy/index.html', page({
+  writeFile(outDir, 'tools/draftsman/privacy/index.html', sitePage({
     title: `Privacy policy · Draftsman · ${SITE_NAME}`,
     description: 'Privacy policy for Draftsman.',
     canonical: canonical('tools/draftsman/privacy/'),
@@ -786,7 +793,7 @@ async function writeSite(articles, outDir, options = {}) {
   }));
 
   // Cheatsheets extension page (fixed URL: the extension's homepage).
-  writeFile(outDir, 'tools/cheatsheets/index.html', page({
+  writeFile(outDir, 'tools/cheatsheets/index.html', sitePage({
     title: `Cheatsheets for VS Code · ${SITE_NAME}`,
     description: 'Free VS Code extension: your own Markdown and HTML cheatsheets in the secondary sidebar.',
     canonical: canonical('tools/cheatsheets/'),
@@ -798,12 +805,22 @@ async function writeSite(articles, outDir, options = {}) {
   }));
 
   // Not found: served at any depth, so it uses absolute paths and lists nothing.
-  writeFile(outDir, '404.html', page({
+  writeFile(outDir, '404.html', sitePage({
     title: `Not found · ${SITE_NAME}`,
     canonical: null,
     rootPrefix: basePath,
     body: `<h1>Page not found</h1>\n<p><a href="${escapeHtml(basePath)}">Go to the home page</a></p>`
   }));
+
+  // Sitemap: the site's own pages at their canonical addresses (https, no
+  // www, trailing slash), so search engines don't have to find them through
+  // redirects. robots.txt only works at a host's root, so it's written (and
+  // points at the sitemap) only when the site is served from the root.
+  if (baseUrl) {
+    const urls = listed.map((u) => `  <url><loc>${escapeHtml(u)}</loc></url>`).join('\n');
+    writeFile(outDir, 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+    if (basePath === '/') writeFile(outDir, 'robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${baseUrl}sitemap.xml\n`);
+  }
 
   // Custom domain: GitHub Pages reads it from a CNAME file at the site root.
   // Writing it on every build means a publish run can never drop the domain.
