@@ -27,7 +27,9 @@ const SIGN_OFF = 'Owen Corpening · Austin, Texas';
 // Brand files (oat-standards sop-branding.md, owencorpening/images brand/),
 // resized and committed here so the build makes no outside request for them.
 const BRAND_SRC = path.join(__dirname, '..', 'brand');
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png'];
+// Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
+// image-attribution-logger-icon.png from image-capture's extension/icons/icon128.png.
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png'];
 // Hand-made pages and their files, copied to the same paths in the output
 // byte for byte (static/tools/offprint/ -> tools/offprint/). The build only
 // adds to each .html page what every page gets: a canonical link and the
@@ -55,9 +57,9 @@ const LINKEDIN_URL = 'https://www.linkedin.com/in/owencorpening/';
 const FREE_TOOLS = [
   { name: 'Search Grid &amp; Recency Filter for YouTube™', short: 'Search Grid', href: 'tools/search-grid/', local: true, icon: 'brand/search-grid-icon.png',
     note: 'Free Chrome extension · Shows YouTube search results as a grid and hides videos older than a number of days you choose.' },
-  { name: 'riffkit', short: 'riffkit', href: 'https://github.com/owencorpening/riffkit',
+  { name: 'riffkit', short: 'riffkit', href: 'https://github.com/owencorpening/riffkit', icon: 'brand/riffkit-icon.png',
     note: 'Free, install from GitHub · Turn any song into a practice project: stems you can mute, lyrics on your TV, your phone as the remote. Also splits live concerts into songs.' },
-  { name: 'Image Attribution Logger', short: 'Image Attribution Logger', href: 'https://github.com/owencorpening/image-capture',
+  { name: 'Image Attribution Logger', short: 'Image Attribution Logger', href: 'https://github.com/owencorpening/image-capture', icon: 'brand/image-attribution-logger-icon.png',
     note: 'Free, install from GitHub · The Image Attribution Logger is a seamless, zero-friction tool that automates image compliance for content creation.' },
   // Wording: oat-standards product-inventory.md (added 2026-11-22 at Owen's request).
   { name: 'Cheatsheets', short: 'Cheatsheets', href: 'tools/cheatsheets/', local: true, icon: 'brand/cheatsheets-icon.png',
