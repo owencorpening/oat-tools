@@ -7,7 +7,10 @@
 // Every page is complete HTML. The site runs one pinned, integrity-checked
 // analytics script (GoatCounter's count.js, when a GoatCounter code is set)
 // and no other JavaScript; that counter is also the only outside request.
-// Article bodies may not carry scripts (render.js).
+// One approved exception (Owen, 2026-11-29): the offprint index at
+// /tools/offprint/ (static/tools/offprint/) runs its own inline script and
+// loads its fonts from Google Fonts. Article bodies may not carry scripts
+// (render.js).
 
 const fs = require('fs');
 const path = require('path');
@@ -25,6 +28,13 @@ const SIGN_OFF = 'Owen Corpening · Austin, Texas';
 // resized and committed here so the build makes no outside request for them.
 const BRAND_SRC = path.join(__dirname, '..', 'brand');
 const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png'];
+// Hand-made pages and their files, copied to the same paths in the output
+// byte for byte (static/tools/offprint/ -> tools/offprint/). The build only
+// adds to each .html page what every page gets: a canonical link and the
+// visitor counter. A static file may never replace a generated one.
+const STATIC_SRC = path.join(__dirname, '..', 'static');
+// The only pages allowed their own JavaScript (see the rule in README.md).
+const SCRIPT_EXCEPTIONS = new Set(['tools/offprint/index.html']);
 // Writing lives under this folder. Old /<series>/... addresses redirect here.
 const WRITING = 'writing';
 // Top-level folders a series id must not take, since old /<series>/ addresses
@@ -51,7 +61,10 @@ const FREE_TOOLS = [
     note: 'Free, install from GitHub · The Image Attribution Logger is a seamless, zero-friction tool that automates image compliance for content creation.' },
   // Wording: oat-standards product-inventory.md (added 2026-11-22 at Owen's request).
   { name: 'Cheatsheets', short: 'Cheatsheets', href: 'tools/cheatsheets/', local: true, icon: 'brand/cheatsheets-icon.png',
-    note: 'Free VS Code extension, install from GitHub · Shows your own Markdown and HTML cheatsheets in the secondary sidebar.' }
+    note: 'Free VS Code extension, install from GitHub · Shows your own Markdown and HTML cheatsheets in the secondary sidebar.' },
+  // Wording: oat-standards product-inventory.md (added 2026-11-29). A static page (static/tools/offprint/).
+  { name: 'offprint', short: 'offprint', href: 'tools/offprint/', local: true, icon: 'tools/offprint/icon/offprint-icon-light.svg',
+    note: 'Free, in your browser · An index of the Bell System Technical Journal, 1970–1989: 2,075 articles searchable by author, subject and issue.' }
 ];
 function toolsList(rootPrefix, thumbs) {
   const items = FREE_TOOLS.map((t) => {
@@ -177,7 +190,7 @@ const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <li>Nothing is sold or shared with anyone.</li>
 </ul>
 <h2>This website</h2>
-<p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript. It counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
+<p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on the offprint journal index (/tools/offprint/), which runs its own search script and loads its fonts from Google Fonts. It counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
 <h2>Permissions</h2>
 <p><strong>Storage</strong>, to save the two settings. <strong>Access to youtube.com</strong>, to change how YouTube lists videos.</p>
 <h2>Changes</h2>
@@ -480,6 +493,30 @@ ${canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">\n` :
 </body>
 </html>
 `;
+}
+
+// Copies every file under src to the same path in outDir. Each .html file goes
+// through addToPage(relPath, html) first; everything else is copied as is.
+// Fails if a file is already there, so a static file can't replace a page.
+function copyStatic(src, outDir, addToPage) {
+  if (!fs.existsSync(src)) return;
+  (function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const from = path.join(dir, e.name);
+      if (e.isDirectory()) { walk(from); continue; }
+      const rel = path.relative(src, from).split(path.sep).join('/');
+      const to = path.join(outDir, rel);
+      if (fs.existsSync(to)) throw new Error(`static file ${rel} would replace a page the build wrote`);
+      if (rel.endsWith('.html')) {
+        const html = fs.readFileSync(from, 'utf8');
+        if (/<script/i.test(html) && !SCRIPT_EXCEPTIONS.has(rel)) throw new Error(`static page ${rel} has a script; only ${[...SCRIPT_EXCEPTIONS].join(', ')} may (see the rule in README.md)`);
+        writeFile(outDir, rel, addToPage(rel, html));
+      } else {
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.copyFileSync(from, to);
+      }
+    }
+  })(src);
 }
 
 function writeFile(outDir, relPath, content) {
@@ -812,6 +849,23 @@ async function writeSite(articles, outDir, options = {}) {
     body: `<h1>Page not found</h1>\n<p><a href="${escapeHtml(basePath)}">Go to the home page</a></p>`
   }));
 
+  // Static pages and files, copied through (see STATIC_SRC).
+  copyStatic(STATIC_SRC, outDir, (rel, html) => {
+    const url = rel.replace(/(^|\/)index\.html$/, '$1');
+    const title = (/<title>([^<]*)<\/title>/.exec(html) || [])[1] || SITE_NAME;
+    const canon = canonical(url);
+    if (canon) {
+      if (!listed.includes(canon)) listed.push(canon);
+      html = html.replace('</head>', `<link rel="canonical" href="${escapeHtml(canon)}">\n</head>`);
+    }
+    const px = pixel(url);
+    if (px) {
+      const at = html.lastIndexOf('</body>');
+      html = html.slice(0, at) + counter(px, title) + html.slice(at);
+    }
+    return html;
+  });
+
   // Sitemap: the site's own pages at their canonical addresses (https, no
   // www, trailing slash), so search engines don't have to find them through
   // redirects. robots.txt only works at a host's root, so it's written (and
@@ -830,4 +884,4 @@ async function writeSite(articles, outDir, options = {}) {
   }
 }
 
-module.exports = { writeSite, escapeHtml };
+module.exports = { writeSite, escapeHtml, SCRIPT_EXCEPTIONS };

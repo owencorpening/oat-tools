@@ -9,7 +9,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { writeSite } = require('../lib/writeSite');
+const { writeSite, SCRIPT_EXCEPTIONS } = require('../lib/writeSite');
 const { readSeries } = require('../lib/series');
 const { GateError } = require('../lib/gate');
 const { firstParagraph } = require('../lib/render');
@@ -107,7 +107,9 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     const htmlFiles = files.filter((f) => f.endsWith('.html')).sort();
     assert.deepStrictEqual(htmlFiles, [
       '404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html',
-      'tools/cheatsheets/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html',
+      'tools/cheatsheets/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html',
+      'tools/offprint/index.html',
+      'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html',
       'vectors/essay/index.html', 'vectors/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html',
       'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html',
       'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html'
@@ -118,7 +120,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
       ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cornerstone.jpg', 'brand/favicon-32.png', 'brand/oat-mark.png', 'brand/search-grid-icon.png'],
       'brand files copied from the repo, not downloaded');
 
-    for (const f of files.filter((x) => x.endsWith('.html'))) {
+    for (const f of files.filter((x) => x.endsWith('.html') && !SCRIPT_EXCEPTIONS.has(x))) {
       const html = read(out, f);
       assert.ok(!/<script|<iframe|\son[a-z]+=/i.test(html), `${f} has no JavaScript (no GoatCounter code in this build)`);
       assert.ok(!html.includes('127.0.0.1'), `${f} loads nothing from outside`);
@@ -287,6 +289,38 @@ test('a GoatCounter code adds count.js, with a no-JavaScript image fallback, to 
   await assert.rejects(() => writeSite([], path.join(tmpDir('oat-pages-'), 'site'), { series: SERIES, goatcounter: 'evil.com/x?' }), /bad GoatCounter code/);
 });
 
+test('offprint is copied through unchanged, plus a canonical link, the counter and a Free tools entry', async () => {
+  const src = path.join(__dirname, '..', 'static', 'tools', 'offprint');
+  const original = fs.readFileSync(path.join(src, 'index.html'), 'utf8');
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat' });
+
+  // Every file but index.html byte for byte.
+  for (const f of ['data.json', 'favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'icon/offprint-icon-light.svg', 'icon/offprint-icon-dark.svg']) {
+    assert.ok(fs.readFileSync(path.join(out, 'tools/offprint', f)).equals(fs.readFileSync(path.join(src, f))), `${f} copied unchanged`);
+  }
+  // index.html: the original with exactly two additions.
+  const page = read(out, 'tools/offprint/index.html');
+  const canonical = '<link rel="canonical" href="https://owensappliedthinking.com/tools/offprint/">\n';
+  const counter = page.slice(page.indexOf('<script data-goatcounter='), page.lastIndexOf('</body>'));
+  assert.strictEqual(page.replace(canonical, '').replace(counter, ''), original, 'nothing else changed');
+  assert.ok(page.includes(`${canonical}</head>`));
+  assert.ok(/<script data-goatcounter="https:\/\/oat\.goatcounter\.com\/count" data-goatcounter-settings="[^"]*" async src="https:\/\/gc\.zgo\.at\/count\.v4\.js" integrity="sha384-[A-Za-z0-9+/=]+" crossorigin="anonymous"><\/script>\n<noscript>/.test(counter), counter);
+  assert.ok(counter.includes('p=/tools/offprint/'), 'counted at its own path');
+  assert.strictEqual((page.match(/gc\.zgo\.at/g) || []).length, 1, 'one counter');
+  assert.ok(read(out, 'sitemap.xml').includes('<loc>https://owensappliedthinking.com/tools/offprint/</loc>'));
+
+  // Listed on Free tools and About, with its own icon.
+  const tools = read(out, 'tools/index.html');
+  assert.ok(tools.includes('<img class="thumb" src="../tools/offprint/icon/offprint-icon-light.svg"') && tools.includes('<a href="../tools/offprint/">offprint</a>'));
+  assert.ok(read(out, 'about/index.html').includes('<a href="../tools/offprint/">offprint</a>'));
+
+  // Without a counter code the page is the original plus its canonical link.
+  const plain = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], plain, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+  assert.strictEqual(read(plain, 'tools/offprint/index.html').replace(canonical, ''), original);
+});
+
 test('fails on an article whose series is not in the series file', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await assert.rejects(
@@ -438,7 +472,7 @@ test('OAT home has three doors; every page has the menu; sections get breadcrumb
   const doors = home.split('<div class="doors">')[1];
   assert.ok(doors, 'home has the doors list');
   assert.ok(doors.includes('<a href="writing/">Writing</a><p>Water Resilience and Vectors · 3 articles</p>'), doors);
-  assert.ok(doors.includes('<a href="tools/">Free tools</a><p>Search Grid, riffkit, Image Attribution Logger and Cheatsheets · 4 tools</p>'));
+  assert.ok(doors.includes('<a href="tools/">Free tools</a><p>Search Grid, riffkit, Image Attribution Logger, Cheatsheets and offprint · 5 tools</p>'));
   assert.ok(doors.includes('<a href="products/">Products</a><p>Coming soon</p>'));
   assert.ok(!home.includes('class="crumbs"'), 'no breadcrumbs on the OAT home');
   assert.ok(home.includes('<a class="home" href="./">'), 'logo links to the OAT home');

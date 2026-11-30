@@ -60,6 +60,13 @@ The site is OAT with three parts under it (2026-11-22):
   policy of Draftsman's Google OAuth client (`drive.file`), needed for Google's
   brand verification; fixed URLs, not in the Free tools list until the first
   release.
+- offprint (`/tools/offprint/`): a hand-made static page, the Bell System
+  Technical Journal index 1970–1989, kept in `static/tools/offprint/` and
+  copied through unchanged (its `index.html`, `data.json`, icons and
+  favicons). The build only adds what every page gets: a canonical link, the
+  visitor counter, and a sitemap entry. Anything under `static/` is copied to
+  the same path; a static file may never replace a generated page. To update
+  it, replace the folder with a new export from the offprint build.
 - Products (`/products/`): "Coming soon" until a product is ready.
 - About (`/about/`) and `404.html`.
 
@@ -67,7 +74,8 @@ Every page has the menu Writing · Free tools · Products · About. Pages inside
 a section have a breadcrumb band under the header (OAT › Writing › Water).
 Plain HTML and one stylesheet. The site runs one pinned, integrity-checked
 analytics script (GoatCounter, the visitor counter below) and no other
-JavaScript; the counter's requests are the only outside ones. Every image a published article uses is downloaded into
+JavaScript; the counter's requests are the only outside ones. The one
+exception is the offprint page (see the rule below). Every image a published article uses is downloaded into
 `assets/` and the page points at the copy. Links between published
 articles become site links; Substack `?r=` referral codes are removed.
 
@@ -99,6 +107,13 @@ other JavaScript.** An article that contains a script, iframe, embed or inline
 event handler fails the build (`lib/render.js`), and the tests check that the
 counter is the only script on a page. Adding any other script means changing
 this rule here first.
+
+One approved exception (Owen, 2026-11-29), for that page only: **offprint**
+(`/tools/offprint/`), the Bell System Technical Journal index. It runs its own
+inline script (search, filters, chart), loads `data.json` from beside itself,
+and loads its fonts (Source Serif 4, Inter) from Google Fonts, the site's only
+outside request besides the counter. `SCRIPT_EXCEPTIONS` in `lib/writeSite.js`
+names it; any other static page with a script fails the build.
 
 Series names, descriptions and order come from `site/series.json` in
 oat-content (read from `main`):

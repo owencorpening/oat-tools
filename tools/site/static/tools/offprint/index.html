@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>offprint: Bell System Technical Journal index, 1970–1989</title>
+<meta name="description" content="Twenty years of the Bell System Technical Journal, searchable by author, subject and issue.">
+<meta property="og:title" content="offprint">
+<meta property="og:description" content="Twenty years of the Bell System Technical Journal, searchable by author, subject and issue.">
+<meta property="og:type" content="website">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a reference index for readers of old Bell Labs papers
+   IDEA the contents pages of the journal itself, made searchable
+   PICTURE every issue 1970-1989 as a column; matches light up as you filter
+   COLOUR offprint brand: limestone ground, ink, Exchange blue, brass only in the tagline
+   TYPE Source Serif 4 for name and titles + Inter for everything else
+   LAYOUT laptop: title and search, full-width issue strip, filters left of results; phone: stacked, filters folded */
+/* offprint brand tokens (brand/bstj/tokens.json). Restyle by changing only this block. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F4F1EA,#1E2226);--panel:light-dark(#FFFFFF,#272C31);--ink:light-dark(#1E2226,#F4F1EA);--muted:light-dark(#4A5056,#9AA0A6);
+--line:light-dark(#D9D6CF,#4A5056);--accent:light-dark(#1D4F86,#9CBFE3);--accent-strong:light-dark(#12325A,#C3DAF0);--accent-ink:light-dark(#FFFFFF,#1E2226);
+--soft:light-dark(#D9D6CF,#3B4147);--hl:light-dark(#D3E3F4,#12325A);--brass:light-dark(#7A5A07,#D9A93A);
+--font-display:"Source Serif 4",Georgia,serif;--font-text:Inter,system-ui,sans-serif;--radius:6px}
+.ic-dark{display:none}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ic-light{display:none}:root:not([data-theme=light]) .ic-dark{display:block}}
+:root[data-theme=dark] .ic-light{display:none}:root[data-theme=dark] .ic-dark{display:block}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:18px;padding-bottom:16px;border-bottom:2px solid var(--accent-strong)}
+.brand img{width:56px;height:56px;flex:none}
+.brand .name{font:600 clamp(36px,5vw,48px)/1 var(--font-display);letter-spacing:-.01em;margin:0}
+.brand .tag{font:600 12px/1 var(--font-text);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin-top:8px}
+.brand .tag a{color:inherit;text-decoration:none}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-text);overflow-x:clip;margin:0}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-block:28px 12px}
+h2.sub{font:400 clamp(21px,2.6vw,27px)/1.25 var(--font-display);margin:0 0 8px;max-width:40ch}
+.lede{color:var(--muted);margin:0 0 18px;max-width:62ch;font-size:16px}
+.searchrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#q{flex:1 1 320px;font:16px var(--font-text);padding:12px 14px;border:1.5px solid var(--line);border-radius:var(--radius);background:var(--bg);color:var(--ink)}
+#q:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.count{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.count b{color:var(--ink);font-size:18px}
+.strip{padding-block:10px 18px}
+.fig{position:relative;height:150px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig .tot{fill:var(--soft)}.fig .hit{fill:var(--accent)}.fig .tick{fill:var(--muted);font-size:12px}.fig .col{cursor:pointer}.fig .col:hover .tot{fill:color-mix(in srgb,var(--accent) 35%,var(--soft))}.fig .sel .tot{fill:var(--hl)}
+.figcap{font-size:13px;color:var(--muted);margin-top:22px}
+main.band{padding-block:6px 40px}
+.grid{display:grid;grid-template-columns:270px minmax(0,1fr);gap:32px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr);gap:12px}}
+aside details{border-top:1px solid var(--line);padding-block:10px}
+aside summary{font-weight:600;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
+aside summary::after{content:"+";color:var(--muted)}aside details[open]>summary::after{content:"\2212"}
+#filters>summary{font-size:16px}
+.facet{display:grid;gap:2px;margin-top:8px}
+.facet button{all:unset;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:5px 8px;border-radius:4px;font-size:14px;position:relative}
+.facet button:hover{background:var(--panel)}
+.facet button:focus-visible{outline:2px solid var(--accent)}
+.facet button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.facet button[disabled]{opacity:.4;cursor:default}
+.facet .n{font-variant-numeric:tabular-nums;color:inherit;opacity:.75}
+.facet .bar{position:absolute;left:8px;bottom:2px;height:2px;background:var(--accent);opacity:.35;border-radius:2px}
+.scrollbox{max-height:320px;overflow-y:auto;padding-right:4px}
+.row2{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+select{font:15px var(--font-text);padding:8px;border:1.5px solid var(--line);border-radius:var(--radius);background:var(--bg);color:var(--ink)}
+label.chk{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:14px;cursor:pointer}
+label.chk input{width:18px;height:18px;accent-color:var(--accent)}
+.reset{all:unset;cursor:pointer;color:var(--accent);font-weight:500;font-size:14px;margin-top:12px;display:inline-block}
+.reset:hover{text-decoration:underline}
+.topbar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{all:unset;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px}
+.chip:hover{border-color:var(--accent)}.chip::after{content:" \00d7";color:var(--muted)}
+.chip.plain::after{content:""}
+.card{background:var(--panel);border-radius:var(--radius);padding:16px 18px;margin-top:14px}
+.card h2{font:600 26px/1.15 var(--font-display);margin:0 0 4px;letter-spacing:-.01em}
+.card p{margin:4px 0;color:var(--muted)}
+.card .chips{margin-top:8px}
+ol.res{list-style:none;margin:0;padding:0}
+ol.res li{padding:14px 0;border-bottom:1px solid var(--line)}
+.t{font:400 18px/1.3 var(--font-display);margin:0 0 4px}
+.au{display:flex;flex-wrap:wrap;gap:0 4px;font-size:14px}
+.au button{all:unset;cursor:pointer;color:var(--accent)}
+.au button:hover,.au button:focus-visible{text-decoration:underline}
+.cite{font-size:13px;color:var(--muted);margin-top:3px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.tag{all:unset;cursor:pointer;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.tag:hover{border-color:var(--accent);color:var(--ink)}
+.tag.sp{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--ink)}
+a.lk{font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;padding:2px 8px;border:1.5px solid var(--accent);border-radius:4px;white-space:nowrap}
+a.lk:hover{background:var(--accent);color:var(--accent-ink)}
+mark{background:var(--hl);color:inherit;padding:0}
+.more{all:unset;cursor:pointer;display:block;margin:18px auto;padding:10px 18px;border:1.5px solid var(--accent);color:var(--accent);border-radius:var(--radius);font-weight:600}
+.empty{padding:28px 0;color:var(--muted)}
+footer.band{border-top:1px solid var(--line);padding-block:24px 40px;color:var(--muted);font-size:14px}
+footer h2{font:600 20px var(--font-display);color:var(--ink);margin:0 0 8px}
+footer .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 40px}
+footer p{margin:0 0 8px;max-width:68ch}
+footer .oat{grid-column:1/-1;border-top:1px solid var(--line);padding-top:16px;margin:8px 0 0;color:var(--ink)}
+footer a{color:var(--accent)}
+footer .legal{grid-column:1/-1;font-size:13px;margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="brand">
+    <img class="ic-light" src="icon/offprint-icon-light.svg" alt="">
+    <img class="ic-dark" src="icon/offprint-icon-dark.svg" alt="">
+    <div><h1 class="name">offprint</h1><div class="tag"><a href="https://owensappliedthinking.com/">An OAT tool</a></div></div>
+  </div>
+  <h2 class="sub">Twenty years of the Bell System Technical Journal, searchable by author, subject and issue.</h2>
+  <p class="lede">Every article from 1970 to 1989, including its successors, the AT&amp;T Bell Laboratories Technical Journal and the AT&amp;T Technical Journal. Search a word or name, click an author or a subject, and open the scan.</p>
+  <div class="searchrow">
+    <label class="sr" for="q">Search titles and authors</label>
+    <input id="q" type="search" placeholder="Try Kernighan, UNIX, fiber, queueing" autocomplete="off">
+    <span class="count" id="count" aria-live="polite">Loading&hellip;</span>
+  </div>
+</div></header>
+
+<section class="band strip" aria-label="Articles by issue"><div class="wrap">
+  <div class="fig" id="fig"></div>
+  <div class="figcap">Each column is one issue, blue for articles that match. Click a column for that issue's contents.</div>
+</div></section>
+
+<main class="band"><div class="wrap grid">
+  <aside>
+    <details id="filters" open>
+      <summary>Filters</summary>
+      <details open><summary>Subject</summary><div class="facet" id="f-topic"></div></details>
+      <details><summary>Special issue or section</summary><div class="facet scrollbox" id="f-special"></div></details>
+      <details open><summary>Years</summary>
+        <div class="row2"><label class="sr" for="y0">From</label><select id="y0"></select><span>to</span><label class="sr" for="y1">To</label><select id="y1"></select></div>
+      </details>
+      <details open><summary>Journal</summary><div class="facet" id="f-journal"></div></details>
+      <details open><summary>Links</summary>
+        <label class="chk"><input type="checkbox" id="hasScan"> Has a scan to read</label>
+        <label class="chk"><input type="checkbox" id="hasDoi"> Has a DOI</label>
+        <label class="chk"><input type="checkbox" id="noBriefs"> Hide B.S.T.J. Briefs</label>
+      </details>
+      <button class="reset" id="reset" type="button">Clear all filters</button>
+    </details>
+  </aside>
+  <section aria-label="Results">
+    <div class="topbar">
+      <div class="chips" id="active"></div>
+      <label>Sort <select id="sort"><option value="old">Oldest first</option><option value="new">Newest first</option><option value="title">Title A&ndash;Z</option></select></label>
+    </div>
+    <div id="authorCard"></div>
+    <div id="authorHits"></div>
+    <ol class="res" id="res"></ol>
+    <button class="more" id="more" type="button" hidden>Show more</button>
+  </section>
+</div></main>
+
+<footer class="band"><div class="wrap cols">
+  <div>
+    <h2>About offprint</h2>
+    <p>2,075 articles: 1,652 from the Bell System Technical Journal (1970&ndash;1983), 103 from the AT&amp;T Bell Laboratories Technical Journal (1984) and 320 from the AT&amp;T Technical Journal (1985&ndash;1989). Front matter, errata and contributor notes are left out. The November&ndash;December 1986 issue could not be found in either source.</p>
+    <p>Sources: the Internet Archive's bstj-archives collection and issue scans, and Crossref for page numbers and DOIs.</p>
+  </div>
+  <div>
+    <h2>How it was put together</h2>
+    <p>Subject tags are inferred from words in each title and from the special issue it belongs to, so expect some misses and some odd fits. Special-issue groupings come from the journal itself.</p>
+    <p>Author names are merged only when the surname and every initial match, for example "Marcuse, D." and "Marcuse, Dietrich". Shorter forms like "Glance, B." and "Glance, B.S." stay separate and point to each other as "possibly also".</p>
+    <p>A DOI is a permanent ID for a published article; its link opens the publisher's page, which may ask for a subscription. Scans from 1970&ndash;1983 open the article itself, scans from 1984&ndash;1985 open the whole issue, and 1986&ndash;1989 has no scans yet.</p>
+  </div>
+  <p class="oat">An OAT tool from <a href="https://owensappliedthinking.com/">Owen's Applied Thinking</a>: Where reasoning meets the real world.</p>
+  <p class="legal">offprint is an independent index. It is not affiliated with or endorsed by AT&amp;T or Nokia Bell Labs. The articles and their copyrights belong to their owners.</p>
+</div></footer>
+
+<script>
+{
+const $=s=>document.getElementById(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fold=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const JABBR=['BSTJ','AT&T BLTJ','AT&T TJ'];
+let D,ART=[],AU=[],TOP=[],SPECIALS=[],ISS=[],issIndex=new Map();
+const st={q:'',author:-1,topics:new Set(),special:'',journals:new Set(),y0:1970,y1:1989,scan:false,doi:false,nobrief:false,issue:'',sort:'old'};
+let shown=60,lastList=[];
+
+function slug(s){return fold(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
+
+fetch('data.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(init).catch(e=>{
+  $('count').textContent='The article list did not load. Reload the page to try again.';
+});
+
+function init(data){
+  D=data;AU=D.authors;TOP=D.topics;
+  const sp=new Map();
+  ART=D.articles.map((a,k)=>{
+    const [y,j,v,i,m,p,t,au,s,b,g,scan,doi]=a;
+    const full=(x,pre)=>!x?'':(x[0]==='='?x.slice(1):pre+x);
+    const o={k,y,j,v,i,m,p,t,au,s,b,g,scan:full(scan,D.scan_prefix),doi:full(doi,D.doi_prefix)};
+    o.scanKind=!o.scan?'':(/\/details\/bstj\d/.test(o.scan)?'Scan':/unixsystem/.test(o.scan)?'Issue scan (borrow)':'Issue scan');
+    o.iss=y+'-'+v+'-'+i;
+    o.hay=fold(t+' '+au.map(x=>AU[x].n+' '+AU[x].also.join(' ')).join(' ')+' '+(s||''));
+    if(s){if(!sp.has(s))sp.set(s,{name:s,y:y,n:0});sp.get(s).n++}
+    if(!issIndex.has(o.iss)){issIndex.set(o.iss,ISS.length);ISS.push({key:o.iss,y,v,i,m,n:0,ord:i==='Supplement'?99:+i})}
+    ISS[issIndex.get(o.iss)].n++;
+    return o;
+  });
+  ISS.sort((a,b)=>a.y-b.y||a.ord-b.ord);ISS.forEach((x,n)=>issIndex.set(x.key,n));
+  SPECIALS=[...sp.values()].sort((a,b)=>a.y-b.y||a.name.localeCompare(b.name));
+  const years=[];for(let y=1970;y<=1989;y++)years.push(`<option>${y}</option>`);
+  $('y0').innerHTML=years.join('');$('y1').innerHTML=years.join('');$('y1').value='1989';
+  if(matchMedia('(max-width:900px)').matches)$('filters').open=false;
+  bind();readHash();render();
+  new ResizeObserver(drawFig).observe($('fig'));
+}
+
+function bind(){
+  let tmr;$('q').addEventListener('input',e=>{clearTimeout(tmr);tmr=setTimeout(()=>{st.q=e.target.value;shown=60;render()},120)});
+  $('y0').onchange=e=>{st.y0=+e.target.value;if(st.y1<st.y0){st.y1=st.y0;$('y1').value=st.y1}shown=60;render()};
+  $('y1').onchange=e=>{st.y1=+e.target.value;if(st.y0>st.y1){st.y0=st.y1;$('y0').value=st.y0}shown=60;render()};
+  $('hasScan').onchange=e=>{st.scan=e.target.checked;render()};
+  $('hasDoi').onchange=e=>{st.doi=e.target.checked;render()};
+  $('noBriefs').onchange=e=>{st.nobrief=e.target.checked;render()};
+  $('sort').onchange=e=>{st.sort=e.target.value;render()};
+  $('reset').onclick=resetAll;
+  $('more').onclick=()=>{shown+=100;renderList()};
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-act]');if(!b)return;
+    const act=b.dataset.act,val=b.dataset.val;
+    if(act==='author'){st.author=st.author===+val?-1:+val;st.issue='';window.scrollTo({top:$('res').closest('section').offsetTop-12,behavior:'smooth'})}
+    else if(act==='topic'){const n=+val;st.topics.has(n)?st.topics.delete(n):st.topics.add(n)}
+    else if(act==='special'){st.special=st.special===val?'':val}
+    else if(act==='journal'){const n=+val;st.journals.has(n)?st.journals.delete(n):st.journals.add(n)}
+    else if(act==='issue'){st.issue=st.issue===val?'':val}
+    else if(act==='clear'){clearOne(val)}
+    else return;
+    shown=60;render();
+  });
+  addEventListener('hashchange',()=>{readHash();render()});
+}
+
+function clearOne(v){
+  if(v==='q'){st.q='';$('q').value=''}else if(v==='author')st.author=-1;else if(v==='special')st.special='';
+  else if(v==='issue')st.issue='';else if(v==='years'){st.y0=1970;st.y1=1989;$('y0').value=1970;$('y1').value=1989}
+  else if(v.startsWith('t'))st.topics.delete(+v.slice(1));else if(v.startsWith('j'))st.journals.delete(+v.slice(1));
+  else if(v==='scan'){st.scan=false;$('hasScan').checked=false}else if(v==='doi'){st.doi=false;$('hasDoi').checked=false}
+  else if(v==='nobrief'){st.nobrief=false;$('noBriefs').checked=false}
+}
+function resetAll(){Object.assign(st,{q:'',author:-1,special:'',issue:'',y0:1970,y1:1989,scan:false,doi:false,nobrief:false});st.topics.clear();st.journals.clear();
+  $('q').value='';$('y0').value=1970;$('y1').value=1989;$('hasScan').checked=$('hasDoi').checked=$('noBriefs').checked=false;shown=60;render()}
+
+function readHash(){
+  const h=decodeURIComponent(location.hash.slice(1));if(!h)return;
+  const [kind,...rest]=h.split('-');const id=rest.join('-');
+  if(kind==='author'){const n=AU.findIndex(a=>a.id===id);if(n>=0){resetQuiet();st.author=n}}
+  else if(kind==='topic'){const n=TOP.findIndex(t=>slug(t)===id);if(n>=0){resetQuiet();st.topics.add(n)}}
+  else if(kind==='special'){const s=SPECIALS.find(x=>slug(x.name)===id);if(s){resetQuiet();st.special=s.name}}
+}
+function resetQuiet(){st.author=-1;st.topics.clear();st.special='';st.issue=''}
+function writeHash(){
+  let h='';const others=st.q||st.issue||st.journals.size||st.y0!==1970||st.y1!==1989||st.scan||st.doi||st.nobrief;
+  const n=(st.author>=0)+(st.topics.size)+(st.special?1:0);
+  if(!others&&n===1){if(st.author>=0)h='author-'+AU[st.author].id;else if(st.topics.size)h='topic-'+slug(TOP[[...st.topics][0]]);else h='special-'+slug(st.special)}
+  try{if(h){if(location.hash.slice(1)!==h)history.replaceState(null,'','#'+h)}else if(location.hash)history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+}
+
+function terms(){return fold(st.q).split(/\s+/).filter(Boolean)}
+function pass(a,skip){
+  if(a.y<st.y0||a.y>st.y1)return false;
+  if(st.author>=0&&!a.au.includes(st.author))return false;
+  if(skip!=='topic'&&st.topics.size&&!a.g.some(g=>st.topics.has(g)))return false;
+  if(skip!=='special'&&st.special&&a.s!==st.special)return false;
+  if(skip!=='journal'&&st.journals.size&&!st.journals.has(a.j))return false;
+  if(skip!=='issue'&&st.issue&&a.iss!==st.issue)return false;
+  if(st.scan&&!a.scan)return false;if(st.doi&&!a.doi)return false;if(st.nobrief&&a.b)return false;
+  for(const w of terms())if(!a.hay.includes(w))return false;
+  return true;
+}
+
+function render(){
+  const list=ART.filter(a=>pass(a));
+  const s=st.sort;list.sort(s==='new'?(a,b)=>b.y-a.y||issIndex.get(b.iss)-issIndex.get(a.iss)||b.k-a.k:s==='title'?(a,b)=>a.t.localeCompare(b.t):(a,b)=>a.k-b.k);
+  lastList=list;
+  $('count').innerHTML=`<b>${list.length.toLocaleString()}</b> of ${ART.length.toLocaleString()} articles`;
+  facetTopic();facetSpecial();facetJournal();activeChips();authorCard();authorHits();renderList();drawFig();writeHash();
+}
+
+function facetTopic(){
+  const c=new Array(TOP.length).fill(0);for(const a of ART)if(pass(a,'topic'))for(const g of a.g)c[g]++;
+  const mx=Math.max(1,...c);
+  $('f-topic').innerHTML=TOP.map((t,n)=>`<button type="button" data-act="topic" data-val="${n}" aria-pressed="${st.topics.has(n)}" ${!c[n]&&!st.topics.has(n)?'disabled':''}><span>${esc(t)}</span><span class="n">${c[n]}</span><span class="bar" style="width:calc(${c[n]/mx*100}% - 16px)"></span></button>`).join('');
+}
+function facetSpecial(){
+  const c=new Map();for(const a of ART)if(a.s&&pass(a,'special'))c.set(a.s,(c.get(a.s)||0)+1);
+  $('f-special').innerHTML=SPECIALS.filter(x=>c.get(x.name)||st.special===x.name).map(x=>`<button type="button" data-act="special" data-val="${esc(x.name)}" aria-pressed="${st.special===x.name}"><span>${esc(x.name)} <span class="n">${x.y}</span></span><span class="n">${c.get(x.name)||0}</span></button>`).join('')||'<span class="empty">None in these results</span>';
+}
+function facetJournal(){
+  const c=[0,0,0];for(const a of ART)if(pass(a,'journal'))c[a.j]++;
+  const yrs=['1970–1983','1984','1985–1989'];
+  $('f-journal').innerHTML=D.journals.map((t,n)=>`<button type="button" data-act="journal" data-val="${n}" aria-pressed="${st.journals.has(n)}"><span>${esc(t)} <span class="n">${yrs[n]}</span></span><span class="n">${c[n]}</span></button>`).join('');
+}
+function activeChips(){
+  const ch=[];
+  if(st.q)ch.push(['q',`"${st.q}"`]);if(st.author>=0)ch.push(['author',AU[st.author].n]);
+  st.topics.forEach(t=>ch.push(['t'+t,TOP[t]]));if(st.special)ch.push(['special',st.special]);
+  if(st.issue){const x=ISS[issIndex.get(st.issue)];ch.push(['issue',`${x.m} ${x.y} issue`])}
+  st.journals.forEach(j=>ch.push(['j'+j,JABBR[j]]));
+  if(st.y0!==1970||st.y1!==1989)ch.push(['years',st.y0===st.y1?st.y0:st.y0+'–'+st.y1]);
+  if(st.scan)ch.push(['scan','Has scan']);if(st.doi)ch.push(['doi','Has DOI']);if(st.nobrief)ch.push(['nobrief','No Briefs']);
+  $('active').innerHTML=ch.length?ch.map(([k,l])=>`<button type="button" class="chip" data-act="clear" data-val="${esc(k)}" aria-label="Remove ${esc(l)}">${esc(l)}</button>`).join(''):'<span class="count">All articles</span>';
+}
+function authorCard(){
+  if(st.author<0){$('authorCard').innerHTML='';return}
+  const a=AU[st.author],mine=ART.filter(x=>x.au.includes(st.author));
+  const ys=mine.map(x=>x.y),co=new Map();
+  mine.forEach(x=>x.au.forEach(n=>{if(n!==st.author)co.set(n,(co.get(n)||0)+1)}));
+  const top=[...co].sort((p,q)=>q[1]-p[1]).slice(0,6);
+  const span=Math.min(...ys)===Math.max(...ys)?Math.min(...ys):Math.min(...ys)+'–'+Math.max(...ys);
+  $('authorCard').innerHTML=`<div class="card"><h2>${esc(a.n)}</h2>
+   <p>${mine.length} article${mine.length>1?'s':''}, ${span}${a.also.length?'. Also listed as '+a.also.map(esc).join(', '):''}.</p>
+   ${a.see.length?`<p>Possibly also: </p><div class="chips">${a.see.map(n=>`<button type="button" class="chip plain" data-act="author" data-val="${n}">${esc(AU[n].n)}</button>`).join('')}</div>`:''}
+   ${top.length?`<p>Wrote most often with:</p><div class="chips">${top.map(([n,k])=>`<button type="button" class="chip plain" data-act="author" data-val="${n}">${esc(AU[n].n)} (${k})</button>`).join('')}</div>`:''}</div>`;
+}
+function authorHits(){
+  const ts=terms();
+  if(!ts.length||st.author>=0){$('authorHits').innerHTML='';return}
+  const cnt=new Map();for(const a of lastList)for(const n of a.au)cnt.set(n,(cnt.get(n)||0)+1);
+  const hits=[...cnt.keys()].filter(n=>{const s=fold(AU[n].n+' '+AU[n].also.join(' '));return ts.every(w=>s.includes(w))}).sort((p,q)=>cnt.get(q)-cnt.get(p)).slice(0,8);
+  $('authorHits').innerHTML=hits.length?`<div class="card"><p>Authors matching your search. Click one for all their articles.</p><div class="chips">${hits.map(n=>`<button type="button" class="chip plain" data-act="author" data-val="${n}">${esc(AU[n].n)} (${cnt.get(n)})</button>`).join('')}</div></div>`:'';
+}
+function hl(s){
+  let out=esc(s);const ts=terms().filter(w=>w.length>1);if(!ts.length)return out;
+  const rx=new RegExp('('+ts.map(w=>esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','gi');
+  return /[^\x00-\x7f]/.test(s)?out:out.replace(/(<[^>]*>)|([^<]+)/g,(m,tag,txt)=>tag||txt.replace(rx,'<mark>$1</mark>'));
+}
+function row(a){
+  const au=a.au.length?a.au.map(n=>`<button type="button" data-act="author" data-val="${n}">${hl(AU[n].n)}</button>`).join('<span>;</span>'):'<span class="cite">No author listed</span>';
+  const tags=a.g.map(g=>`<button type="button" class="tag" data-act="topic" data-val="${g}">${esc(TOP[g])}</button>`).join('');
+  const sp=a.s?`<button type="button" class="tag sp" data-act="special" data-val="${esc(a.s)}">${esc(a.s)}</button>`:'';
+  const lk=(a.scan?`<a class="lk" href="${esc(a.scan)}" target="_blank" rel="noopener">${a.scanKind}</a>`:'')+(a.doi?`<a class="lk" href="${esc(a.doi)}" target="_blank" rel="noopener">DOI</a>`:'');
+  const iss=a.i==='Supplement'?'Supplement':a.v+'('+a.i+')';
+  return `<li><div class="t">${hl(a.t)}</div><div class="au">${au}</div>
+   <div class="cite">${JABBR[a.j]} ${esc(iss)}, ${esc(a.m)} ${a.y}, pp.&nbsp;${esc(a.p)}${a.b?', Brief':''}</div>
+   <div class="meta">${lk}${sp}${tags}</div></li>`;
+}
+function renderList(){
+  const L=lastList;
+  $('res').innerHTML=L.length?L.slice(0,shown).map(row).join(''):'<li class="empty">No articles match. Remove a filter above or try a shorter search.</li>';
+  $('more').hidden=L.length<=shown;$('more').textContent=`Show more (${(L.length-shown).toLocaleString()} left)`;
+}
+
+function drawFig(){
+  const el=$('fig');if(!ISS.length)return;
+  const W=el.clientWidth,H=el.clientHeight,top=6,bot=H;
+  const hit=new Array(ISS.length).fill(0);for(const a of lastList)hit[issIndex.get(a.iss)]++;
+  const mx=Math.max(...ISS.map(x=>x.n)),bw=W/ISS.length,gap=bw>4?1:0;
+  const sy=v=>v/mx*(bot-top);
+  let s='',lastY=0;
+  ISS.forEach((x,n)=>{
+    const X=n*bw,h=sy(x.n),hh=sy(hit[n]);
+    s+=`<g class="col${st.issue===x.key?' sel':''}" data-act="issue" data-val="${x.key}"><title>${esc(x.m)} ${x.y}: ${hit[n]} of ${x.n} articles</title><rect x="${X}" y="0" width="${bw}" height="${H}" fill="transparent"/><rect class="tot" x="${X}" y="${bot-h}" width="${Math.max(1,bw-gap)}" height="${h}"/>${hh?`<rect class="hit" x="${X}" y="${bot-hh}" width="${Math.max(1,bw-gap)}" height="${hh}"/>`:''}</g>`;
+    if(x.y!==lastY){lastY=x.y;const step=W<560?5:W<900?2:1;if((x.y-1970)%step===0)s+=`<text class="tick" x="${X}" y="${H+16}">${W<560?x.y:"'"+String(x.y).slice(2)}</text>`}
+  });
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Articles per issue, 1970 to 1989, with matching articles highlighted">${s}</svg>`;
+}
+}
+</script>
+</body>
+</html>
