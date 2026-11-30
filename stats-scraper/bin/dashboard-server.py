@@ -16,7 +16,9 @@ free pulls on request, so the page's "Refresh now" button works.
   GET  /refresh/status         the current or last job: {"running", "started",
                                "finished", "steps": [{"key", "name", "state":
                                waiting|running|done|failed, "error",
-                               "seconds"}], "lastRefresh", "nextAllowed"}
+                               "seconds", "startedAt", "typical" (seconds the
+                               step took last time it succeeded, or null)}],
+                               "lastRefresh", "nextAllowed"}
 
 Bound to 127.0.0.1 only (stdlib, no dependencies). One refresh at a time, and
 at most one every COOLDOWN seconds, remembered across restarts, so the APIs
@@ -67,6 +69,14 @@ def _last_start():
         return float(json.loads(STATE.read_text()).get("lastStart") or 0)
     except (OSError, ValueError):
         return 0.0
+
+
+def _typical():
+    """How long each step took the last time it succeeded, {key: seconds}."""
+    try:
+        return dict(json.loads(STATE.read_text()).get("stepSeconds") or {})
+    except (OSError, ValueError, TypeError):
+        return {}
 
 
 def _save(**fields):
@@ -120,8 +130,8 @@ def _run_job(job):
         try:
             env = dict(os.environ, STATS_LOCK_HELD="1")
             for st in job["steps"]:
-                st["state"] = "running"
                 t0 = time.time()
+                st.update(state="running", startedAt=_iso(t0))
                 try:
                     run = subprocess.run([str(REFRESH_SCRIPT), "--step", st["key"]], capture_output=True,
                                          text=True, timeout=STEP_TIMEOUT, env=env)
@@ -145,7 +155,10 @@ def _run_job(job):
     finally:
         job["finished"] = _iso(time.time())
         failed = [st["key"] for st in job["steps"] if st["state"] == "failed"]
-        _save(lastEnd=time.time(), lastResult="ok" if not failed else "failed: " + ", ".join(failed))
+        typical = _typical()
+        typical.update({st["key"]: st["seconds"] for st in job["steps"] if st["state"] == "done"})
+        _save(lastEnd=time.time(), lastResult="ok" if not failed else "failed: " + ", ".join(failed),
+              stepSeconds=typical)
         _running = False
         _lock.release()
 
@@ -211,8 +224,10 @@ class Handler(BaseHTTPRequestHandler):
                                         "retryAfter": secs})
             start = time.time()
             _save(lastStart=start)
+            typical = _typical()
             job = {"started": _iso(start), "finished": None,
-                   "steps": [{"key": k, "name": n, "state": "waiting", "error": None, "seconds": None} for k, n in STEPS]}
+                   "steps": [{"key": k, "name": n, "state": "waiting", "error": None, "seconds": None,
+                              "startedAt": None, "typical": typical.get(k)} for k, n in STEPS]}
             _job, _running = job, True
             threading.Thread(target=_run_job, args=(job,), daemon=True).start()
         except BaseException:

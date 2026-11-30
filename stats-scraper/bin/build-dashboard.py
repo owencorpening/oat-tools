@@ -586,8 +586,10 @@ HTML = r"""<!doctype html>
   .steps .failed .st,.steps .failed .why{color:var(--p0)}
   .steps .running{color:var(--text)}
   .steps .why{grid-column:2;white-space:pre-wrap;word-break:break-word}
-  .spin{display:inline-block;width:10px;height:10px;border:2px solid var(--border);
-    border-top-color:var(--text);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+  .steps .el{color:var(--faint);font-variant-numeric:tabular-nums}
+  .spin{display:inline-block;width:11px;height:11px;border:2px solid var(--faint);
+    border-top-color:var(--text);border-right-color:var(--text);border-radius:50%;
+    animation:spin .8s linear infinite;vertical-align:-1px}
   @keyframes spin{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
   .grid{max-width:1200px;margin:0 auto;padding:16px;display:grid;gap:16px;
@@ -1035,20 +1037,42 @@ document.getElementById('foot').textContent=
   const say=(t,err)=>{ msg.textContent=t||''; msg.className='rmsg'+(err?' err':''); };
   let polling=false, misses=0, cool=null;
   const busy=on=>{ b.disabled=on; b.textContent=on?'Refreshing…':'Refresh now'; };
+  // Built once per job and updated in place, so the running step's spinner keeps
+  // turning (re-creating it every poll restarted its animation each second).
+  const rows={};
+  const mmss=t=>{ t=Math.max(0,Math.round(t)); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); };
   function render(steps){
-    list.hidden=!steps.length; list.textContent='';
+    list.hidden=!steps.length;
+    if(Object.keys(rows).join()!==steps.map(s=>s.key).join()){
+      list.textContent=''; for(const k in rows) delete rows[k];
+      for(const st of steps){
+        const li=document.createElement('li'), mark=document.createElement('span'), name=document.createElement('span'),
+              el=document.createElement('span'), why=document.createElement('span');
+        mark.className='st'; el.className='el'; why.className='why'; why.hidden=true;
+        name.append(document.createTextNode(st.name+' '),el); li.append(mark,name,why); list.append(li);
+        rows[st.key]={li,mark,el,why,state:null,st};
+      }
+    }
     for(const st of steps){
-      const li=document.createElement('li'); li.className=st.state;
-      const mark=document.createElement('span'); mark.className='st';
-      if(st.state==='running'){ const s=document.createElement('span'); s.className='spin'; s.setAttribute('aria-label','running'); mark.append(s); }
-      else mark.textContent=st.state==='done'?'✓':st.state==='failed'?'✗':'·';
-      const name=document.createElement('span');
-      name.textContent=st.name+(st.state==='done'&&st.seconds!=null?' ('+st.seconds+' s)':'');
-      li.append(mark,name);
-      if(st.state==='failed'&&st.error){ const why=document.createElement('span'); why.className='why'; why.textContent=st.error; li.append(why); }
-      list.append(li);
+      const r=rows[st.key]; r.st=st;
+      if(r.state!==st.state){
+        r.state=st.state; r.li.className=st.state; r.mark.textContent='';
+        if(st.state==='running'){ const s=document.createElement('span'); s.className='spin'; s.setAttribute('aria-label','running'); r.mark.append(s); }
+        else r.mark.textContent=st.state==='done'?'✓':st.state==='failed'?'✗':'·';
+      }
+      r.why.hidden=!(st.state==='failed'&&st.error); r.why.textContent=st.state==='failed'?(st.error||''):'';
+    }
+    tickElapsed();
+  }
+  // The running step's elapsed time, against how long it took last time.
+  function tickElapsed(){
+    for(const k in rows){ const {st,el}=rows[k];
+      if(st.state==='running'&&st.startedAt) el.textContent=mmss((Date.now()-Date.parse(st.startedAt))/1000)+(st.typical?' / ~'+mmss(st.typical):'');
+      else if(st.state==='done'&&st.seconds!=null) el.textContent='('+mmss(st.seconds)+')';
+      else el.textContent='';
     }
   }
+  setInterval(tickElapsed,500);
   async function poll(){
     if(polling) return; polling=true; misses=0; busy(true); say('');
     while(true){
