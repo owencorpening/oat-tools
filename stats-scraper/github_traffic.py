@@ -21,10 +21,16 @@ Outputs (default dir ~/oat-data/stats, override with --out):
                                 One row per run per cloned repo; runs already
                                 listed are not fetched again. Lets the dashboard
                                 separate my own workflows from outside clones.
+
+Speed: the API calls run WORKERS at a time (each one is ~0.8 s, mostly
+GitHub's own latency, so a sequential run took ~3.5 minutes). Whether a repo
+has any workflows at all is cached for the day in WORKFLOW_CACHE, so the
+hourly runs skip that check. Output is the same as a sequential run.
 """
 
 import argparse
 import csv
+from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import json
 import os
@@ -35,6 +41,10 @@ from pathlib import Path
 OWNER = "owencorpening"
 ALWAYS_RECORD = {"riffkit"}
 DEFAULT_OUT = Path.home() / "oat-data" / "stats"
+WORKERS = 8   # concurrent gh calls; modest, per GitHub's guidance on concurrency
+# {repo: {"date": YYYY-MM-DD (UTC), "has": bool}}: does the repo have any
+# workflows. Rechecked once a day per repo. Not data, so not in --out.
+WORKFLOW_CACHE = Path.home() / ".local/state/stats-scraper/github-workflows.json"
 
 DAILY_FIELDS = ["date", "repo", "views", "unique_visitors", "clones", "unique_cloners"]
 REF_FIELDS = ["captured_on", "repo", "referrer", "count", "uniques"]
@@ -103,36 +113,76 @@ def checkout_target(step_name, own_repo, repos):
     return named[0] if named else own_repo
 
 
-def own_action_clones(repos, since, cache_rows):
-    """Rows for completed runs since `since` (YYYY-MM-DD) not already cached."""
-    seen = {r["run_id"] for r in cache_rows}
+def load_workflow_cache(path=WORKFLOW_CACHE):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_workflow_cache(cache, path=WORKFLOW_CACHE):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(cache, indent=2, sort_keys=True) + "\n")
+    os.replace(tmp, path)
+
+
+def has_workflows(repo, cache, today):
+    """Whether `repo` has any workflows, from today's cache entry or the API.
+    Updates `cache` (each repo is its own key, so threads don't collide)."""
+    hit = cache.get(repo)
+    if hit and hit.get("date") == today:
+        return hit["has"]
+    has = bool(gh_json("api", f"repos/{OWNER}/{repo}/actions/workflows")["total_count"])
+    cache[repo] = {"date": today, "has": has}
+    return has
+
+
+def repo_action_clones(repo, repos, since, seen, wf_cache, today):
+    """(rows, error) for one repo's completed runs since `since` not in `seen`."""
+    try:
+        if not has_workflows(repo, wf_cache, today):
+            return [], None
+        runs = gh_paged(f"repos/{OWNER}/{repo}/actions/runs?created=%3E%3D{since}", "workflow_runs")
+    except subprocess.CalledProcessError as e:
+        return [], f"{repo}: actions ERROR {e.stderr.strip()}"
     new = []
-    for repo in repos:
-        try:
-            if not gh_json("api", f"repos/{OWNER}/{repo}/actions/workflows")["total_count"]:
-                continue
-            runs = gh_paged(f"repos/{OWNER}/{repo}/actions/runs?created=%3E%3D{since}", "workflow_runs")
-        except subprocess.CalledProcessError as e:
-            print(f"{repo}: actions ERROR {e.stderr.strip()}", file=sys.stderr)
+    for run in runs:
+        rid = str(run["id"])
+        if rid in seen or run["status"] != "completed":
             continue
-        for run in runs:
-            rid = str(run["id"])
-            if rid in seen or run["status"] != "completed":
-                continue
-            counts = {}
-            for job in gh_paged(f"repos/{OWNER}/{repo}/actions/runs/{rid}/jobs", "jobs"):
-                for step in job.get("steps") or []:
-                    if step.get("conclusion") in (None, "skipped"):
-                        continue
-                    target = checkout_target(step["name"], repo, repos)
-                    if target:
-                        counts[target] = counts.get(target, 0) + 1
-            day = (run.get("run_started_at") or run["created_at"])[:10]
-            if not counts:  # remember the run anyway so it isn't fetched again
-                counts = {repo: 0}
-            for target, n in counts.items():
-                new.append({"run_id": rid, "date": day, "workflow_repo": repo,
-                            "target_repo": target, "clones": n})
+        counts = {}
+        for job in gh_paged(f"repos/{OWNER}/{repo}/actions/runs/{rid}/jobs", "jobs"):
+            for step in job.get("steps") or []:
+                if step.get("conclusion") in (None, "skipped"):
+                    continue
+                target = checkout_target(step["name"], repo, repos)
+                if target:
+                    counts[target] = counts.get(target, 0) + 1
+        day = (run.get("run_started_at") or run["created_at"])[:10]
+        if not counts:  # remember the run anyway so it isn't fetched again
+            counts = {repo: 0}
+        for target, n in counts.items():
+            new.append({"run_id": rid, "date": day, "workflow_repo": repo,
+                        "target_repo": target, "clones": n})
+    return new, None
+
+
+def own_action_clones(repos, since, cache_rows, today, pool):
+    """Rows for completed runs since `since` (YYYY-MM-DD) not already cached,
+    in repo order (one repo per worker)."""
+    seen = {r["run_id"] for r in cache_rows}
+    wf_cache = load_workflow_cache()
+    results = list(pool.map(lambda r: repo_action_clones(r, repos, since, seen, wf_cache, today), repos))
+    try:
+        save_workflow_cache({r: wf_cache[r] for r in repos if r in wf_cache})
+    except OSError as e:
+        print(f"workflow cache not saved: {e}", file=sys.stderr)
+    new = []
+    for rows, err in results:
+        if err:
+            print(err, file=sys.stderr)
+        new += rows
     return new
 
 
@@ -148,16 +198,26 @@ def main():
     errors = 0
 
     all_repos = list_repos()
-    for repo in all_repos:
+    kinds = ("views", "clones", "popular/referrers", "popular/paths")
+    pool = ThreadPoolExecutor(max_workers=WORKERS)
+
+    def fetch(job):
+        repo, kind = job
         try:
-            views = traffic(repo, "views")
-            clones = traffic(repo, "clones")
-            refs = traffic(repo, "popular/referrers")
-            paths = traffic(repo, "popular/paths")
+            return traffic(repo, kind), None
         except subprocess.CalledProcessError as e:
+            return None, e.stderr.strip()
+
+    # Every (repo, kind) call at once, WORKERS at a time; results come back in order.
+    fetched = iter(pool.map(fetch, [(r, k) for r in all_repos for k in kinds]))
+    for repo in all_repos:
+        got = [next(fetched) for _ in kinds]
+        err = next((e for _, e in got if e is not None), None)
+        if err is not None:
             errors += 1
-            print(f"{repo}: ERROR {e.stderr.strip()}", file=sys.stderr)
+            print(f"{repo}: ERROR {err}", file=sys.stderr)
             continue
+        views, clones, refs, paths = (d for d, _ in got)
 
         has_traffic = views["count"] or clones["count"] or refs or paths
         if not has_traffic and repo not in ALWAYS_RECORD:
@@ -197,7 +257,8 @@ def main():
     since = min((k[0] for k in merged), default=today)
     actions_path = args.out / "github-actions-clones.csv"
     cached = read_csv(actions_path)
-    added = own_action_clones(all_repos, since, cached)
+    added = own_action_clones(all_repos, since, cached, today, pool)
+    pool.shutdown()
     write_csv(actions_path, ACTION_FIELDS,
               sorted(cached + added, key=lambda r: (r["date"], r["workflow_repo"], r["run_id"], r["target_repo"])))
     own = sum(int(r["clones"]) for r in added)
