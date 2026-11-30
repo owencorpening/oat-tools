@@ -24,6 +24,16 @@ With --require-key (the dashboard's Refresh now step) it still writes
 "no-key" but exits 1, so the refresh checklist shows the missing key as a
 failure; the hourly job leaves it off so it doesn't alert every hour.
 
+A missing key is still made visible without repeating alerts:
+  - "noKeySince" (UTC ISO) in the JSON records when it went missing; it
+    stays put while the key is missing and is dropped as soon as a key is
+    found again. The dashboard shows it as an amber "no API key since" line.
+  - One alert, only on the change from working (status ok or error, i.e. a
+    key was there) to no-key: a line in the stats failures log plus a
+    critical desktop notification, the same alert the other stats pulls use.
+Overrides (for tests): GOATCOUNTER_KEY_ACCOUNT (keyring account name),
+STATS_FAILURES_LOG (alert log path).
+
 Usage: python3 -I goatcounter_recent.py [--dry-run] [--require-key] [--out DIR]
 """
 import argparse
@@ -43,13 +53,16 @@ API = os.environ.get("GOATCOUNTER_API", f"https://{SITE}.goatcounter.com/api/v0"
 DEFAULT_OUT = Path.home() / "oat-data" / "stats"
 FILE = "goatcounter-recent.json"
 DAYS = 7
+KEY_ACCOUNT = os.environ.get("GOATCOUNTER_KEY_ACCOUNT") or "goatcounter-api-key"
+FAILURES_LOG = Path(os.environ.get("STATS_FAILURES_LOG")
+                    or Path.home() / ".local/state/stats-scraper/logs/failures.log")
 
 
 def keyring_key():
     if os.environ.get("GOATCOUNTER_TEST_KEY"):  # tests against a fake server only
         return os.environ["GOATCOUNTER_TEST_KEY"]
     try:
-        r = subprocess.run(["secret-tool", "lookup", "service", "oat-stats", "account", "goatcounter-api-key"],
+        r = subprocess.run(["secret-tool", "lookup", "service", "oat-stats", "account", KEY_ACCOUNT],
                            capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -98,6 +111,22 @@ def parse(resp):
             "hourly": hourly, "total": int(resp.get("total") or sum(d["visitors"] for d in days))}
 
 
+def alert_key_missing(since):
+    """The one alert for a key that went missing: failures log + desktop notification."""
+    msg = f"GoatCounter API key missing from the keyring since {since} (service oat-stats, account {KEY_ACCOUNT})"
+    try:
+        FAILURES_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with FAILURES_LOG.open("a") as f:
+            f.write(f"[{dt.datetime.now().astimezone().isoformat(timespec='seconds')}] goatcounter FAILED: {msg}\n")
+    except OSError as e:
+        print(f"goatcounter: couldn't write {FAILURES_LOG}: {e}", file=sys.stderr)
+    try:
+        subprocess.run(["notify-send", "-u", "critical", "GoatCounter live counts stopped",
+                        msg + ". See goatcounter_recent.py for how to add it."], timeout=10, capture_output=True)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def write(path, data):
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=1) + "\n")
@@ -124,8 +153,11 @@ def main():
         prev = {}
     fetched = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     if not key:
+        since = prev.get("noKeySince") if prev.get("status") == "no-key" else None
         write(path, {**{k: prev[k] for k in ("days", "hourly", "total") if k in prev},
-                     "fetched": fetched, "status": "no-key"})
+                     "fetched": fetched, "status": "no-key", "noKeySince": since or fetched})
+        if prev.get("status") in ("ok", "error"):  # it was working: alert once, on the change
+            alert_key_missing(fetched)
         if a.require_key:
             print("no API key in the keyring (service oat-stats, account goatcounter-api-key; see goatcounter_recent.py)")
             return 1

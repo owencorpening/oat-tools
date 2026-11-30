@@ -631,6 +631,7 @@ HTML = r"""<!doctype html>
   .empty{color:var(--faint);font-style:italic;padding:18px 0;font-size:13px}
   .fresh{font-size:12px;color:var(--muted);margin:-8px 0 12px}
   .fresh .age.old{color:var(--p0);font-weight:650}
+  .fresh.amber{color:var(--p1);font-weight:620}
   .warn{font-size:12px;color:var(--p0);font-weight:600;margin:-6px 0 12px;
     padding:6px 9px;border-radius:8px;background:color-mix(in srgb,var(--p0) 10%,transparent)}
   .tnote{font-size:12px;color:var(--muted);margin:-6px 0 12px;line-height:1.4}
@@ -956,6 +957,11 @@ const st=DATA.site, lv=st.live;
 const sPre=[];
 const sUpd=[updatedLine(st.updated, 'pageview log: daily export (oat-analytics CI)', 30)];
 if(lv && lv.status!=='no-key') sUpd.push(updatedLine(lv.fetched, 'live visitor counts: hourly', 2));
+// Key missing: an amber line in place of the usual one, from when it went missing.
+if(lv && lv.status==='no-key' && lv.noKeySince){ const d=document.createElement('div'); d.className='fresh upd amber';
+  const t=new Date(lv.noKeySince);
+  d.textContent='live visitor counts: no API key since '+t.toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  sUpd.push(d); }
 if(lv && lv.status==='error') sPre.push(warnLine(`live counts: last hourly fetch failed (${lv.error}) — showing the last good ones`));
 if(!lv || lv.status==='no-key') sPre.push(noteLine('Live hourly visitor counts are off: no GoatCounter API key in the keyring. Add one with <code>secret-tool store --label="OAT stats GoatCounter API key" service oat-stats account goatcounter-api-key</code>.'));
 const lvDays=(lv&&lv.days)||[];

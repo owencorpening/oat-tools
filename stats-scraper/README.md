@@ -303,7 +303,13 @@ secret-tool store --label="OAT stats GoatCounter API key" service oat-stats acco
 
 (paste the key at the prompt; any key for the site that can read stats).
 Without one it writes `"status": "no-key"`, exits 0, and the panel says the
-live counts are off. On an API error it keeps the last good numbers and the
+live counts are off. It also records `noKeySince` (when the key went
+missing), which the site card shows as an amber "no API key since <time>"
+line, and it alerts once (a line in `~/.local/state/stats-scraper/logs/failures.log`
+plus a critical desktop notification) only on the change from working to
+no-key, so the hourly job doesn't alert every hour; `noKeySince` is dropped
+as soon as a key is found again. Refresh now runs it with `--require-key`,
+which also exits 1 (a red X in the checklist). On an API error it keeps the last good numbers and the
 panel shows the error. `--dry-run` says what it would fetch.
 
 ## GitHub traffic
