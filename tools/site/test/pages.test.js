@@ -117,7 +117,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.strictEqual(files.filter((f) => f.startsWith('assets/')).length, 1, 'one image, copied once');
     assert.strictEqual(img.hits.length, 1, 'image downloaded once');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/')).sort(),
-      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cornerstone.jpg', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png'],
+      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cornerstone.jpg', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png'],
       'brand files copied from the repo, not downloaded');
 
     for (const f of files.filter((x) => x.endsWith('.html') && !SCRIPT_EXCEPTIONS.has(x))) {
@@ -289,7 +289,7 @@ test('a GoatCounter code adds count.js, with a no-JavaScript image fallback, to 
   await assert.rejects(() => writeSite([], path.join(tmpDir('oat-pages-'), 'site'), { series: SERIES, goatcounter: 'evil.com/x?' }), /bad GoatCounter code/);
 });
 
-test('offprint is copied through unchanged, plus a canonical link, the counter and a Free tools entry', async () => {
+test('offprint is copied through unchanged, plus a canonical link, link-preview tags, the counter and a Free tools entry', async () => {
   const src = path.join(__dirname, '..', 'static', 'tools', 'offprint');
   const original = fs.readFileSync(path.join(src, 'index.html'), 'utf8');
   const out = path.join(tmpDir('oat-pages-'), 'site');
@@ -299,12 +299,24 @@ test('offprint is copied through unchanged, plus a canonical link, the counter a
   for (const f of ['data.json', 'favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'icon/offprint-icon-light.svg', 'icon/offprint-icon-dark.svg']) {
     assert.ok(fs.readFileSync(path.join(out, 'tools/offprint', f)).equals(fs.readFileSync(path.join(src, f))), `${f} copied unchanged`);
   }
-  // index.html: the original with exactly two additions.
+  // index.html: the original with exactly three additions. Its own og:title,
+  // og:description and og:type stay; the missing link-preview tags are added,
+  // with offprint's own 1200x627 image.
   const page = read(out, 'tools/offprint/index.html');
   const canonical = '<link rel="canonical" href="https://owensappliedthinking.com/tools/offprint/">\n';
+  const social = [
+    `<meta property="og:site_name" content="Owen's Applied Thinking">`,
+    '<meta property="og:url" content="https://owensappliedthinking.com/tools/offprint/">',
+    '<meta property="og:image" content="https://owensappliedthinking.com/brand/offprint-og.png">',
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="627">',
+    '<meta name="twitter:card" content="summary_large_image">',
+  ].join('\n') + '\n';
   const counter = page.slice(page.indexOf('<script data-goatcounter='), page.lastIndexOf('</body>'));
-  assert.strictEqual(page.replace(canonical, '').replace(counter, ''), original, 'nothing else changed');
-  assert.ok(page.includes(`${canonical}</head>`));
+  assert.strictEqual(page.replace(canonical, '').replace(social, '').replace(counter, ''), original, 'nothing else changed');
+  assert.ok(page.includes(`${canonical}${social}</head>`));
+  assert.strictEqual((page.match(/property="og:title"/g) || []).length, 1, "the page's own og:title, once");
+  assert.ok(fs.existsSync(path.join(out, 'brand/offprint-og.png')), 'the preview image is published');
   assert.ok(/<script data-goatcounter="https:\/\/oat\.goatcounter\.com\/count" data-goatcounter-settings="[^"]*" async src="https:\/\/gc\.zgo\.at\/count\.v4\.js" integrity="sha384-[A-Za-z0-9+/=]+" crossorigin="anonymous"><\/script>\n<noscript>/.test(counter), counter);
   assert.ok(counter.includes('p=/tools/offprint/'), 'counted at its own path');
   assert.strictEqual((page.match(/gc\.zgo\.at/g) || []).length, 1, 'one counter');
@@ -318,7 +330,29 @@ test('offprint is copied through unchanged, plus a canonical link, the counter a
   // Without a counter code the page is the original plus its canonical link.
   const plain = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], plain, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
-  assert.strictEqual(read(plain, 'tools/offprint/index.html').replace(canonical, ''), original);
+  assert.strictEqual(read(plain, 'tools/offprint/index.html').replace(canonical, '').replace(social, ''), original);
+});
+
+test('every page has link-preview tags; pages without their own image get the default', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+  const home = read(out, 'index.html');
+  for (const tag of [`<meta property="og:title" content="Owen's Applied Thinking">`,
+    '<meta property="og:url" content="https://owensappliedthinking.com/">',
+    '<meta property="og:image" content="https://owensappliedthinking.com/brand/og-default.png">',
+    '<meta property="og:image:width" content="1200">', '<meta property="og:image:height" content="627">',
+    '<meta name="twitter:card" content="summary_large_image">']) {
+    assert.ok(home.includes(tag), `home has ${tag}`);
+  }
+  assert.ok(/<meta property="og:description" content="[^"]+">/.test(home), 'home has og:description');
+  const article = read(out, 'writing/water/part-01/index.html');
+  assert.ok(article.includes('<meta property="og:image" content="https://owensappliedthinking.com/brand/og-default.png">'), 'an article without a cover gets the default');
+  assert.ok(/<meta property="og:title" content="[^"·]+">/.test(article), 'article og:title is the title alone, no site suffix');
+  for (const f of ['about/index.html', 'tools/index.html', 'tools/search-grid/index.html', 'writing/index.html', 'products/index.html']) {
+    const html = read(out, f);
+    assert.strictEqual((html.match(/property="og:image"/g) || []).length, 1, `${f} has one og:image`);
+    assert.ok(html.includes('name="twitter:card"'), `${f} has twitter:card`);
+  }
 });
 
 test('fails on an article whose series is not in the series file', async () => {
@@ -449,7 +483,8 @@ test('covers show on cards and above the article title; no cover gets the OAT ti
     assert.ok(one.includes(`<meta property="og:image" content="https://owencorpening.github.io/oat-web/${local}">`), 'social preview image');
     assert.ok(!one.includes('127.0.0.1'), 'cover served from the site, not the original host');
     const two = read(out, 'writing/water/part-02/index.html');
-    assert.ok(!two.includes('class="cover"') && !two.includes('og:image'), 'no cover, no figure');
+    assert.ok(!two.includes('class="cover"'), 'no cover, no figure');
+    assert.ok(two.includes('<meta property="og:image" content="https://owencorpening.github.io/oat-web/brand/og-default.png">'), 'no cover: the default preview image');
 
     const series = read(out, 'writing/water/index.html');
     assert.ok(series.includes(`<img class="thumb" src="../../${local}"`), 'thumbnail on the card');

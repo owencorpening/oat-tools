@@ -29,7 +29,12 @@ const SIGN_OFF = 'Owen Corpening · Austin, Texas';
 const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
 // image-attribution-logger-icon.png from image-capture's extension/icons/icon128.png.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png'];
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'og-default.png', 'offprint-og.png'];
+// Link-preview images (og:image), 1200x627 as LinkedIn wants. Every page
+// gets the default unless it has its own: an article its cover, a static
+// page the one listed here.
+const OG_DEFAULT = { file: 'brand/og-default.png', width: 1200, height: 627 };
+const OG_STATIC = { 'tools/offprint/index.html': { file: 'brand/offprint-og.png', width: 1200, height: 627 } };
 // Hand-made pages and their files, copied to the same paths in the output
 // byte for byte (static/tools/offprint/ -> tools/offprint/). The build only
 // adds to each .html page what every page gets: a canonical link and the
@@ -454,7 +459,24 @@ function counter(pixel, title) {
 // current: the menu section this page belongs to; currentIsPage when the page
 // is that section's own index. crumbs: [[label, href or null], ...] for the
 // breadcrumb band under the header, starting at OAT.
-function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, current = null, currentIsPage = false, crumbs = null, pixel = null }) {
+// The link-preview tags (Open Graph and Twitter/X) for a page. image is an
+// absolute URL; width and height only when known.
+function socialTags({ title, description, canonical, image, imageWidth = null, imageHeight = null }) {
+  const tags = [
+    ['property', 'og:type', 'website'],
+    ['property', 'og:site_name', SITE_NAME],
+    ['property', 'og:title', title],
+    ['property', 'og:description', description],
+    ['property', 'og:url', canonical],
+    ['property', 'og:image', image],
+    ['property', 'og:image:width', image && imageWidth ? String(imageWidth) : null],
+    ['property', 'og:image:height', image && imageHeight ? String(imageHeight) : null],
+    ['name', 'twitter:card', image ? 'summary_large_image' : 'summary'],
+  ];
+  return tags.filter(([, , v]) => v).map(([attr, key, v]) => ({ key, html: `<meta ${attr}="${key}" content="${escapeHtml(v)}">` }));
+}
+
+function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null }) {
   const nav = NAV.map(([id, label, href]) => `<a href="${rootPrefix}${href}"${current === id ? ` aria-current="${currentIsPage ? 'page' : 'true'}"` : ''}>${escapeHtml(label)}</a>`).join('');
   const band = crumbs
     ? `<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map(([label, href]) => (href ? `<a href="${href}">${escapeHtml(label)}</a>` : `<span aria-current="page">${escapeHtml(label)}</span>`)).join('<span class="sep" aria-hidden="true">›</span>')}</nav>\n`
@@ -465,7 +487,7 @@ function page({ title, description, canonical, rootPrefix, body, footerTagline =
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
-${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">\n` : ''}${image ? `<meta property="og:image" content="${escapeHtml(image)}">\n` : ''}<link rel="stylesheet" href="${rootPrefix}style.css?v=${CSS_VERSION}">
+${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">\n` : ''}${socialTags({ title: ogTitle || title, description, canonical, image, imageWidth, imageHeight }).map((t) => t.html + '\n').join('')}<link rel="stylesheet" href="${rootPrefix}style.css?v=${CSS_VERSION}">
 <link rel="icon" type="image/png" sizes="32x32" href="${rootPrefix}brand/favicon-32.png">
 <link rel="apple-touch-icon" href="${rootPrefix}brand/apple-touch-icon.png">
 </head>
@@ -543,6 +565,9 @@ async function writeSite(articles, outDir, options = {}) {
   const listed = [];
   const sitePage = (opts) => {
     if (opts.canonical && !listed.includes(opts.canonical)) listed.push(opts.canonical);
+    if (!opts.image && baseUrl) {
+      opts = { ...opts, image: baseUrl + OG_DEFAULT.file, imageWidth: OG_DEFAULT.width, imageHeight: OG_DEFAULT.height };
+    }
     return page(opts);
   };
   // Visitor counter: GoatCounter's count.js plus a no-JavaScript image fallback; no cookies.
@@ -682,6 +707,7 @@ async function writeSite(articles, outDir, options = {}) {
       const coverOnTop = cover && !html.includes(`src="../../../${cover}"`);
       writeFile(outDir, `${WRITING}/${s.id}/${a.slug}/index.html`, sitePage({
         title: `${a.title} · ${SITE_NAME}`,
+        ogTitle: a.title,
         description: a.description || firstParagraph(a.body),
         canonical: canonical(`${WRITING}/${s.id}/${a.slug}/`),
         pixel: pixel(`${WRITING}/${s.id}/${a.slug}/`),
@@ -859,6 +885,15 @@ async function writeSite(articles, outDir, options = {}) {
     if (canon) {
       if (!listed.includes(canon)) listed.push(canon);
       html = html.replace('</head>', `<link rel="canonical" href="${escapeHtml(canon)}">\n</head>`);
+    }
+    // Link-preview tags the page doesn't already have (its own og:title and
+    // og:description win), with this page's preview image or the default.
+    if (baseUrl) {
+      const og = OG_STATIC[rel] || OG_DEFAULT;
+      const description = (/<meta name="description" content="([^"]*)"/.exec(html) || [])[1];
+      const missing = socialTags({ title, description, canonical: canon, image: baseUrl + og.file, imageWidth: og.width, imageHeight: og.height })
+        .filter((t) => !new RegExp(`(property|name)="${t.key.replace(/[.:]/g, '\\$&')}"`).test(html));
+      if (missing.length) html = html.replace('</head>', missing.map((t) => t.html).join('\n') + '\n</head>');
     }
     const px = pixel(url);
     if (px) {
