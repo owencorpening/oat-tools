@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # "Refresh now" on the dashboard: the free, API-only pulls, then a rebuild.
-# bin/dashboard-server.py (POST /refresh) runs it one step at a time
-# (--step NAME) in a background job, holding the stats lock itself, so the
+# bin/dashboard-server.py (POST /refresh) runs it once per step (--step NAME)
+# in a background job, the three pulls at once and the rebuild after them,
+# holding the stats lock itself, so the
 # page can show each step's progress; it allows one refresh at a time and at
 # most one every 5 minutes. With no arguments it runs every step in order
 # (for use from a terminal). Never the LinkedIn/Substack pull.

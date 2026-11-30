@@ -119,8 +119,9 @@ Open **http://127.0.0.1:8790/** (bookmark it). `bin/dashboard-server.py`
 serves `~/oat-data/stats/dashboard.html` and backs its **Refresh now** button:
 `POST /refresh` starts a background job and answers at once. The job takes
 the shared stats lock and runs `bin/stats-manual-refresh.sh --step` for each
-step in order: GitHub traffic, GoatCounter, Chrome Web Store
-(`cws_stats.py pull --force`), then a rebuild without committing. A failed
+step: GitHub traffic, GoatCounter and Chrome Web Store
+(`cws_stats.py pull --force`) at the same time, then a rebuild without
+committing once all three have finished. A failed
 step doesn't stop the others. It never runs the LinkedIn/Substack pull.
 `GET /refresh/status` returns each step's state (waiting, running, done,
 failed with the error); the page polls it about once a second and shows a

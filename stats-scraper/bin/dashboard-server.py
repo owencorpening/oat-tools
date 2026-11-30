@@ -7,10 +7,11 @@ free pulls on request, so the page's "Refresh now" button works.
   POST /refresh                starts a refresh in a background job and answers
                                at once (202). The job takes the shared stats
                                lock, then runs bin/stats-manual-refresh.sh
-                               --step for each step in order: GitHub traffic,
-                               GoatCounter, Chrome Web Store (cws_stats.py pull
-                               --force), dashboard rebuild. A failed step
-                               doesn't stop the rest. Never the
+                               --step for each step: GitHub traffic,
+                               GoatCounter and Chrome Web Store (cws_stats.py
+                               pull --force) at the same time, then the
+                               dashboard rebuild once all three have finished.
+                               A failed step doesn't stop the rest. Never the
                                LinkedIn/Substack pull. 409 while one runs; 429
                                with retryAfter (seconds) inside the cooldown.
   GET  /refresh/status         the current or last job: {"running", "started",
@@ -32,6 +33,7 @@ Run by the stats-dashboard-server.service systemd user unit. Port: 8790, or
 OAT_DASHBOARD_PORT.
 """
 import fcntl
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import subprocess
@@ -118,8 +120,29 @@ def _take_stats_lock():
             time.sleep(1)
 
 
+def _run_step(st, env):
+    """Run one step through the refresh script, updating st in place."""
+    t0 = time.time()
+    st.update(state="running", startedAt=_iso(t0))
+    try:
+        run = subprocess.run([str(REFRESH_SCRIPT), "--step", st["key"]], capture_output=True,
+                             text=True, timeout=STEP_TIMEOUT, env=env)
+        out, rc = run.stdout + run.stderr, run.returncode
+    except subprocess.TimeoutExpired:
+        out, rc = f"FAILED: timed out after {STEP_TIMEOUT // 60} minutes", -1
+    except OSError as e:
+        out, rc = f"FAILED: {e}", -1
+    st["seconds"] = round(time.time() - t0, 1)
+    if rc == 0:
+        st["state"] = "done"
+    else:
+        st.update(state="failed", error=_step_error(out, rc))
+
+
 def _run_job(job):
-    """Run every step in order, updating job in place. Releases _lock at the end."""
+    """Run the pulls at the same time (they write separate files), then the
+    rebuild once they've all finished, updating job in place. Releases _lock
+    at the end."""
     global _running
     try:
         lockf = _take_stats_lock()
@@ -129,22 +152,12 @@ def _run_job(job):
             return
         try:
             env = dict(os.environ, STATS_LOCK_HELD="1")
+            pulls = [st for st in job["steps"] if st["key"] != "rebuild"]
+            with ThreadPoolExecutor(max_workers=len(pulls)) as pool:
+                list(pool.map(lambda st: _run_step(st, env), pulls))
             for st in job["steps"]:
-                t0 = time.time()
-                st.update(state="running", startedAt=_iso(t0))
-                try:
-                    run = subprocess.run([str(REFRESH_SCRIPT), "--step", st["key"]], capture_output=True,
-                                         text=True, timeout=STEP_TIMEOUT, env=env)
-                    out, rc = run.stdout + run.stderr, run.returncode
-                except subprocess.TimeoutExpired:
-                    out, rc = f"FAILED: timed out after {STEP_TIMEOUT // 60} minutes", -1
-                except OSError as e:
-                    out, rc = f"FAILED: {e}", -1
-                st["seconds"] = round(time.time() - t0, 1)
-                if rc == 0:
-                    st["state"] = "done"
-                else:
-                    st.update(state="failed", error=_step_error(out, rc))
+                if st["key"] == "rebuild":
+                    _run_step(st, env)
         finally:
             if lockf is not None:
                 lockf.close()
