@@ -20,8 +20,11 @@ The API key is read from the keyring (never a file, never printed):
     service oat-stats account goatcounter-api-key
 Any key for the site works; it needs read access to stats. Without one, the
 run writes status "no-key" and exits 0, and the dashboard says how to add it.
+With --require-key (the dashboard's Refresh now step) it still writes
+"no-key" but exits 1, so the refresh checklist shows the missing key as a
+failure; the hourly job leaves it off so it doesn't alert every hour.
 
-Usage: python3 -I goatcounter_recent.py [--dry-run] [--out DIR]
+Usage: python3 -I goatcounter_recent.py [--dry-run] [--require-key] [--out DIR]
 """
 import argparse
 import datetime as dt
@@ -105,6 +108,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--dry-run", action="store_true", help="say what would be fetched and written; no network, no writes")
+    ap.add_argument("--require-key", action="store_true", help="exit 1 when the keyring has no API key (still writes status no-key)")
     a = ap.parse_args()
     now = dt.datetime.now(dt.timezone.utc)
     path = a.out / FILE
@@ -122,6 +126,9 @@ def main():
     if not key:
         write(path, {**{k: prev[k] for k in ("days", "hourly", "total") if k in prev},
                      "fetched": fetched, "status": "no-key"})
+        if a.require_key:
+            print("no API key in the keyring (service oat-stats, account goatcounter-api-key; see goatcounter_recent.py)")
+            return 1
         print("goatcounter: no API key in the keyring; skipped (see goatcounter_recent.py)")
         return 0
     try:

@@ -8,7 +8,8 @@
 # (for use from a terminal). Never the LinkedIn/Substack pull.
 #   --step github|goatcounter|cws|rebuild   run just that step
 #   GitHub traffic   github_traffic.py
-#   GoatCounter      goatcounter_recent.py (live counts; one stats API request)
+#   GoatCounter      goatcounter_recent.py --require-key (live counts; one
+#                    stats API request; a missing key counts as a failure)
 #   Chrome Web Store cws_stats.py pull --force: ignores the daily guard and
 #                    records cws.lastForcedRun, so cws.lastRun (the guard's
 #                    clock) doesn't move and the 04:00 pull still runs
@@ -52,7 +53,7 @@ step() { # key, name, command...
 }
 echo "=== manual refresh${ONLY:+ step $ONLY} $(date -Is) ===" >>"$LOG"
 step github "GitHub traffic" python3 -I "$HERE/../github_traffic.py"
-step goatcounter "GoatCounter" python3 -I "$HERE/../goatcounter_recent.py"
+step goatcounter "GoatCounter" python3 -I "$HERE/../goatcounter_recent.py" --require-key
 step cws "Chrome Web Store" python3 -I "$HERE/../cws_stats.py" pull --force
 step rebuild "Dashboard rebuild" "$HERE/stats-refresh-dashboard.sh" --no-commit
 echo "=== done rc=$rc $(date -Is) ===" >>"$LOG"
