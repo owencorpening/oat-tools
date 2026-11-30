@@ -4,9 +4,19 @@ free pulls on request, so the page's "Refresh now" button works.
 
   GET  /  or /dashboard.html   the dashboard, read fresh from disk
   GET  /status                 {"running": bool, "lastRefresh": iso|null, "nextAllowed": iso|null}
-  POST /refresh                runs bin/stats-manual-refresh.sh: GitHub traffic,
-                               GoatCounter, cws_stats.py pull --force, then a
-                               dashboard rebuild. Never the LinkedIn/Substack pull.
+  POST /refresh                starts a refresh in a background job and answers
+                               at once (202). The job takes the shared stats
+                               lock, then runs bin/stats-manual-refresh.sh
+                               --step for each step in order: GitHub traffic,
+                               GoatCounter, Chrome Web Store (cws_stats.py pull
+                               --force), dashboard rebuild. A failed step
+                               doesn't stop the rest. Never the
+                               LinkedIn/Substack pull. 409 while one runs; 429
+                               with retryAfter (seconds) inside the cooldown.
+  GET  /refresh/status         the current or last job: {"running", "started",
+                               "finished", "steps": [{"key", "name", "state":
+                               waiting|running|done|failed, "error",
+                               "seconds"}], "lastRefresh", "nextAllowed"}
 
 Bound to 127.0.0.1 only (stdlib, no dependencies). One refresh at a time, and
 at most one every COOLDOWN seconds, remembered across restarts, so the APIs
@@ -19,6 +29,7 @@ rebinding).
 Run by the stats-dashboard-server.service systemd user unit. Port: 8790, or
 OAT_DASHBOARD_PORT.
 """
+import fcntl
 import json
 import os
 import subprocess
@@ -31,15 +42,20 @@ from pathlib import Path
 HOME = Path.home()
 HERE = Path(__file__).resolve().parent
 DASHBOARD = Path(os.environ.get("OAT_DASHBOARD_OUT") or HOME / "oat-data/stats/dashboard.html")
-REFRESH_SCRIPT = HERE / "stats-manual-refresh.sh"
+REFRESH_SCRIPT = Path(os.environ.get("OAT_REFRESH_SCRIPT") or HERE / "stats-manual-refresh.sh")
+STATS_LOCK = HOME / ".local/state/stats-scraper/stats.lock"   # shared with the hourly and 04:00 jobs
 STATE = Path(os.environ.get("OAT_DASHBOARD_SERVER_STATE") or HOME / ".local/state/stats-scraper/manual-refresh.json")
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("OAT_DASHBOARD_PORT") or 8790)
 COOLDOWN = int(os.environ.get("OAT_REFRESH_COOLDOWN") or 300)   # seconds between refreshes
-TIMEOUT = 15 * 60                                                 # give up on a stuck refresh
+STEP_TIMEOUT = 10 * 60                                            # give up on a stuck step
+LOCK_WAIT = 300                                                   # wait this long for another stats job
+STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"),
+         ("cws", "Chrome Web Store"), ("rebuild", "Rebuild dashboard")]
 
-_lock = threading.Lock()
+_lock = threading.Lock()   # held for the whole job: one refresh at a time
 _running = False
+_job = None                # the current or last job, for /refresh/status
 
 
 def _iso(t):
@@ -65,11 +81,78 @@ def _save(**fields):
     os.replace(tmp, STATE)
 
 
-def _failure_lines(output):
-    """The lines that say what failed, for the page; the whole tail if none do."""
-    lines = [l for l in output.splitlines() if l.strip()]
-    bad = [l for l in lines if "FAILED" in l or "Error" in l or "error:" in l.lower()]
-    return "\n".join((bad or lines)[-8:])[-1200:]
+def _step_error(output, rc):
+    """What failed, for the page: the script's "<step> FAILED: ..." line, minus
+    the step name (the checklist shows it), or the output's last line."""
+    lines = [l.strip() for l in output.splitlines() if l.strip()]
+    bad = [l for l in lines if "FAILED" in l]
+    if bad:
+        return bad[-1].split("FAILED:", 1)[-1].strip()[-600:] or f"exit code {rc}"
+    return (lines[-1] if lines else f"exit code {rc}")[-600:]
+
+
+def _take_stats_lock():
+    """The stats lock the hourly and 04:00 jobs use, as an open file (closing
+    it releases the lock), or None after LOCK_WAIT seconds."""
+    STATS_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    f = open(STATS_LOCK, "w")
+    deadline = time.time() + LOCK_WAIT
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except BlockingIOError:
+            if time.time() >= deadline:
+                f.close()
+                return None
+            time.sleep(1)
+
+
+def _run_job(job):
+    """Run every step in order, updating job in place. Releases _lock at the end."""
+    global _running
+    try:
+        lockf = _take_stats_lock()
+        if lockf is None:
+            for st in job["steps"]:
+                st.update(state="failed", error="another stats job held the lock for 5 minutes; try again shortly")
+            return
+        try:
+            env = dict(os.environ, STATS_LOCK_HELD="1")
+            for st in job["steps"]:
+                st["state"] = "running"
+                t0 = time.time()
+                try:
+                    run = subprocess.run([str(REFRESH_SCRIPT), "--step", st["key"]], capture_output=True,
+                                         text=True, timeout=STEP_TIMEOUT, env=env)
+                    out, rc = run.stdout + run.stderr, run.returncode
+                except subprocess.TimeoutExpired:
+                    out, rc = f"FAILED: timed out after {STEP_TIMEOUT // 60} minutes", -1
+                except OSError as e:
+                    out, rc = f"FAILED: {e}", -1
+                st["seconds"] = round(time.time() - t0, 1)
+                if rc == 0:
+                    st["state"] = "done"
+                else:
+                    st.update(state="failed", error=_step_error(out, rc))
+        finally:
+            if lockf is not None:
+                lockf.close()
+    except Exception as e:  # never leave the job "running" forever
+        for st in job["steps"]:
+            if st["state"] in ("waiting", "running"):
+                st.update(state="failed", error=f"dashboard server error: {e}")
+    finally:
+        job["finished"] = _iso(time.time())
+        failed = [st["key"] for st in job["steps"] if st["state"] == "failed"]
+        _save(lastEnd=time.time(), lastResult="ok" if not failed else "failed: " + ", ".join(failed))
+        _running = False
+        _lock.release()
+
+
+def _status():
+    last = _last_start()
+    return {"running": _running, "lastRefresh": _iso(last), "nextAllowed": _iso(last + COOLDOWN) if last else None}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -102,13 +185,14 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self._send(404, {"error": f"{DASHBOARD} doesn't exist yet; run bin/stats-refresh-dashboard.sh"})
         if path == "/status":
-            last = _last_start()
-            return self._send(200, {"running": _running, "lastRefresh": _iso(last),
-                                    "nextAllowed": _iso(last + COOLDOWN) if last else None})
+            return self._send(200, _status())
+        if path == "/refresh/status":
+            job = _job or {"started": None, "finished": None, "steps": []}
+            return self._send(200, {**job, **_status()})
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        global _running
+        global _running, _job
         if self.path.split("?", 1)[0] != "/refresh":
             return self._send(404, {"error": "not found"})
         origin = self.headers.get("Origin")
@@ -120,23 +204,22 @@ class Handler(BaseHTTPRequestHandler):
         try:
             wait = _last_start() + COOLDOWN - time.time()
             if wait > 0:
-                m, s = divmod(int(wait) + 1, 60)
-                return self._send(429, {"error": f"Refreshed less than {COOLDOWN // 60} minutes ago. Try again in {m}:{s:02d}."})
-            _running = True
+                secs = int(wait) + 1
+                m, sec = divmod(secs, 60)
+                _lock.release()
+                return self._send(429, {"error": f"Refreshed less than {COOLDOWN // 60} minutes ago. Allowed again in {m}:{sec:02d}.",
+                                        "retryAfter": secs})
             start = time.time()
             _save(lastStart=start)
-            try:
-                run = subprocess.run([str(REFRESH_SCRIPT)], capture_output=True, text=True, timeout=TIMEOUT)
-                out, rc = run.stdout + run.stderr, run.returncode
-            except subprocess.TimeoutExpired:
-                out, rc = f"timed out after {TIMEOUT // 60} minutes", -1
-            _save(lastEnd=time.time(), lastResult="ok" if rc == 0 else f"failed rc={rc}")
-            if rc != 0:
-                return self._send(500, {"error": "Refresh failed:\n" + _failure_lines(out)})
-            return self._send(200, {"ok": True, "seconds": round(time.time() - start, 1)})
-        finally:
+            job = {"started": _iso(start), "finished": None,
+                   "steps": [{"key": k, "name": n, "state": "waiting", "error": None, "seconds": None} for k, n in STEPS]}
+            _job, _running = job, True
+            threading.Thread(target=_run_job, args=(job,), daemon=True).start()
+        except BaseException:
             _running = False
             _lock.release()
+            raise
+        return self._send(202, {"ok": True, "started": job["started"]})
 
 
 def main():

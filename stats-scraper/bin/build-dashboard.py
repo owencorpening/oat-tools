@@ -562,22 +562,34 @@ HTML = r"""<!doctype html>
   body{margin:0;background:var(--bg);color:var(--text);zoom:var(--zoom,1.3);
     font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
   header{padding:24px 16px 8px;max-width:1200px;margin:0 auto;
-    display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+    display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
   h1{font-size:22px;margin:0;font-weight:650}
   .fontctl{display:flex;gap:6px;flex:none}
   .fontctl button{font:650 15px/1 inherit;cursor:pointer;background:var(--surface);color:var(--text);
     border:1px solid var(--border);border-radius:8px;padding:5px 11px;min-width:34px}
   .fontctl button:hover{border-color:var(--faint)}
   .sub{color:var(--muted);font-size:13px;margin-top:2px}
-  .timers{color:var(--muted);font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
-  .timers b{color:var(--text);font-weight:620}
-  .ctl{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+  .timers{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
+  .timers b{color:var(--text);font-weight:620;white-space:nowrap}
+  .ctl{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none;max-width:100%}
+  .fontctl{align-items:center;flex-wrap:wrap;justify-content:flex-end}
   .refresh{font:620 13px/1 inherit;cursor:pointer;background:var(--surface);color:var(--text);
     border:1px solid var(--border);border-radius:8px;padding:7px 12px}
   .refresh:hover:not(:disabled){border-color:var(--faint)}
   .refresh:disabled{cursor:default;color:var(--faint)}
   .rmsg{font-size:12px;color:var(--muted);max-width:360px;text-align:right;white-space:pre-wrap}
   .rmsg.err{color:var(--p0)}
+  .steps{list-style:none;margin:0;padding:0;font-size:12px;color:var(--muted);max-width:360px}
+  .steps li{display:grid;grid-template-columns:16px 1fr;gap:6px;align-items:baseline;padding:1px 0}
+  .steps .st{text-align:center;font-weight:700}
+  .steps .done .st{color:var(--substack)}
+  .steps .failed .st,.steps .failed .why{color:var(--p0)}
+  .steps .running{color:var(--text)}
+  .steps .why{grid-column:2;white-space:pre-wrap;word-break:break-word}
+  .spin{display:inline-block;width:10px;height:10px;border:2px solid var(--border);
+    border-top-color:var(--text);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
   .grid{max-width:1200px;margin:0 auto;padding:16px;display:grid;gap:16px;
     grid-template-columns:repeat(2,minmax(0,1fr))}
   @media (max-width:760px){.grid{grid-template-columns:1fr}}
@@ -652,15 +664,16 @@ HTML = r"""<!doctype html>
   <div>
     <h1>OAT Dashboard</h1>
     <div class="sub" id="sub"></div>
-    <div class="timers" id="timers"></div>
   </div>
   <div class="ctl">
     <div class="fontctl">
+      <span class="timers" id="timers"></span>
       <button class="refresh" id="refresh" hidden title="Pull GitHub, GoatCounter and Chrome Web Store now, then rebuild">Refresh now</button>
       <button id="fdn" title="Smaller text" aria-label="Smaller text">A&minus;</button>
       <button id="fup" title="Larger text" aria-label="Larger text">A+</button>
     </div>
-    <div class="rmsg" id="rmsg"></div>
+    <ul class="steps" id="steps" hidden aria-live="polite"></ul>
+    <div class="rmsg" id="rmsg" aria-live="polite"></div>
   </div>
 </header>
 <div class="grid" id="grid"></div>
@@ -1013,24 +1026,72 @@ document.getElementById('foot').textContent=
 
 // Refresh button: only when served by the local dashboard server (bin/dashboard-server.py),
 // which runs the free pulls and rebuilds. Opened as a file, the page can't start them, so it's hidden.
+// POST /refresh starts a background job; the page polls /refresh/status about once a second and
+// shows each step (spinner, check, or a red X with the error). All done: reload. Any failed: the
+// checklist stays up so the error can be read.
 (function(){
   if(!/^https?:$/.test(location.protocol)) return;
-  const b=document.getElementById('refresh'), msg=document.getElementById('rmsg');
-  const say=(t,err)=>{ msg.textContent=t; msg.className='rmsg'+(err?' err':''); };
-  fetch('/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(st=>{
+  const b=document.getElementById('refresh'), msg=document.getElementById('rmsg'), list=document.getElementById('steps');
+  const say=(t,err)=>{ msg.textContent=t||''; msg.className='rmsg'+(err?' err':''); };
+  let polling=false, misses=0, cool=null;
+  const busy=on=>{ b.disabled=on; b.textContent=on?'Refreshing…':'Refresh now'; };
+  function render(steps){
+    list.hidden=!steps.length; list.textContent='';
+    for(const st of steps){
+      const li=document.createElement('li'); li.className=st.state;
+      const mark=document.createElement('span'); mark.className='st';
+      if(st.state==='running'){ const s=document.createElement('span'); s.className='spin'; s.setAttribute('aria-label','running'); mark.append(s); }
+      else mark.textContent=st.state==='done'?'✓':st.state==='failed'?'✗':'·';
+      const name=document.createElement('span');
+      name.textContent=st.name+(st.state==='done'&&st.seconds!=null?' ('+st.seconds+' s)':'');
+      li.append(mark,name);
+      if(st.state==='failed'&&st.error){ const why=document.createElement('span'); why.className='why'; why.textContent=st.error; li.append(why); }
+      list.append(li);
+    }
+  }
+  async function poll(){
+    if(polling) return; polling=true; misses=0; busy(true); say('');
+    while(true){
+      let st=null;
+      try{ const r=await fetch('/refresh/status',{cache:'no-store'}); if(r.ok) st=await r.json(); }catch(e){}
+      if(!st){ if(++misses>=5){ say('Lost touch with the dashboard server.',true); break; } }
+      else{
+        misses=0; render(st.steps||[]);
+        if(!st.running){
+          const failed=(st.steps||[]).filter(x=>x.state==='failed');
+          if(!failed.length){ say('Done. Reloading…'); location.reload(); return; }
+          const rebuilt=(st.steps||[]).some(x=>x.key==='rebuild'&&x.state==='done');
+          say(failed.length+' step'+(failed.length>1?'s':'')+' failed.'+(rebuilt?' The dashboard was rebuilt with the rest; reload to see it.':''),true);
+          break;
+        }
+      }
+      await new Promise(res=>setTimeout(res,1000));
+    }
+    polling=false; busy(false);
+  }
+  function cooldown(secs){
+    clearInterval(cool);
+    const until=Date.now()+secs*1000;
+    const tick=()=>{ const s=Math.ceil((until-Date.now())/1000);
+      if(s<=0){ clearInterval(cool); say('You can refresh now.'); return; }
+      say('Refreshed less than 5 minutes ago. Allowed again in '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+'.'); };
+    tick(); cool=setInterval(tick,1000);
+  }
+  fetch('/refresh/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(st=>{
     if(!st) return;
     b.hidden=false;
-    if(st.running){ b.disabled=true; b.textContent='Refreshing\u2026'; say('A refresh is already running.'); }
+    if(st.running) poll();
   }).catch(()=>{});
   b.onclick=async()=>{
-    b.disabled=true; b.textContent='Refreshing\u2026'; say('Pulling GitHub, GoatCounter and Chrome Web Store\u2026');
+    clearInterval(cool); busy(true); say('');
     try{
       const res=await fetch('/refresh',{method:'POST',headers:{'X-OAT-Refresh':'1'},cache:'no-store'});
       const body=await res.json().catch(()=>({error:'HTTP '+res.status}));
-      if(res.ok){ location.reload(); return; }
+      if(res.ok||res.status===409){ poll(); return; }
+      busy(false);
+      if(res.status===429&&body.retryAfter){ cooldown(body.retryAfter); return; }
       say(body.error||('HTTP '+res.status), true);
-    }catch(e){ say('The dashboard server didn\u2019t answer: '+e.message, true); }
-    b.disabled=false; b.textContent='Refresh now';
+    }catch(e){ busy(false); say('The dashboard server didn’t answer: '+e.message, true); }
   };
 })();
 

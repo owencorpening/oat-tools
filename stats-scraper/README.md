@@ -117,16 +117,23 @@ account.)
 Open **http://127.0.0.1:8790/** (bookmark it). `bin/dashboard-server.py`
 (stdlib only, bound to 127.0.0.1, run by `stats-dashboard-server.service`)
 serves `~/oat-data/stats/dashboard.html` and backs its **Refresh now** button:
-`POST /refresh` runs `bin/stats-manual-refresh.sh`, which pulls only the free
-sources (GitHub traffic, GoatCounter, `cws_stats.py pull --force`) and
-rebuilds without committing. It never runs the LinkedIn/Substack pull. One
+`POST /refresh` starts a background job and answers at once. The job takes
+the shared stats lock and runs `bin/stats-manual-refresh.sh --step` for each
+step in order: GitHub traffic, GoatCounter, Chrome Web Store
+(`cws_stats.py pull --force`), then a rebuild without committing. A failed
+step doesn't stop the others. It never runs the LinkedIn/Substack pull.
+`GET /refresh/status` returns each step's state (waiting, running, done,
+failed with the error); the page polls it about once a second and shows a
+checklist under the button, reloads when every step is done, and leaves the
+checklist up if one failed. A press inside the cooldown shows a countdown to
+when it's allowed again. One
 refresh at a time, at most one every 5 minutes (counted from the start of the
 last one, kept in `~/.local/state/stats-scraper/manual-refresh.json`). The
 forced Chrome Web Store pull records `cws.lastForcedRun`, so the guard's
 `cws.lastRun` doesn't move. `/refresh` also needs the page's own
 `X-OAT-Refresh` header, origin and host, so other web pages can't trigger it.
 
-The header shows "Last refresh" (the newest of the free sources' update
+Beside the button, the header shows "Last refresh" (the newest of the free sources' update
 times) and "Next refresh in" (when `stats-hourly.timer` next fires, read from
 systemd at build time). Opened as a file, the page keeps both timers but hides
 the button. Log: `~/.local/state/stats-scraper/logs/manual-YYYY-MM-DD.log`.

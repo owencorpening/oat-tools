@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # "Refresh now" on the dashboard: the free, API-only pulls, then a rebuild.
-# Run by bin/dashboard-server.py (POST /refresh), which allows one at a time
-# and at most one every 5 minutes. Never the LinkedIn/Substack pull.
+# bin/dashboard-server.py (POST /refresh) runs it one step at a time
+# (--step NAME) in a background job, holding the stats lock itself, so the
+# page can show each step's progress; it allows one refresh at a time and at
+# most one every 5 minutes. With no arguments it runs every step in order
+# (for use from a terminal). Never the LinkedIn/Substack pull.
+#   --step github|goatcounter|cws|rebuild   run just that step
 #   GitHub traffic   github_traffic.py
 #   GoatCounter      goatcounter_recent.py (live counts; one stats API request)
 #   Chrome Web Store cws_stats.py pull --force: ignores the daily guard and
@@ -13,18 +17,29 @@
 # printed with "FAILED" so the server can show them on the page.
 # Log: ~/.local/state/stats-scraper/logs/manual-YYYY-MM-DD.log
 set -uo pipefail
+ONLY=""
+case "${1:-}" in
+  "") ;;
+  --step) ONLY="${2:-}"
+    case "$ONLY" in github|goatcounter|cws|rebuild) ;; *) echo "usage: $0 [--step github|goatcounter|cws|rebuild]" >&2; exit 2 ;; esac ;;
+  *) echo "usage: $0 [--step github|goatcounter|cws|rebuild]" >&2; exit 2 ;;
+esac
 mkdir -p "$HOME/.local/state/stats-scraper"
 # The same lock as the hourly and 04:00 jobs: wait for one that's running.
-exec 9>"$HOME/.local/state/stats-scraper/stats.lock"
-flock -w 300 9 || { echo "FAILED: another stats job held the lock for 5 minutes; try again shortly"; exit 1; }
-export STATS_LOCK_HELD=1
+# The dashboard server takes it once for the whole job and sets STATS_LOCK_HELD.
+if [ -z "${STATS_LOCK_HELD:-}" ]; then
+  exec 9>"$HOME/.local/state/stats-scraper/stats.lock"
+  flock -w 300 9 || { echo "FAILED: another stats job held the lock for 5 minutes; try again shortly"; exit 1; }
+  export STATS_LOCK_HELD=1
+fi
 export PATH="$HOME/.local/bin:$PATH"
 HERE="$(dirname "$(readlink -f "$0")")"
 LOG_DIR="$HOME/.local/state/stats-scraper/logs"; mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/manual-$(date +%Y-%m-%d).log"
 rc=0
-step() { # name, command...
-  local name=$1; shift
+step() { # key, name, command...
+  local key=$1 name=$2; shift 2
+  [ -n "$ONLY" ] && [ "$ONLY" != "$key" ] && return 0
   local out
   if out="$("$@" 2>&1)"; then
     printf '%s\n' "$out" >>"$LOG"
@@ -34,11 +49,11 @@ step() { # name, command...
     rc=1
   fi
 }
-echo "=== manual refresh $(date -Is) ===" >>"$LOG"
-step "GitHub traffic" python3 -I "$HERE/../github_traffic.py"
-step "GoatCounter" python3 -I "$HERE/../goatcounter_recent.py"
-step "Chrome Web Store" python3 -I "$HERE/../cws_stats.py" pull --force
-step "Dashboard rebuild" "$HERE/stats-refresh-dashboard.sh" --no-commit
+echo "=== manual refresh${ONLY:+ step $ONLY} $(date -Is) ===" >>"$LOG"
+step github "GitHub traffic" python3 -I "$HERE/../github_traffic.py"
+step goatcounter "GoatCounter" python3 -I "$HERE/../goatcounter_recent.py"
+step cws "Chrome Web Store" python3 -I "$HERE/../cws_stats.py" pull --force
+step rebuild "Dashboard rebuild" "$HERE/stats-refresh-dashboard.sh" --no-commit
 echo "=== done rc=$rc $(date -Is) ===" >>"$LOG"
 find "$LOG_DIR" -name 'manual-*.log' -mtime +30 -delete 2>/dev/null || true
 exit $rc
