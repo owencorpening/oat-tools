@@ -364,8 +364,12 @@ network errors and 429/5xx answers twice before giving up. The keyring must be
 unlocked, as it is for `gh`, which holds while the desktop session is logged in.
 
 **Output**, in `~/oat-data/stats/cws/` (backed up by the dashboard refresh):
-`cws-<pull date>-daily.csv`, `-country.csv`, `-utm-source.csv` and
-`-utm-medium.csv`, each holding the full history the API returns.
+`daily.csv`, `country.csv`, `utm-source.csv` and `utm-medium.csv`, plus
+`pulled.json` with the day of the last pull. Each pull merges in: days the
+pull returns replace the old rows (the store revises recent days), and days
+it no longer returns are kept. Until 2026-12-01 each pull wrote a dated
+`cws-<pull date>-*.csv` set repeating the whole history; the next pull folds
+any of those in and removes them.
 
 **Romania is my own VPN testing.** The dashboard takes it out of every figure
 the API can split by country, day by day. The source/medium breakdown can't be

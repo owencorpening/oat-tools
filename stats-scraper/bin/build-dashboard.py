@@ -340,11 +340,29 @@ def load_live():
 CWS_EXCLUDE = {"ro", "romania"}
 
 def _cws_latest_set():
-    """{suffix: path} of the newest pull's files, and that pull's date."""
+    """{kind: path} of the Chrome Web Store files, and the day of the last pull.
+
+    cws_stats.py merges every pull into daily.csv, country.csv, utm-source.csv
+    and utm-medium.csv, with the pull date in pulled.json. Older pulls each
+    wrote a dated set (cws-YYYY-MM-DD-*.csv); the newest such set is used if
+    the merged files aren't there yet.
+    """
     try:
-        names = os.listdir(CWS_DIR)
+        names = set(os.listdir(CWS_DIR))
     except OSError:
         return None, {}
+    if "daily.csv" in names:
+        files = {k: os.path.join(CWS_DIR, f"{k}.csv") for k in ("daily", "country", "utm-source", "utm-medium")
+                 if f"{k}.csv" in names}
+        pulled = None
+        try:
+            with open(os.path.join(CWS_DIR, "pulled.json")) as f:
+                pulled = json.load(f).get("pulled")
+        except (OSError, ValueError):
+            pass
+        if not pulled:  # no record of the pull: the file's own date
+            pulled = date.fromtimestamp(os.path.getmtime(files["daily"])).isoformat()
+        return pulled, files
     sets = defaultdict(dict)
     for n in names:
         m = re.match(r"cws-(\d{4}-\d{2}-\d{2})-(daily|country|utm-source|utm-medium)\.csv$", n)

@@ -16,13 +16,17 @@ One-time setup (see README.md, "Chrome Web Store"):
 Each run (python3 cws_stats.py, daily from the 04:00 dashboard job and the
 Sunday 03:00 pull) writes, under
 ~/oat-data/stats/cws/ (override with --out):
-  cws-YYYY-MM-DD-daily.csv       date + every metric, all countries
-  cws-YYYY-MM-DD-country.csv     date, country, installs, uninstalls, users, users_7d
-  cws-YYYY-MM-DD-utm-source.csv  date, utm_source, page_views, impressions
-  cws-YYYY-MM-DD-utm-medium.csv  date, utm_medium, page_views, impressions
+  daily.csv       date + every metric, all countries
+  country.csv     date, country, installs, uninstalls, users, users_7d
+  utm-source.csv  date, utm_source, page_views, impressions
+  utm-medium.csv  date, utm_medium, page_views, impressions
+  pulled.json     {"pulled": "YYYY-MM-DD"}, the day of the last pull
 (Page views and impressions can't be split by country; see COUNTRY_METRICS.)
-YYYY-MM-DD is the day of the pull; each file holds the full history the API
-returns. Credentials never touch a file: the client secret and refresh token
+Each pull merges into these files: rows for a day (and country, source or
+medium) the pull returns replace the old ones, since the store revises recent
+days; days it no longer returns are kept. (Until 2026-12-01 each pull wrote
+its own cws-YYYY-MM-DD-*.csv set, every one repeating the whole history;
+migrate_dated() folds those in.) Credentials never touch a file: the client secret and refresh token
 are read from the keyring, and nothing here prints or logs them.
 
 Guard (pull_guard.py, shared with the LinkedIn/Substack pull): a run on the
@@ -41,6 +45,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -294,6 +299,24 @@ def write_csv(path, fields, records):
     os.replace(tmp, path)
 
 
+def merge_csv(path, fields, records):
+    """Merge records into path: the same date (and dimension value) is replaced,
+    everything else kept. Rows end up sorted by date, then dimension value."""
+    key_fields = fields[:2] if len(fields) > 1 and fields[1] in DIMENSION_FIELDS else fields[:1]
+    key = lambda r: tuple(r.get(k, "") for k in key_fields)
+    merged = {}
+    if path.exists():
+        with path.open(newline="") as f:
+            for r in csv.DictReader(f):
+                merged[key(r)] = {k: r.get(k, "") for k in fields}
+    for r in records:
+        merged[key(r)] = {k: r.get(k, "") for k in fields}
+    write_csv(path, fields, [merged[k] for k in sorted(merged)])
+    return len(merged)
+
+
+DIMENSION_FIELDS = {"country", "utm_source", "utm_medium"}
+
 QUERY_SETS = [
     ("daily", METRICS, None, None),
     ("country", COUNTRY_METRICS, "country", "country"),
@@ -309,10 +332,40 @@ def pull(cfg, out, today):
         rows = query_metrics(cfg, token, metrics, dimension)
         records = to_records(rows, metrics, field)
         fields = ["date"] + ([field] if field else []) + [col(m) for m in metrics]
-        path = out / f"cws-{today}-{suffix}.csv"
-        write_csv(path, fields, records)
-        written.append((path, len(records)))
+        path = out / f"{suffix}.csv"
+        n = merge_csv(path, fields, records)
+        written.append((path, len(records), n))
+    write_pulled(out, today)
     return written
+
+
+def write_pulled(out, today):
+    out.mkdir(parents=True, exist_ok=True)
+    tmp = out / "pulled.json.tmp"
+    tmp.write_text(json.dumps({"pulled": today}) + "\n")
+    os.replace(tmp, out / "pulled.json")
+
+
+DATED = re.compile(r"^cws-(\d{4}-\d{2}-\d{2})-(daily|country|utm-source|utm-medium)\.csv$")
+
+
+def migrate_dated(out):
+    """Fold the old per-pull files (cws-YYYY-MM-DD-*.csv) into the merged ones,
+    oldest pull first so newer numbers win, then remove them. Returns how many
+    files were folded in."""
+    dated = sorted((m.group(1), m.group(2), p) for p in out.glob("cws-*.csv") if (m := DATED.match(p.name)))
+    if not dated:
+        return 0
+    for _, suffix, path in dated:
+        with path.open(newline="") as f:
+            reader = csv.DictReader(f)
+            merge_csv(out / f"{suffix}.csv", reader.fieldnames, list(reader))
+    pulled = out / "pulled.json"
+    if not pulled.exists():
+        write_pulled(out, dated[-1][0])
+    for _, _, path in dated:
+        path.unlink()
+    return len(dated)
 
 
 def main():
@@ -341,12 +394,15 @@ def main():
         if args.dry_run:
             for suffix, metrics, dimension, _ in QUERY_SETS:
                 by = f" by {dimension}" if dimension else ""
-                print(f"would query {', '.join(metrics)}{by} -> {args.out / f'cws-{today}-{suffix}.csv'}")
+                print(f"would query {', '.join(metrics)}{by} -> merge into {args.out / f'{suffix}.csv'}")
             field = "cws.lastForcedRun" if args.force else "cws.lastRun"
             print(f"would set {field} = {today}")
             return 0
-        for path, n in pull(cfg, args.out, today.isoformat()):
-            print(f"wrote {path} ({n} rows)")
+        folded = migrate_dated(args.out)
+        if folded:
+            print(f"folded {folded} old cws-YYYY-MM-DD-*.csv files into the merged files")
+        for path, got, total in pull(cfg, args.out, today.isoformat()):
+            print(f"merged {got} rows into {path} ({total} rows)")
         pull_guard.record("cws", today, args.force, CONFIG)
         return 0
     except CwsError as e:

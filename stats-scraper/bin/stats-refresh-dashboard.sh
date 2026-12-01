@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Rebuild ~/oat-data/stats/dashboard.html from the latest CSVs and back it up.
+# Rebuild ~/oat-data/stats/dashboard.html from the latest CSVs and commit the
+# data it's built from.
 # No scraping — safe to run nightly. Freshens the OAT-site pageviews from
 # oat-analytics' remote (read-only) first. Generation is deterministic (keyed
 # on "data through" dates, not wall-clock), so it commits only when the data
@@ -63,10 +64,12 @@ LOG="$LOG_DIR/dashboard-$(date +%Y-%m-%d).log"
     echo "WARN: couldn't read oat-analytics origin/main; the site panel uses the local clone and says so"
   fi
   if python3 -I "$HOME/dev/oat-tools/stats-scraper/bin/build-dashboard.py" && [ $COMMIT = 1 ]; then
-    # Also back up the GitHub traffic CSVs (written by the nightly
-    # github_traffic.py) and the Chrome Web Store pulls (cws/, written by
-    # cws_stats.py) — nothing else commits them.
-    git -C "$HOME/oat-data/stats" add dashboard.html github-traffic-*.csv github-actions-clones.csv goatcounter-recent.json cws/ 2>/dev/null
+    # Back up the GitHub traffic CSVs (written by the nightly
+    # github_traffic.py) and the Chrome Web Store numbers (cws/, written by
+    # cws_stats.py): nothing else commits them. dashboard.html isn't
+    # committed: it's rebuilt from these files every time (ignored in the
+    # repo since 2026-12-01).
+    git -C "$HOME/oat-data/stats" add github-traffic-*.csv github-actions-clones.csv goatcounter-recent.json cws/ 2>/dev/null
     if ! git -C "$HOME/oat-data/stats" diff --cached --quiet 2>/dev/null; then
       git -C "$HOME/oat-data/stats" commit -m "Dashboard refresh $(date +%F)" \
         && git -C "$HOME/oat-data/stats" push || true
