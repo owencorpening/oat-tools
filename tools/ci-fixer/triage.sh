@@ -8,6 +8,9 @@
 #
 # Modes:
 #   skip        not on the watched branch, or a later run already passed
+#   infra       no job that ran failed: the failed jobs never got a runner
+#               (GitHub capacity, "The job was not acquired by Runner"). Not
+#               the code: re-run once, never fix or revert
 #   diagnose    not a regression: same code as the last passing run (an
 #               outside cause such as an API, a token or a flaky test), no
 #               passing run to compare with, or only bot commits since
@@ -60,10 +63,26 @@ if [ -z "${TRIAGE_IGNORE_LATER:-}" ] && [ -n "$LATER" ]; then
   out mode skip; exit 0
 fi
 
+# Jobs that never ran: GitHub couldn't get a runner (seen 2026-12-01 on
+# riffkit's macOS job: conclusion "cancelled", runner_id 0, no steps, after
+# 15 minutes). If no job that did run failed, the code isn't at fault, and
+# with no log there's nothing to judge it by: an empty log once led to a
+# revert of good code (riffkit 1448d17).
+gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" >"$CTX/jobs.json"
+FAILED='.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")'
+RAN='((.runner_id // 0) > 0 and (.steps | length) > 0)'
+RAN_FAILED=$(jq -r "[$FAILED | select($RAN) | .name] | join(\", \")" "$CTX/jobs.json")
+NO_RUNNER=$(jq -r "[$FAILED | select($RAN | not) | .name] | join(\", \")" "$CTX/jobs.json")
+out run_attempt "$(j .run_attempt)"
+if [ -z "$RAN_FAILED" ] && [ -n "$NO_RUNNER" ]; then
+  note "Not the code: the failed job(s) never ran ($NO_RUNNER): GitHub had no runner for them (no steps, no log). Nothing to fix or revert."
+  out mode infra; exit 0
+fi
+[ -n "$NO_RUNNER" ] && note "Never ran (no runner, ignored): $NO_RUNNER"
+
 # Failed-job logs, last 300 lines each (secrets are already masked by GitHub).
 : >"$CTX/log.txt"
-gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" \
-  -q '.jobs[] | select(.conclusion=="failure") | "\(.id)\t\(.name)"' |
+jq -r "$FAILED | select($RAN) | \"\(.id)\t\(.name)\"" "$CTX/jobs.json" |
 while IFS=$'\t' read -r jid jname; do
   { echo "===== job: $jname ($jid), last 300 lines ====="
     # The log can lag the run's completion by a few seconds: retry, and say why
@@ -78,6 +97,13 @@ while IFS=$'\t' read -r jid jname; do
     echo; } >>"$CTX/log.txt"
 done
 [ -f "$WF_PATH" ] && cp "$WF_PATH" "$CTX/workflow.yml" || true
+# Did any failed job leave a log? Without one the fixer must not revert.
+if grep -v -e '^===== job: ' -e '^(log unavailable' -e '^$' "$CTX/log.txt" | grep -q .; then
+  out logs ok
+else
+  out logs none
+  note "No failed job left a log, so the fixer won't revert anything on this run."
+fi
 
 # The fixer's own commits carry a "CI-fixer:" trailer.
 MSG=$(git log -1 --format=%B "$SHA" 2>/dev/null || true)

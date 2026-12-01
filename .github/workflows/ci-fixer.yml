@@ -3,7 +3,9 @@
 # calls this. (Not the same path as the callers: oat-tools has one too.) It:
 #   0. skips quietly if the failed branch was deleted since the run failed.
 #   1. triage.sh   decides, with plain git, whether it's a regression: did the
-#                  code change since the workflow last passed?
+#                  code change since the workflow last passed? A run whose
+#                  failed jobs never got a runner is "infra": re-run once,
+#                  never fixed or reverted.
 #   2. Claude Code fixes it (regression) or diagnoses it (not a regression),
 #                  with no push access.
 #   3. apply.sh    pushes the fix straight to the branch, or reverts the
@@ -100,7 +102,7 @@ jobs:
         run: cat "$CTX/triage.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
       - uses: actions/setup-node@v5
-        if: steps.triage.outputs.mode != 'skip'
+        if: steps.triage.outputs.mode == 'fix' || steps.triage.outputs.mode == 'diagnose'
         with:
           node-version: 22
 
@@ -134,4 +136,6 @@ jobs:
           WF_NAME: ${{ steps.triage.outputs.workflow_name }}
           RUN_URL: ${{ steps.triage.outputs.run_url }}
           SHA: ${{ steps.triage.outputs.sha }}
+          LOGS: ${{ steps.triage.outputs.logs }}
+          RUN_ATTEMPT: ${{ steps.triage.outputs.run_attempt }}
         run: bash "$TOOLS/tools/ci-fixer/apply.sh"

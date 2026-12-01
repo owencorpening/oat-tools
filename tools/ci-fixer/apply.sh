@@ -3,8 +3,9 @@
 # to the watched branch, re-runs the failed workflow when it can, and files an
 # issue saying what happened.
 #
-# Env: REPO, MODE (fix|revert-fix|diagnose), CTX, BRANCH, KIND (workflow|pages),
-#      WF_ID, WF_NAME, RUN_URL, SHA, TIP (branch tip before Claude ran), GH_TOKEN
+# Env: REPO, MODE (fix|revert-fix|diagnose|infra), CTX, BRANCH, KIND (workflow|pages),
+#      WF_ID, WF_NAME, RUN_URL, SHA, TIP (branch tip before Claude ran), GH_TOKEN,
+#      RUN_ID, LOGS (ok|none: whether any failed job left a log), RUN_ATTEMPT
 set -euo pipefail
 : "${REPO:?}" "${MODE:?}" "${CTX:?}" "${BRANCH:?}" "${KIND:?}" "${WF_ID:?}" "${WF_NAME:?}" "${RUN_URL:?}" "${SHA:?}" "${TIP:?}"
 MAX_FILES=20
@@ -98,6 +99,23 @@ body_common() {
 }
 
 case "$MODE" in
+infra)
+  # The failed jobs never got a runner. Re-run them once; never touch the
+  # code. No issue: GitHub's own failure email already went out, and a second
+  # capacity miss just stays a red run for a person to re-run later.
+  if [ "${RUN_ATTEMPT:-1}" -lt 2 ]; then
+    if gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs" >/dev/null; then
+      msg="Re-ran the jobs that never got a runner (attempt $(( ${RUN_ATTEMPT:-1} + 1 )))."
+    else
+      msg="Couldn't re-run the jobs that never got a runner; re-run them by hand."
+    fi
+  else
+    msg="Not re-run again: this was attempt ${RUN_ATTEMPT}. Re-run it by hand when GitHub has runners."
+  fi
+  echo "$msg"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then printf '\n**%s** Nothing was changed.\n' "$msg" >>"$GITHUB_STEP_SUMMARY"; fi
+  ;;
+
 diagnose)
   title="CI failure: $WF_NAME"
   body="$(body_common)
@@ -134,6 +152,20 @@ fix)
 **Checked by:** $(r .verified_by)
 
 Nothing was changed. If it was a flake, re-run the workflow; if it keeps failing, look at the run."
+    exit 0
+  fi
+  # No failed job left a log: whatever Claude concluded, it had nothing to
+  # judge the suspects by, so report and change nothing (2026-12-01: an
+  # empty log and "cannot_fix" reverted good code, riffkit 1448d17).
+  if [ "${LOGS:-ok}" = none ] && [ "$verdict" != fixed ]; then
+    git reset -q --hard "$TIP"; git clean -qfd
+    issue "CI failure: $WF_NAME" "$(body_common)
+
+**Not reverted:** no failed job left a log, so there was nothing to tie the failure to the suspect commits ($(short "${suspects[@]}")). Claude's verdict: ${verdict:-no result}.
+
+**Summary:** $(r .summary)
+
+Nothing was changed. Look at the run; if a job never started, re-run it."
     exit 0
   fi
   # Claude must not commit: if it did, keep its changes but drop the commits.

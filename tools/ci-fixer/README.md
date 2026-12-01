@@ -21,7 +21,11 @@ verified fix. Either way, open an issue saying what happened.
 1. **Triage** (`triage.sh`, plain git, no AI). Skips runs on other branches
    (the watched branch is the default branch, or the Pages source branch for
    a Pages build) and runs that a later run, or a re-run of the same run,
-   already fixed. Then compares the
+   already fixed. A run whose failed jobs never got a runner (GitHub
+   capacity: conclusion `cancelled` or `failure` with `runner_id` 0 and no
+   steps, "The job was not acquired by Runner") is **infra**: apply re-runs
+   the failed jobs once (only on the run's first attempt) and changes
+   nothing else, with no issue and no Claude. Otherwise it compares the
    failed commit with the last commit that passed the same workflow, before
    the failure:
    - same commit, never passed, rewritten history, or only bot commits since:
@@ -40,6 +44,10 @@ verified fix. Either way, open an issue saying what happened.
    - a `not_regression` verdict (Claude ran the job on the current code and
      the suspects aren't at fault: a flake, a service, a token) changes
      nothing and opens a diagnosis issue, as diagnose mode does;
+   - no failed job left a log (triage's `logs=none`) and there's no verified
+     fix: nothing is reverted and an issue says why. With no log there's
+     nothing to tie the failure to the suspects (2026-12-01: an empty log and
+     `cannot_fix` reverted riffkit's PR #21 as 1448d17);
    - otherwise the offending commits are reverted in one commit
      (`CI-fixer: revert`) and pushed, unless the workflow has passed since
      (a re-run of the failed run, or a later run): then nothing is reverted
@@ -90,3 +98,10 @@ rebuilt; and the revert path, with a forced "cannot fix" verdict.
 Tested 2026-11-28 against a scratch repo with a stub `gh`: `not_regression`,
 and `cannot_fix` or `revert-fix` after a re-run or a later run passed, change
 nothing; `cannot_fix` on a still-failing run still reverts.
+
+Tested 2026-12-01: `triage.sh` against real runs (riffkit 46727589782 and
+46730821800, macOS never got a runner: **infra**; Draftsman 45689236786 and
+45688967059, real test failures: logs collected, unchanged), and `apply.sh`
+with a stub `gh`: infra re-runs the failed jobs on attempt 1 and not on
+attempt 2; `cannot_fix` with `LOGS=none` opens an issue and reverts nothing;
+`cannot_fix` with a log still reverts.
