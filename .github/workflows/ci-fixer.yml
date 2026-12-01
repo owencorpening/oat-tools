@@ -1,6 +1,7 @@
 # CI fixer (reusable, .github/workflows/ci-fixer.yml). When a watched
 # workflow fails, each repo's own .github/workflows/fix-failed-build.yml
 # calls this. (Not the same path as the callers: oat-tools has one too.) It:
+#   0. skips quietly if the failed branch was deleted since the run failed.
 #   1. triage.sh   decides, with plain git, whether it's a regression: did the
 #                  code change since the workflow last passed?
 #   2. Claude Code fixes it (regression) or diagnoses it (not a regression),
@@ -29,7 +30,42 @@ on:
         required: true
 
 jobs:
+  # The failed run's branch can be gone by the time the fixer starts: a PR
+  # merged (and its branch deleted) right after its CI failed. Then there is
+  # nothing to fix or check out, so the fixer stops here and the run passes,
+  # instead of failing at the checkout and sending a failure email.
+  # (Seen in riffkit 2026-11-30: "A branch or tag with the name
+  # 'scnet-backend' could not be found".)
+  branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      exists: ${{ steps.check.outputs.exists }}
+    steps:
+      - name: Does the failed branch still exist?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ inputs.head_branch }}
+        run: |
+          # The exact ref (not a prefix match), each part of a name like
+          # claude/x URL-encoded on its own.
+          ref=$(jq -rn --arg b "$BRANCH" '$b | split("/") | map(@uri) | join("/")')
+          if gh api "repos/$REPO/git/ref/heads/$ref" --silent 2>err.txt; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif grep -q "HTTP 404" err.txt; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Skipped: the branch \`$BRANCH\` no longer exists (deleted after the run failed), so there is nothing to fix." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            # Any other error: let the fixer try, as it did before this check.
+            cat err.txt
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
   fix:
+    needs: branch
+    if: needs.branch.outputs.exists == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # One fixer at a time per repo, queued, never cancelled mid-push.

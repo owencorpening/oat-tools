@@ -13,6 +13,11 @@ verified fix. Either way, open an issue saying what happened.
 
 ## What it does
 
+0. **Branch check** (a small `branch` job in `ci-fixer.yml`). If the failed
+   run's branch no longer exists, for instance a PR merged and its branch
+   deleted right after its CI failed, the fixer stops and the run passes,
+   with one line in the summary. Before this check, such runs failed at the
+   checkout and sent a failure email (riffkit, 2026-11-30).
 1. **Triage** (`triage.sh`, plain git, no AI). Skips runs on other branches
    (the watched branch is the default branch, or the Pages source branch for
    a Pages build) and runs that a later run, or a re-run of the same run,
