@@ -528,6 +528,7 @@ test('OAT home has three doors; every page has the menu; sections get breadcrumb
   const sheets = read(out, 'tools/cheatsheets/index.html');
   assert.ok(sheets.includes('<a href="../">Free tools</a><span class="sep" aria-hidden="true">›</span><span aria-current="page">Cheatsheets</span>'));
   assert.ok(sheets.includes('<link rel="canonical" href="https://owensappliedthinking.com/tools/cheatsheets/">'), 'extension homepage URL fixed');
+  assert.ok(sheets.includes('href="https://marketplace.visualstudio.com/items?itemName=owencorpening.oat-cheatsheets"') && !sheets.includes('coming soon'), 'Marketplace install link');
   assert.ok(sheets.includes('collects nothing, sends nothing') && sheets.includes('href="https://github.com/owencorpening/cheatsheets-vscode/issues"'));
   const grid = read(out, 'tools/search-grid/index.html');
   assert.ok(grid.includes('<a href="../">Free tools</a><span class="sep" aria-hidden="true">›</span><span aria-current="page">Search Grid</span>'));

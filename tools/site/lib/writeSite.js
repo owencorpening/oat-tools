@@ -211,6 +211,7 @@ const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 // extension's homepage, so the URL must not change. Wording matches that
 // repo's README.
 const CHEATSHEETS_REPO = 'https://github.com/owencorpening/cheatsheets-vscode';
+const CHEATSHEETS_MARKETPLACE = 'https://marketplace.visualstudio.com/items?itemName=owencorpening.oat-cheatsheets';
 const CHEATSHEETS_BODY = `<div class="about">
 <h1>Cheatsheets</h1>
 <p class="meta">Free VS Code extension</p>
@@ -223,7 +224,7 @@ const CHEATSHEETS_BODY = `<div class="about">
 <li><strong>Checklists that remember.</strong> Tick a box and it stays ticked the next time you open the sheet.</li>
 </ul>
 <h2>Install</h2>
-<p>The VS Code Marketplace listing is coming soon. Until then you can install it from <a href="${CHEATSHEETS_REPO}">the source on GitHub</a> by following the README there.</p>
+<p><a href="${CHEATSHEETS_MARKETPLACE}">Install OAT Cheatsheets from the VS Code Marketplace</a>, or search <strong>OAT Cheatsheets</strong> in VS Code's Extensions view.</p>
 <p>Then open Settings, search for <strong>cheatsheets</strong>, and set <strong>Cheatsheets: Folder</strong> to your cheatsheets folder. Press <kbd>Ctrl+Alt+C</kbd> (Mac: <kbd>Ctrl+Cmd+C</kbd>) to open the panel.</p>
 <h2>Privacy</h2>
 <p>Cheatsheets reads files only from the folder you choose. It collects nothing, sends nothing, and has no analytics or network requests of its own. Which boxes you've ticked is kept by VS Code on your own computer.</p>
