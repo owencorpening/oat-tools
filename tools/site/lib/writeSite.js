@@ -37,7 +37,8 @@ const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', '
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
 // are 1200x627 as LinkedIn wants; the product cards are oat-assets'
-// brand/<product>/exports/og-image-1200x630.png, copied as they are.
+// brand/<product>/exports/og-image-1200x630.png (Fallacy Detector's web-demo
+// card is og-image-site-1200x630.png), copied as they are.
 const OG_DEFAULT = { file: 'brand/og-default.png', width: 1200, height: 627 };
 const OG_PRODUCT = (name) => ({ file: `brand/${name}-og.png`, width: 1200, height: 630 });
 const OG_PAGES = {
