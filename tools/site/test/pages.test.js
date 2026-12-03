@@ -117,7 +117,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.strictEqual(files.filter((f) => f.startsWith('assets/')).length, 1, 'one image, copied once');
     assert.strictEqual(img.hits.length, 1, 'image downloaded once');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/')).sort(),
-      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cornerstone.jpg', 'brand/fallacy-detector-icon.png', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png'],
+      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cheatsheets-og.png', 'brand/cornerstone.jpg', 'brand/fallacy-detector-icon.png', 'brand/fallacy-detector-og.png', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png', 'brand/search-grid-og.png'],
       'brand files copied from the repo, not downloaded');
 
     for (const f of files.filter((x) => x.endsWith('.html') && !SCRIPT_EXCEPTIONS.has(x))) {
@@ -341,7 +341,7 @@ test('Fallacy Detector is copied through with its Worker set, plus the tags ever
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat' });
 
   // The original with only the added head tags and the counter: the page has
-  // no link-preview tags of its own, so it gets them all, with the default image.
+  // no link-preview tags of its own, so it gets them all, with its product card.
   const page = read(out, 'tools/fallacy-detector/index.html');
   const headEnd = page.indexOf('</head>');
   const added = page.slice(page.lastIndexOf('</style>\n', headEnd) + '</style>\n'.length, headEnd);
@@ -349,7 +349,8 @@ test('Fallacy Detector is copied through with its Worker set, plus the tags ever
     assert.ok(/^<(link rel="canonical"|meta (property="og:|name="twitter:))/.test(line), `only tags every page gets were added: ${line}`);
   }
   assert.ok(added.includes('<link rel="canonical" href="https://owensappliedthinking.com/tools/fallacy-detector/">'));
-  assert.ok(added.includes('<meta property="og:image" content="https://owensappliedthinking.com/brand/og-default.png">'));
+  assert.ok(added.includes('<meta property="og:image" content="https://owensappliedthinking.com/brand/fallacy-detector-og.png">'));
+  assert.ok(added.includes('<meta property="og:image:height" content="630">'));
   const counter = page.slice(page.indexOf('<script data-goatcounter='), page.lastIndexOf('</body>'));
   assert.ok(counter.includes('p=/tools/fallacy-detector/'), 'counted at its own path');
   assert.strictEqual(page.replace(added, '').replace(counter, ''), original, 'nothing else changed');
@@ -380,6 +381,26 @@ test('every page has link-preview tags; pages without their own image get the de
     const html = read(out, f);
     assert.strictEqual((html.match(/property="og:image"/g) || []).length, 1, `${f} has one og:image`);
     assert.ok(html.includes('name="twitter:card"'), `${f} has twitter:card`);
+  }
+});
+
+test('product pages show the product\'s own preview card', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+  const cards = {
+    'tools/search-grid/index.html': 'search-grid-og.png',
+    'tools/search-grid/privacy/index.html': 'search-grid-og.png',
+    'tools/cheatsheets/index.html': 'cheatsheets-og.png',
+    'tools/fallacy-detector/index.html': 'fallacy-detector-og.png',
+    'tools/offprint/index.html': 'offprint-og.png',
+    'tools/draftsman/index.html': 'og-default.png',
+    'tools/index.html': 'og-default.png',
+  };
+  for (const [f, img] of Object.entries(cards)) {
+    const html = read(out, f);
+    assert.ok(html.includes(`<meta property="og:image" content="https://owensappliedthinking.com/brand/${img}">`), `${f} shows ${img}`);
+    assert.strictEqual((html.match(/property="og:image"/g) || []).length, 1, `${f} has one og:image`);
+    assert.ok(fs.existsSync(path.join(out, 'brand', img)), `${img} is published`);
   }
 });
 
