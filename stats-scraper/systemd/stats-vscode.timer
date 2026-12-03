@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily OAT Cheatsheets stats pull — 04:15 America/Chicago (after the 04:00 Chrome Web Store job)
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

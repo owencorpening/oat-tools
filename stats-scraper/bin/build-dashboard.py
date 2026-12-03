@@ -7,6 +7,7 @@ Reads (all local, all optional — a missing source renders as an empty panel):
   ~/dev/oat-analytics/data/pageviews.csv  GoatCounter site pageviews
   ~/dev/oat-analytics/data/state.json     when that export last ran
   ~/oat-data/stats/github-actions-clones.csv  clones made by my own workflows
+  ~/oat-data/stats/vscode/history.csv     OAT Cheatsheets installs (vscode_stats.py)
   ~/.local/state/stats-scraper/logs/failures.log  failed weekly pulls
 
 Writes:
@@ -16,7 +17,7 @@ Design per the data-viz skill: one coherent system, categorical hue per
 platform, light/dark aware, charts drawn in inline SVG (offline-safe).
 Run with -I; no third-party deps.
 """
-import csv, json, os, re, html, subprocess
+import csv, json, os, re, html, subprocess, sys
 from zoneinfo import ZoneInfo
 from collections import defaultdict, OrderedDict
 from datetime import datetime, date, timedelta, timezone
@@ -32,6 +33,7 @@ PV_FROM_REMOTE = os.environ.get("OAT_PAGEVIEWS_SOURCE") == "remote"
 ACTIONS = os.path.join(HOME, "oat-data/stats/github-actions-clones.csv")
 CWS_DIR = os.environ.get("OAT_CWS_DIR") or os.path.join(HOME, "oat-data/stats/cws")
 GC_RECENT = os.environ.get("OAT_GC_RECENT") or os.path.join(HOME, "oat-data/stats/goatcounter-recent.json")
+VSCODE_DIR = os.environ.get("OAT_VSCODE_DIR") or os.path.join(HOME, "oat-data/stats/vscode")
 FAILURES = os.path.join(HOME, ".local/state/stats-scraper/logs/failures.log")
 OUT = os.environ.get("OAT_DASHBOARD_OUT") or os.path.join(HOME, "oat-data/stats/dashboard.html")
 # GoatCounter reports days in the site's time zone; bucket the same way.
@@ -438,6 +440,27 @@ def load_cws():
         "updated": updated_at(*files.values()),
     }
 
+# ---------- OAT Cheatsheets (vscode_stats.py, public store APIs) ----------
+def load_vscode():
+    """History rows summarized by vscode_stats.summarize, plus the last pull's
+    status, so a failed pull marks the panel stale over its last good row."""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import vscode_stats
+    hist = os.path.join(VSCODE_DIR, "history.csv")
+    summary = vscode_stats.summarize(vscode_stats.read_history(hist))
+    status = None
+    try:
+        with open(os.path.join(VSCODE_DIR, "status.json")) as f:
+            status = json.load(f)
+    except (OSError, ValueError):
+        pass
+    if not summary:
+        return {"empty": True, "status": status}
+    last_day = summary["at"][:10]
+    return {"empty": False, **summary, "status": status,
+            "updated": summary["at"],
+            "failedSince": _failed_pulls_since(last_day, "vscode pull FAILED")}
+
 # ---------- Work: open items from GitHub Project "OAT" (number 2) ----------
 # Pulled via local `gh` at generation time. A successful pull is cached to
 # PROJECT_CACHE so a headless run (e.g. the 04:00 systemd timer, where the gh
@@ -500,6 +523,7 @@ DATA = {
     "site": load_site(),
     "work": load_work(),
     "cws": load_cws(),
+    "vscode": load_vscode(),
 }
 DATA["linkedin"], DATA["substack"] = load_stats()
 
@@ -512,7 +536,8 @@ DASHBOARD_SERVER = os.environ.get("OAT_DASHBOARD_SERVER") or "http://127.0.0.1:8
 
 
 def load_refresh():
-    last = [DATA["github"].get("updated"), (DATA["site"].get("live") or {}).get("fetched"), DATA["cws"].get("updated")]
+    last = [DATA["github"].get("updated"), (DATA["site"].get("live") or {}).get("fetched"), DATA["cws"].get("updated"),
+            DATA["vscode"].get("updated")]
     last = [t for t in last if t]
     out = {"last": max(last) if last else None, "next": None, "every": None, "server": DASHBOARD_SERVER}
     try:
@@ -541,6 +566,8 @@ for _p in ("linkedin", "substack"):
         _dates.append(_lt)
 if DATA["cws"].get("through"):
     _dates.append(DATA["cws"]["through"])
+if DATA["vscode"].get("daily"):
+    _dates.append(DATA["vscode"]["daily"][-1]["x"])
 _dates = [d for d in _dates if d]
 DATA["generated"] = max(_dates) if _dates else datetime.now().strftime("%Y-%m-%d")
 DATA["refresh"] = load_refresh()
@@ -556,6 +583,7 @@ HTML = r"""<!doctype html>
     --bg:#f4f3f0; --surface:#fcfcfb; --border:#e3e1db;
     --text:#0b0b0b; --muted:#52514e; --faint:#8a8980;
     --github:#2a78d6; --linkedin:#eb6834; --substack:#1baf7a; --site:#eda100; --cws:#8257e6;
+    --mkt:#0e8a9e; --ovsx:#c2417f;
     --grid:#eceae4;
     --brass:#b8860b; --granite:#4a4f54;
     --p0:#d03b3b; --p1:#b8860b; --p2:#5c6166; --p3:#8a8980;
@@ -564,6 +592,7 @@ HTML = r"""<!doctype html>
     --bg:#121211; --surface:#1a1a19; --border:#33322e;
     --text:#f0efec; --muted:#c3c2b7; --faint:#8f8e85;
     --github:#3987e5; --linkedin:#d95926; --substack:#199e70; --site:#c98500; --cws:#9473ef;
+    --mkt:#22a6bb; --ovsx:#e0609c;
     --grid:#262521;
     --brass:#d4a017; --granite:#c9ccd0;
     --p0:#e66767; --p1:#d4a017; --p2:#a3a8ad; --p3:#8f8e85;
@@ -572,6 +601,7 @@ HTML = r"""<!doctype html>
     --bg:#121211; --surface:#1a1a19; --border:#33322e;
     --text:#f0efec; --muted:#c3c2b7; --faint:#8f8e85;
     --github:#3987e5; --linkedin:#d95926; --substack:#199e70; --site:#c98500; --cws:#9473ef;
+    --mkt:#22a6bb; --ovsx:#e0609c;
     --grid:#262521;
     --brass:#d4a017; --granite:#c9ccd0;
     --p0:#e66767; --p1:#d4a017; --p2:#a3a8ad; --p3:#8f8e85;
@@ -673,6 +703,10 @@ HTML = r"""<!doctype html>
   .rrow .rt{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .rrow .rsub{color:var(--faint);font-size:11px}
   .rrow .rv{color:var(--text);font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}
+  .chg{font-size:13px;color:var(--muted);margin:2px 0}
+  .chg b{color:var(--text);font-variant-numeric:tabular-nums}
+  .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:10px 0 2px}
+  .legend i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
   .tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--border);
     border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.14);
     opacity:0;transition:opacity .08s;z-index:10;white-space:nowrap}
@@ -689,7 +723,7 @@ HTML = r"""<!doctype html>
   <div class="ctl">
     <div class="fontctl">
       <span class="timers" id="timers"></span>
-      <button class="refresh" id="refresh" hidden title="Pull GitHub, GoatCounter and Chrome Web Store now, then rebuild">Refresh now</button>
+      <button class="refresh" id="refresh" hidden title="Pull GitHub, GoatCounter, Chrome Web Store and the VS Code stores now, then rebuild">Refresh now</button>
       <button id="fdn" title="Smaller text" aria-label="Smaller text">A&minus;</button>
       <button id="fup" title="Larger text" aria-label="Larger text">A+</button>
     </div>
@@ -929,9 +963,11 @@ const C={github:getComputedStyle(document.documentElement).getPropertyValue('--g
          linkedin:getComputedStyle(document.documentElement).getPropertyValue('--linkedin').trim(),
          substack:getComputedStyle(document.documentElement).getPropertyValue('--substack').trim(),
          site:getComputedStyle(document.documentElement).getPropertyValue('--site').trim(),
-         cws:getComputedStyle(document.documentElement).getPropertyValue('--cws').trim()};
+         cws:getComputedStyle(document.documentElement).getPropertyValue('--cws').trim(),
+         mkt:getComputedStyle(document.documentElement).getPropertyValue('--mkt').trim(),
+         ovsx:getComputedStyle(document.documentElement).getPropertyValue('--ovsx').trim()};
 
-document.getElementById('sub').textContent=`GitHub · LinkedIn · Substack · Site · Chrome Web Store — data through ${DATA.generated}`;
+document.getElementById('sub').textContent=`GitHub · LinkedIn · Substack · Site · Chrome Web Store · Cheatsheets — data through ${DATA.generated}`;
 const grid=document.getElementById('grid');
 
 grid.appendChild(workPanel(DATA.work||{items:[]}));
@@ -1026,8 +1062,81 @@ if(cw.empty){
     series:cw.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true},top:null}));
 }
 
+// Two stores on one date axis, cumulative totals at the end of each day,
+// with a dashed line at the release date (drawn even before the first row).
+function storeChart(daily, lines, marker){
+  const W=400,H=150,padT=16,padB=22,padL=8,padR=10, ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg'); svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const day=s=>Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10));
+  const xs=daily.map(d=>day(d.x)).concat(marker?[day(marker.date)]:[]);
+  let x0=Math.min(...xs), x1=Math.max(...xs); if(x1===x0) x1=x0+86400000;
+  const vals=daily.flatMap(d=>lines.map(l=>d[l.key]).filter(v=>v!=null));
+  const hi=Math.max(1,...vals)*1.15;
+  const X=t=>padL+(t-x0)/(x1-x0)*(W-padL-padR), Y=v=>padT+(1-v/hi)*(H-padT-padB);
+  const el=(tag,attrs,text)=>{const e=document.createElementNS(ns,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(text!=null) e.textContent=text; svg.appendChild(e); return e;};
+  el('line',{x1:padL,x2:W-padR,y1:H-padB,y2:H-padB,stroke:'var(--grid)','stroke-width':1});
+  if(marker){ const mx=X(day(marker.date));
+    el('line',{x1:mx,x2:mx,y1:padT-4,y2:H-padB,stroke:'var(--faint)','stroke-width':1,'stroke-dasharray':'3 3'});
+    el('text',{x:mx+4,y:padT+4,class:'axis','text-anchor':'start'},`${marker.version} released ${fmtDate(marker.date)}`); }
+  lines.forEach(l=>{
+    const pts=daily.filter(d=>d[l.key]!=null).map(d=>[X(day(d.x)),Y(d[l.key])]);
+    if(!pts.length) return;
+    if(pts.length>1) el('path',{d:'M '+pts.map(p=>p.join(' ')).join(' L '),fill:'none',stroke:l.color,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'});
+    pts.forEach(p=>el('circle',{cx:p[0],cy:p[1],r:3,fill:l.color}));
+    const last=daily.filter(d=>d[l.key]!=null).slice(-1)[0], lp=pts[pts.length-1];
+    el('text',{x:lp[0]-6,y:Math.max(11,lp[1]-7),'text-anchor':'end',fill:l.color,'font-size':11,'font-weight':650},fmt(last[l.key]));
+  });
+  el('text',{x:padL,y:H-6,class:'axis','text-anchor':'start'},shortDate(new Date(x0).toISOString()));
+  el('text',{x:W-padR,y:H-6,class:'axis','text-anchor':'end'},shortDate(new Date(x1).toISOString()));
+  svg.addEventListener('pointermove',e=>{
+    const r=svg.getBoundingClientRect(), rel=(e.clientX-r.left)/r.width*W;
+    let best=null,bd=1e9; daily.forEach(d=>{const dd=Math.abs(X(day(d.x))-rel); if(dd<bd){bd=dd;best=d;}});
+    if(!best) return;
+    tip.innerHTML=fmtDate(best.x)+'<br>'+lines.map(l=>`${l.label}: <b>${best[l.key]==null?'—':fmt(best[l.key])}</b>`).join('<br>');
+    tip.style.left=(e.clientX+12)+'px'; tip.style.top=(e.clientY-10)+'px'; tip.style.opacity=1;
+  });
+  svg.addEventListener('pointerleave',()=>{tip.style.opacity=0;});
+  return svg;
+}
+
+const vx=DATA.vscode||{empty:true};
+const vxMeta='OAT Cheatsheets VS Code extension · Marketplace + Open VSX public APIs';
+if(vx.empty){
+  const vPre=[];
+  if(vx.status && !vx.status.ok) vPre.push(warnLine(`pull failed (${vx.status.error}) — no good pull on record yet`));
+  grid.appendChild(card({name:'Cheatsheets (VS Code stores)',color:C.mkt,meta:vxMeta,pre:vPre,
+    tileDefs:[],empty:true,emptyMsg:'No pull yet — run vscode_stats.py pull (see the stats-scraper README).'}));
+} else {
+  const L=vx.latest||{}, vPre=[], vs=vx.status;
+  if(vs && !vs.ok){ const t=new Date(vs.at).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+    vPre.push(warnLine(`stale: the last pull failed ${t} (${vs.error}) — showing the last good one`)); }
+  if(vx.failedSince && vx.failedSince.length) vPre.push(warnLine(`daily pull failed on ${vx.failedSince.map(fmtDate).join(', ')}; see ~/.local/state/stats-scraper/logs/failures.log`));
+  const sign=n=>n==null?'—':(n>0?'+':'')+fmt(n);
+  const chg=(label,c,need)=>{ const d=document.createElement('div'); d.className='chg';
+    d.innerHTML=c?`${label}: Marketplace <b>${sign(c.marketplace)}</b> · Open VSX <b>${sign(c.openvsx)}</b> <span class="wmuted">(since ${fmtDate(c.since.slice(0,10))})</span>`
+                 :`${label}: <span class="wmuted">${need}</span>`; return d; };
+  const box=document.createElement('div'); box.className='weekly';
+  box.innerHTML='<div class="wlabel">Change</div>';
+  box.appendChild(chg('Last 24 hours', vx.change24h, 'needs a pull from about a day before the latest'));
+  box.appendChild(chg('Last 7 days', vx.change7d, 'needs a pull from about a week before the latest'));
+  const lines=[{key:'marketplace',label:'Marketplace installs',color:C.mkt},{key:'openvsx',label:'Open VSX downloads',color:C.ovsx}];
+  const lg=document.createElement('div'); lg.className='legend';
+  lg.innerHTML=lines.map(l=>`<span><i style="background:${l.color}"></i>${l.label}</span>`).join('');
+  box.appendChild(lg);
+  box.appendChild(storeChart(vx.daily||[], lines, vx.release));
+  const n=document.createElement('div'); n.className='wnote';
+  n.textContent=`Daily totals since the first pull (${fmtDate(vx.first.slice(0,10))}), one point per day.`; box.appendChild(n);
+  const vPost=[noteLine(`Marketplace <b>installs</b> is the figure its listing shows; it also reports <b>${fmt(vx.marketplaceDownloads||0)}</b> downloads, a separate count. Open VSX reports downloads only.`)];
+  grid.appendChild(card({name:'Cheatsheets (VS Code stores)',color:C.mkt,
+    meta:`${vxMeta} · ${vx.rows} pull${vx.rows===1?'':'s'}`,
+    updated:[updatedLine(vx.updated, 'daily, 4:15am', 30)], pre:vPre,
+    tileDefs:[{l:'Marketplace installs',v:fmt(L.marketplace??0)},{l:'Open VSX downloads',v:fmt(L.openvsx??0)},
+              {l:'Version',v:vx.version?'v'+vx.version:null}],
+    post:vPost, extra:box, top:null}));
+}
+
 document.getElementById('foot').textContent=
-  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday LinkedIn/Substack pull. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
+  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday LinkedIn/Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and show from the next hourly rebuild. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
 
 // Header timers: time since the free sources last refreshed (counting up) and
 // until the hourly timer next fires (counting down), both from DATA.refresh.

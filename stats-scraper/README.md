@@ -119,9 +119,10 @@ Open **http://127.0.0.1:8790/** (bookmark it). `bin/dashboard-server.py`
 serves `~/oat-data/stats/dashboard.html` and backs its **Refresh now** button:
 `POST /refresh` starts a background job and answers at once. The job takes
 the shared stats lock and runs `bin/stats-manual-refresh.sh --step` for each
-step: GitHub traffic, GoatCounter and Chrome Web Store
-(`cws_stats.py pull --force`) at the same time, then a rebuild without
-committing once all three have finished. A failed
+step: GitHub traffic, GoatCounter, Chrome Web Store
+(`cws_stats.py pull --force`) and the VS Code stores
+(`vscode_stats.py pull --force`) at the same time, then a rebuild without
+committing once all four have finished. A failed
 step doesn't stop the others. It never runs the LinkedIn/Substack pull.
 `GET /refresh/status` returns each step's state (waiting, running, done,
 failed with the error); the page polls it about once a second and shows a
@@ -141,12 +142,13 @@ the button. Log: `~/.local/state/stats-scraper/logs/manual-YYYY-MM-DD.log`.
 
 ### Install the schedule (new or rebuilt machine)
 
-The three jobs' systemd user units live in [`systemd/`](systemd/):
+The four jobs' systemd user units live in [`systemd/`](systemd/):
 
 | Timer | When | Runs |
 |---|---|---|
 | `stats-hourly.timer` | hourly, first 10 min | `bin/stats-hourly.sh`: `github_traffic.py` + `goatcounter_recent.py`, then rebuild the dashboard (no commit) |
 | `stats-dashboard.timer` | daily 04:00 | `bin/stats-refresh-dashboard.sh --with-cws`: Chrome Web Store pull, rebuild, back up (commit) |
+| `stats-vscode.timer` | daily 04:15 | `bin/stats-vscode-pull.sh`: OAT Cheatsheets counts from the VS Code Marketplace and Open VSX (no rebuild; the next hourly one shows it) |
 | `stats-weekly-pull.timer` | Sun 03:00 | `bin/stats-weekly-pull.sh` (LinkedIn + Substack, then Chrome Web Store) |
 
 None of the hourly or daily jobs use Claude; only the Sunday pull does. A
@@ -161,6 +163,7 @@ Why these intervals (checked 2026-11-27):
 | GoatCounter stats API | 4 requests/second | 1 a run |
 | GoatCounter export | one export an hour | stays in oat-analytics' daily CI, not here: an hourly local export would take CI's slot, and a refused export can use up the hour |
 | Chrome Web Store API | Google API quota | 4 queries a day |
+| VS Code Marketplace, Open VSX | public, unauthenticated | 1 request each a day, plus each Refresh now |
 | LinkedIn (browser) | automated-access detection | weekly, unchanged (see "Cadence" in `prompt-template.md`) |
 
 The units use `%h` (your home directory), so this repo must be at
@@ -376,6 +379,40 @@ the API can split by country, day by day. The source/medium breakdown can't be
 split by country (one dimension per query), so those lists still include it,
 and the panel says so.
 
+## VS Code extension (OAT Cheatsheets)
+
+`vscode_stats.py` pulls install counts for `owencorpening.oat-cheatsheets`
+from both stores' public APIs (no key, no browser):
+
+- **VS Code Marketplace**: `POST` the gallery `extensionquery` API (filter by
+  name, flags 914) and read `statistics`: `install` (the count the listing
+  shows), `updateCount` and `downloadCount`. The API leaves a statistic out
+  until it's non-zero, so a missing one counts as 0.
+- **Open VSX**: `GET https://open-vsx.org/api/owencorpening/oat-cheatsheets`,
+  reading `downloadCount` and `version`.
+
+```sh
+python3 vscode_stats.py pull            # guarded: once a day
+python3 vscode_stats.py pull --force    # ignores the guard (Refresh now uses this)
+python3 vscode_stats.py pull --dry-run  # guard decision and what it would do; no network
+```
+
+**Schedule.** Daily at 04:15 by `stats-vscode.timer`
+(`bin/stats-vscode-pull.sh`), after the 04:00 Chrome Web Store job, and on
+Refresh now. Guard: 1 day on `vscode.lastRun`; `--force` records
+`vscode.lastForcedRun` instead. Each store gets 3 tries. If either still
+fails, no row is written, `status.json` records the error and the dashboard
+marks the Cheatsheets panel stale over the last good row; the 04:15 job also
+logs `vscode pull FAILED` to `failures.log`.
+
+**Output**, in `~/oat-data/stats/vscode/` (backed up by the 04:00 job):
+`history.csv`, one row per pull (`timestamp_utc, marketplace_installs,
+marketplace_updates, openvsx_downloads, version, marketplace_downloads`,
+cumulative totals), and `status.json` (last attempt, last good pull). The
+panel shows each store's total, the change over about 24 hours and 7 days
+(against the pull nearest that far back, within 3 or 12 hours), and a daily
+chart from the first row with a line at the 0.2.0 release, Dec 1, 2026.
+
 ## Limits
 
 **LinkedIn's feed actively resists straightforward scraping.** Post cards live
@@ -409,6 +446,8 @@ after 0.0.40. Since this runs a globally installed binary rather than
 | `github_traffic.py` | Hourly GitHub traffic capture (see [GitHub traffic](#github-traffic)) |
 | `cws_stats.py` | Daily Chrome Web Store stats through the official API (see [Chrome Web Store](#chrome-web-store)) |
 | `goatcounter_recent.py` | Hourly OAT site visitor counts from GoatCounter's stats API (see [Live site counts](#live-site-counts)) |
-| `pull_guard.py` | Cadence guard: 3 days for LinkedIn/Substack, 1 day for the Chrome Web Store |
+| `vscode_stats.py` | Daily OAT Cheatsheets installs from the VS Code Marketplace and Open VSX (see [VS Code extension](#vs-code-extension-oat-cheatsheets)) |
+| `testdata/` | Saved store answers the tests parse |
+| `pull_guard.py` | Cadence guard: 3 days for LinkedIn/Substack, 1 day for the Chrome Web Store and the VS Code stores |
 
 Results live outside the repo at the configured `outputPath`.
