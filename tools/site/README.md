@@ -98,7 +98,8 @@ default OAT card (`brand/og-default.png`) except on articles with a cover and
 on product pages, which show the product's own card: Search Grid (and its
 privacy page), Cheatsheets and Fallacy Detector use oat-assets'
 `brand/<product>/exports/og-image-1200x630.png`, copied in as
-`brand/<product>-og.png`; offprint has `brand/offprint-og.png`. The list is
+`brand/<product>-og.png` (Fallacy Detector's is its web-demo card,
+`og-image-site-1200x630.png`); offprint has `brand/offprint-og.png`. The list is
 `OG_PAGES` in `lib/writeSite.js`. When a card changes in oat-assets, copy it
 in again.
 
