@@ -415,6 +415,9 @@ class ImagePanelProvider {
 
     const name = (corridorName || '').trim() || waypoints.map(w => w.name).join(' – ');
     const html = mapCommands.buildCorridorMapHtml({ corridorName: name, nodes, zoomDelta });
+    // Made here too, not only when the panel opens: /tmp can be cleared while
+    // VS Code is running, and the tests call this without opening the panel.
+    fs.mkdirSync(MAP_PREVIEW_DIR, { recursive: true });
     const htmlPath = path.join(MAP_PREVIEW_DIR, `${crypto.randomUUID()}.html`);
     fs.writeFileSync(htmlPath, html, 'utf8');
 
