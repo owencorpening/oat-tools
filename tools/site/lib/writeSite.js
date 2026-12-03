@@ -812,7 +812,7 @@ async function writeSite(articles, outDir, options = {}) {
   // Search Grid extension: support page and privacy policy (fixed URLs).
   writeFile(outDir, 'tools/search-grid/index.html', sitePage({
     title: `Search Grid & Recency Filter for YouTube · ${SITE_NAME}`,
-    description: 'Free Chrome extension: YouTube search results as a grid, plus a filter that hides older videos.',
+    description: 'Free Chrome extension: YouTube™ search results as a grid you size, plus a recency filter that hides videos older than the days you choose.',
     canonical: canonical('tools/search-grid/'),
     pixel: pixel('tools/search-grid/'),
     rootPrefix: '../../',
@@ -822,7 +822,7 @@ async function writeSite(articles, outDir, options = {}) {
   }));
   writeFile(outDir, 'tools/search-grid/privacy/index.html', sitePage({
     title: `Privacy policy · Search Grid & Recency Filter for YouTube · ${SITE_NAME}`,
-    description: 'Privacy policy for the Search Grid & Recency Filter Chrome extension.',
+    description: 'Privacy policy for the Search Grid & Recency Filter Chrome extension: it collects no personal information and sends nothing anywhere.',
     canonical: canonical('tools/search-grid/privacy/'),
     pixel: pixel('tools/search-grid/privacy/'),
     rootPrefix: '../../../',
@@ -835,7 +835,7 @@ async function writeSite(articles, outDir, options = {}) {
   // Google's consent-screen Branding). Not in the Free tools list.
   writeFile(outDir, 'tools/oat-stats/index.html', sitePage({
     title: `OAT stats · ${SITE_NAME}`,
-    description: 'OAT stats: a personal tool that reads Chrome Web Store statistics for the Search Grid extension.',
+    description: 'OAT stats: a personal, read-only tool that downloads the Chrome Web Store statistics for the Search Grid extension and charts them on a private dashboard.',
     canonical: canonical('tools/oat-stats/'),
     pixel: pixel('tools/oat-stats/'),
     rootPrefix: '../../',
@@ -845,7 +845,7 @@ async function writeSite(articles, outDir, options = {}) {
   }));
   writeFile(outDir, 'tools/oat-stats/privacy/index.html', sitePage({
     title: `Privacy policy · OAT stats · ${SITE_NAME}`,
-    description: 'Privacy policy for OAT stats.',
+    description: 'Privacy policy for OAT stats: read-only access to aggregate Chrome Web Store totals for one extension, kept private and shared with no one.',
     canonical: canonical('tools/oat-stats/privacy/'),
     pixel: pixel('tools/oat-stats/privacy/'),
     rootPrefix: '../../../',
@@ -858,7 +858,7 @@ async function writeSite(articles, outDir, options = {}) {
   // URLs, linked from Google's consent-screen Branding). Not in Free tools yet.
   writeFile(outDir, 'tools/draftsman/index.html', sitePage({
     title: `Draftsman · ${SITE_NAME}`,
-    description: 'Draftsman: a free, open-source tool that takes a markdown draft to a publish-ready post.',
+    description: 'Draftsman: a free, open-source tool that takes a markdown draft to a publish-ready post, with licensed images, table figures, pull quotes and a carousel.',
     canonical: canonical('tools/draftsman/'),
     pixel: pixel('tools/draftsman/'),
     rootPrefix: '../../',
@@ -868,7 +868,7 @@ async function writeSite(articles, outDir, options = {}) {
   }));
   writeFile(outDir, 'tools/draftsman/privacy/index.html', sitePage({
     title: `Privacy policy · Draftsman · ${SITE_NAME}`,
-    description: 'Privacy policy for Draftsman.',
+    description: 'Privacy policy for Draftsman: it runs on your computer, opens only the Google Drive files it creates, and sends nothing to its author.',
     canonical: canonical('tools/draftsman/privacy/'),
     pixel: pixel('tools/draftsman/privacy/'),
     rootPrefix: '../../../',
@@ -880,7 +880,7 @@ async function writeSite(articles, outDir, options = {}) {
   // Cheatsheets extension page (fixed URL: the extension's homepage).
   writeFile(outDir, 'tools/cheatsheets/index.html', sitePage({
     title: `Cheatsheets for VS Code · ${SITE_NAME}`,
-    description: 'Free VS Code extension: your own Markdown and HTML cheatsheets in the secondary sidebar.',
+    description: 'Free VS Code extension: your own Markdown and HTML cheatsheets in the secondary sidebar, from a folder you choose, updated as you edit them.',
     canonical: canonical('tools/cheatsheets/'),
     pixel: pixel('tools/cheatsheets/'),
     rootPrefix: '../../',
