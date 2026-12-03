@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""The dashboard page's scripts must parse.
+
+Builds dashboard.html with bin/build-dashboard.py from fixture data into a
+temp dir, then checks every inline <script>: JavaScript with `node --check`,
+the baked-in data (type="application/json") with json.loads. A syntax error
+anywhere in the page's script blanks every panel, not just the broken one
+(PR #51: an apostrophe in a single-quoted footer string).
+
+Hermetic: HOME points at the temp dir, so every path the builder reads or
+writes under ~ (stats CSVs, failures.log, the Project cache) lands there,
+OAT_DASHBOARD_OUT puts the page there, and gh runs without a token (it fails
+and the Work panel falls back to an empty list). Needs node on PATH.
+
+Run: python3 -m unittest tests.test_dashboard_page (in stats-scraper/), or
+python3 -m unittest discover (all tests).
+"""
+import csv
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent          # stats-scraper/
+sys.path.insert(0, str(ROOT))
+import vscode_stats as vs  # noqa: E402
+
+BUILDER = ROOT / "bin" / "build-dashboard.py"
+TESTDATA = ROOT / "testdata"
+SCRIPT = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S | re.I)
+
+
+def write_csv(path, fields, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def make_fixtures(home):
+    """Enough data that the GitHub, Chrome Web Store and Cheatsheets panels
+    render with numbers, not as empty cards."""
+    stats = home / "oat-data" / "stats"
+    # Cheatsheets: rows built from the saved store answers test_vscode_stats uses.
+    mp = vs.parse_marketplace(json.loads((TESTDATA / "vscode-marketplace.json").read_text()))
+    ov = vs.parse_openvsx(json.loads((TESTDATA / "vscode-openvsx.json").read_text()))
+    t = dt.datetime(2026, 12, 3, 10, 15, tzinfo=dt.timezone.utc)
+    vdir = stats / "vscode"
+    for days_back in (7, 1, 0):
+        vs.append_row(vdir, vs.make_row(mp, ov, t - dt.timedelta(days=days_back)))
+    vs.write_status(vdir, True, "2026-12-03T10:15:00Z")
+    # GitHub traffic and the Chrome Web Store: a few days each.
+    days = [(dt.date(2026, 11, 20) + dt.timedelta(days=i)).isoformat() for i in range(14)]
+    write_csv(stats / "github-traffic-daily.csv", ["date", "repo", "views", "unique_visitors", "clones"],
+              [{"date": d, "repo": "oat-tools", "views": i, "unique_visitors": 1, "clones": 2}
+               for i, d in enumerate(days)])
+    cws = ["installs", "uninstalls", "users", "users_7d", "impressions", "page_views"]
+    write_csv(stats / "cws" / "daily.csv", ["date"] + cws,
+              [{"date": d, **{m: i for m in cws}} for i, d in enumerate(days)])
+    write_csv(stats / "cws" / "country.csv", ["date", "country", "installs", "uninstalls", "users", "users_7d"],
+              [{"date": d, "country": "US", "installs": 1, "uninstalls": 0, "users": 1, "users_7d": 1}
+               for d in days])
+    (stats / "cws" / "pulled.json").write_text(json.dumps({"pulled": days[-1]}))
+
+
+def build_page(home):
+    out = home / "dashboard.html"
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("GH_TOKEN", "GITHUB_TOKEN") and not k.startswith("OAT_")}
+    env.update(HOME=str(home), OAT_DASHBOARD_OUT=str(out))
+    run = subprocess.run([sys.executable, "-I", str(BUILDER)], env=env, cwd=home,
+                         capture_output=True, text=True, timeout=120)
+    if run.returncode != 0:
+        raise AssertionError(f"build-dashboard.py failed (rc {run.returncode}):\n{run.stdout}{run.stderr}")
+    return out.read_text()
+
+
+def inline_scripts(page):
+    """[(attrs, body, page line where the body starts)] for every <script> with a body."""
+    out = []
+    for m in SCRIPT.finditer(page):
+        attrs, body = m.group(1), m.group(2)
+        if body.strip():
+            out.append((attrs, body, page.count("\n", 0, m.start(2)) + 1))
+    return out
+
+
+class DashboardPageScripts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.node = shutil.which("node")
+        if not cls.node:
+            raise AssertionError("node isn't on PATH: this test needs `node --check`")
+        cls.tmp = tempfile.TemporaryDirectory()
+        home = Path(cls.tmp.name)
+        make_fixtures(home)
+        cls.page = build_page(home)
+        cls.scripts = inline_scripts(cls.page)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_page_has_the_panels_script_and_data(self):
+        kinds = ["json" if "application/json" in a else "js" for a, _, _ in self.scripts]
+        self.assertIn("js", kinds)
+        self.assertIn("json", kinds)
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        self.assertFalse(data["vscode"]["empty"], "Cheatsheets fixture rows didn't reach the page")
+        self.assertEqual(data["vscode"]["latest"], {"marketplace": 1, "openvsx": 145})
+
+    def test_every_inline_script_parses(self):
+        failures = []
+        for i, (attrs, body, start) in enumerate(self.scripts, 1):
+            if "application/json" in attrs:
+                try:
+                    json.loads(body)
+                except ValueError as e:
+                    failures.append(f"script {i} (JSON data, page line {start}): {e}")
+                continue
+            js = Path(self.tmp.name) / f"script-{i}.js"
+            js.write_text(body)
+            run = subprocess.run([self.node, "--check", str(js)], capture_output=True, text=True, timeout=60)
+            if run.returncode != 0:
+                err = run.stderr.strip()
+                m = re.search(re.escape(str(js)) + r":(\d+)", err)
+                where = (f"script line {m.group(1)}, page line {start + int(m.group(1)) - 1}"
+                         if m else "line unknown")
+                failures.append(f"script {i} ({where}):\n{err.replace(str(js), f'script-{i}.js')}")
+        if failures:
+            self.fail("dashboard page script doesn't parse:\n\n" + "\n\n".join(failures))
+
+
+if __name__ == "__main__":
+    unittest.main()
