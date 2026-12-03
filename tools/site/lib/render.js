@@ -4,8 +4,8 @@
 // No scripts in articles: an article that carries <script>, <iframe>,
 // <object>, <embed> or an inline event handler fails the build. The site runs
 // one pinned, integrity-checked analytics script (GoatCounter, added by
-// writeSite.js) and no other JavaScript. (The one exception, the static
-// offprint page, isn't an article; see writeSite.js.)
+// writeSite.js) and no other JavaScript. (The two exceptions, the static
+// offprint and Fallacy Detector pages, aren't articles; see writeSite.js.)
 
 const { marked } = require('marked');
 const { DEFAULT_SERIES } = require('./series');
