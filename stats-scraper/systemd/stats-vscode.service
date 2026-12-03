@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily OAT Cheatsheets stats pull (VS Code Marketplace + Open VSX public APIs)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/dev/oat-tools/stats-scraper/bin/stats-vscode-pull.sh

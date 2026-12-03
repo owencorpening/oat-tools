@@ -8,9 +8,11 @@ free pulls on request, so the page's "Refresh now" button works.
                                at once (202). The job takes the shared stats
                                lock, then runs bin/stats-manual-refresh.sh
                                --step for each step: GitHub traffic,
-                               GoatCounter and Chrome Web Store (cws_stats.py
-                               pull --force) at the same time, then the
-                               dashboard rebuild once all three have finished.
+                               GoatCounter, Chrome Web Store (cws_stats.py
+                               pull --force) and the VS Code stores
+                               (vscode_stats.py pull --force) at the same
+                               time, then the dashboard rebuild once all four
+                               have finished.
                                A failed step doesn't stop the rest. Never the
                                LinkedIn/Substack pull. 409 while one runs; 429
                                with retryAfter (seconds) inside the cooldown.
@@ -55,7 +57,8 @@ COOLDOWN = int(os.environ.get("OAT_REFRESH_COOLDOWN") or 300)   # seconds betwee
 STEP_TIMEOUT = 10 * 60                                            # give up on a stuck step
 LOCK_WAIT = 300                                                   # wait this long for another stats job
 STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"),
-         ("cws", "Chrome Web Store"), ("rebuild", "Rebuild dashboard")]
+         ("cws", "Chrome Web Store"), ("vscode", "Cheatsheets (VS Code stores)"),
+         ("rebuild", "Rebuild dashboard")]
 
 _lock = threading.Lock()   # held for the whole job: one refresh at a time
 _running = False

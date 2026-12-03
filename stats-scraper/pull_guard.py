@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Cadence guard shared by the weekly pulls (stdlib only).
 
-Two pulls, two clocks in config.local.json:
+Three pulls, three clocks in config.local.json:
   linkedin  top-level lastRun        (LinkedIn + Substack, prompt-template.md)
   cws       cws.lastRun              (Chrome Web Store, cws_stats.py)
+  vscode    vscode.lastRun           (VS Code Marketplace + Open VSX, vscode_stats.py)
 
 Rule: a pull proceeds when its clock is empty or GUARD_DAYS[pull] or more
 days old:
@@ -13,6 +14,7 @@ days old:
   cws       1 day. The nightly 04:00 job and the Sunday 03:00 job both call
             it, so it pulls once a day: Sunday's 04:00 call skips because
             03:00 already pulled.
+  vscode    1 day. stats-vscode.timer calls it at 04:15; public APIs, no key.
 
 Forced pulls (manual, guard ignored) don't move the clock: they're recorded
 as lastForcedRun for the record, and the guard never reads that. So a manual
@@ -22,8 +24,8 @@ Why not "once per ISO week": ISO weeks run Monday to Sunday, so Sunday is the
 last day of its week, and any Monday-Saturday pull would block it.
 
 CLI (used by step 0 and step 5 of prompt-template.md):
-  pull_guard.py check  {linkedin|cws} [--today YYYY-MM-DD]   exit 0 = go, 3 = skip
-  pull_guard.py record {linkedin|cws} [--force] [--today YYYY-MM-DD]
+  pull_guard.py check  {linkedin|cws|vscode} [--today YYYY-MM-DD]   exit 0 = go, 3 = skip
+  pull_guard.py record {linkedin|cws|vscode} [--force] [--today YYYY-MM-DD]
 """
 import argparse
 import datetime as dt
@@ -36,14 +38,14 @@ CONFIG = Path(__file__).resolve().parent / "config.local.json"
 # Days a pull must wait after the last unforced one. LinkedIn stays at 3
 # (account safety, see prompt-template.md "Cadence"); the Chrome Web Store
 # API is official and free, so it runs daily.
-GUARD_DAYS = {"linkedin": 3, "cws": 1}
+GUARD_DAYS = {"linkedin": 3, "cws": 1, "vscode": 1}
 SKIP = 3  # exit code for "guard says skip"
-PULLS = ("linkedin", "cws")
+PULLS = ("linkedin", "cws", "vscode")
 
 
 def _section(cfg, pull):
-    if pull == "cws":
-        return cfg.setdefault("cws", {})
+    if pull in ("cws", "vscode"):
+        return cfg.setdefault(pull, {})
     return cfg
 
 

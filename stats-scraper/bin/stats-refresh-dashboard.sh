@@ -66,10 +66,12 @@ LOG="$LOG_DIR/dashboard-$(date +%Y-%m-%d).log"
   if python3 -I "$HOME/dev/oat-tools/stats-scraper/bin/build-dashboard.py" && [ $COMMIT = 1 ]; then
     # Back up the GitHub traffic CSVs (written by the nightly
     # github_traffic.py) and the Chrome Web Store numbers (cws/, written by
-    # cws_stats.py): nothing else commits them. dashboard.html isn't
+    # cws_stats.py) and the VS Code store counts (vscode/, written by
+    # vscode_stats.py at 04:15, so this run backs up yesterday's row and
+    # earlier): nothing else commits them. dashboard.html isn't
     # committed: it's rebuilt from these files every time (ignored in the
     # repo since 2026-12-01).
-    git -C "$HOME/oat-data/stats" add github-traffic-*.csv github-actions-clones.csv goatcounter-recent.json cws/ 2>/dev/null
+    git -C "$HOME/oat-data/stats" add github-traffic-*.csv github-actions-clones.csv goatcounter-recent.json cws/ vscode/ 2>/dev/null
     if ! git -C "$HOME/oat-data/stats" diff --cached --quiet 2>/dev/null; then
       git -C "$HOME/oat-data/stats" commit -m "Dashboard refresh $(date +%F)" \
         && git -C "$HOME/oat-data/stats" push || true

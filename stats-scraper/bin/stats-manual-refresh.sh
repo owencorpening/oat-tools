@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # "Refresh now" on the dashboard: the free, API-only pulls, then a rebuild.
 # bin/dashboard-server.py (POST /refresh) runs it once per step (--step NAME)
-# in a background job, the three pulls at once and the rebuild after them,
+# in a background job, the four pulls at once and the rebuild after them,
 # holding the stats lock itself, so the
 # page can show each step's progress; it allows one refresh at a time and at
 # most one every 5 minutes. With no arguments it runs every step in order
 # (for use from a terminal). Never the LinkedIn/Substack pull.
-#   --step github|goatcounter|cws|rebuild   run just that step
+#   --step github|goatcounter|cws|vscode|rebuild   run just that step
 #   GitHub traffic   github_traffic.py
 #   GoatCounter      goatcounter_recent.py --require-key (live counts; one
 #                    stats API request; a missing key counts as a failure)
 #   Chrome Web Store cws_stats.py pull --force: ignores the daily guard and
 #                    records cws.lastForcedRun, so cws.lastRun (the guard's
 #                    clock) doesn't move and the 04:00 pull still runs
+#   VS Code stores   vscode_stats.py pull --force: Marketplace + Open VSX
+#                    counts for OAT Cheatsheets; same forced-pull rule
+#                    (vscode.lastForcedRun), so the 04:15 pull still runs
 # The rebuild doesn't commit; the 04:00 job backs the data up once a day.
 # Every pull runs even if an earlier one fails, the dashboard is rebuilt with
 # whatever succeeded, and the exit code is 1 if any pull failed. Failures are
@@ -23,8 +26,8 @@ ONLY=""
 case "${1:-}" in
   "") ;;
   --step) ONLY="${2:-}"
-    case "$ONLY" in github|goatcounter|cws|rebuild) ;; *) echo "usage: $0 [--step github|goatcounter|cws|rebuild]" >&2; exit 2 ;; esac ;;
-  *) echo "usage: $0 [--step github|goatcounter|cws|rebuild]" >&2; exit 2 ;;
+    case "$ONLY" in github|goatcounter|cws|vscode|rebuild) ;; *) echo "usage: $0 [--step github|goatcounter|cws|vscode|rebuild]" >&2; exit 2 ;; esac ;;
+  *) echo "usage: $0 [--step github|goatcounter|cws|vscode|rebuild]" >&2; exit 2 ;;
 esac
 mkdir -p "$HOME/.local/state/stats-scraper"
 # The same lock as the hourly and 04:00 jobs: wait for one that's running.
@@ -55,6 +58,7 @@ echo "=== manual refresh${ONLY:+ step $ONLY} $(date -Is) ===" >>"$LOG"
 step github "GitHub traffic" python3 -I "$HERE/../github_traffic.py"
 step goatcounter "GoatCounter" python3 -I "$HERE/../goatcounter_recent.py" --require-key
 step cws "Chrome Web Store" python3 -I "$HERE/../cws_stats.py" pull --force
+step vscode "Cheatsheets (VS Code stores)" python3 -I "$HERE/../vscode_stats.py" pull --force
 step rebuild "Dashboard rebuild" "$HERE/stats-refresh-dashboard.sh" --no-commit
 echo "=== done rc=$rc $(date -Is) ===" >>"$LOG"
 find "$LOG_DIR" -name 'manual-*.log' -mtime +30 -delete 2>/dev/null || true
