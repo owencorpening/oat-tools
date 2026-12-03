@@ -71,7 +71,7 @@ const FREE_TOOLS = [
     note: 'Free, install from GitHub · The Image Attribution Logger is a seamless, zero-friction tool that automates image compliance for content creation.' },
   // Wording: oat-standards product-inventory.md (added 2026-11-22 at Owen's request).
   { name: 'Cheatsheets', short: 'Cheatsheets', href: 'tools/cheatsheets/', local: true, icon: 'brand/cheatsheets-icon.png',
-    note: 'Free VS Code extension, install from GitHub · Shows your own Markdown and HTML cheatsheets in the secondary sidebar.' },
+    note: 'Free VS Code extension, on the VS Code Marketplace and Open VSX · Shows your own Markdown and HTML cheatsheets in the secondary sidebar.' },
   // Wording: oat-standards product-inventory.md (added 2026-11-29). A static page (static/tools/offprint/).
   { name: 'offprint', short: 'offprint', href: 'tools/offprint/', local: true, icon: 'tools/offprint/icon/offprint-icon-light.svg',
     note: 'Free, in your browser · An index of the Bell System Technical Journal, 1970–1989: 2,075 articles searchable by author, subject and issue.' },
