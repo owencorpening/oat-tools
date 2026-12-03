@@ -7,10 +7,12 @@
 // Every page is complete HTML. The site runs one pinned, integrity-checked
 // analytics script (GoatCounter's count.js, when a GoatCounter code is set)
 // and no other JavaScript; that counter is also the only outside request.
-// One approved exception (Owen, 2026-11-29): the offprint index at
-// /tools/offprint/ (static/tools/offprint/) runs its own inline script and
-// loads its fonts from Google Fonts. Article bodies may not carry scripts
-// (render.js).
+// Two approved exceptions, static pages only (see SCRIPT_EXCEPTIONS and the
+// rule in README.md): the offprint index at /tools/offprint/ (Owen,
+// 2026-11-29) and the Fallacy Detector at /tools/fallacy-detector/ (Owen,
+// 2026-12-03). Each runs its own inline script and loads its fonts from
+// Google Fonts; the Fallacy Detector also sends the text a visitor submits to
+// its Cloudflare Worker. Article bodies may not carry scripts (render.js).
 
 const fs = require('fs');
 const path = require('path');
@@ -28,8 +30,9 @@ const SIGN_OFF = 'Owen Corpening · Austin, Texas';
 // resized and committed here so the build makes no outside request for them.
 const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
-// image-attribution-logger-icon.png from image-capture's extension/icons/icon128.png.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'og-default.png', 'offprint-og.png'];
+// image-attribution-logger-icon.png from image-capture's extension/icons/icon128.png,
+// fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page.
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png'];
 // Link-preview images (og:image), 1200x627 as LinkedIn wants. Every page
 // gets the default unless it has its own: an article its cover, a static
 // page the one listed here.
@@ -41,7 +44,7 @@ const OG_STATIC = { 'tools/offprint/index.html': { file: 'brand/offprint-og.png'
 // visitor counter. A static file may never replace a generated one.
 const STATIC_SRC = path.join(__dirname, '..', 'static');
 // The only pages allowed their own JavaScript (see the rule in README.md).
-const SCRIPT_EXCEPTIONS = new Set(['tools/offprint/index.html']);
+const SCRIPT_EXCEPTIONS = new Set(['tools/offprint/index.html', 'tools/fallacy-detector/index.html']);
 // Writing lives under this folder. Old /<series>/... addresses redirect here.
 const WRITING = 'writing';
 // Top-level folders a series id must not take, since old /<series>/ addresses
@@ -71,7 +74,12 @@ const FREE_TOOLS = [
     note: 'Free VS Code extension, install from GitHub · Shows your own Markdown and HTML cheatsheets in the secondary sidebar.' },
   // Wording: oat-standards product-inventory.md (added 2026-11-29). A static page (static/tools/offprint/).
   { name: 'offprint', short: 'offprint', href: 'tools/offprint/', local: true, icon: 'tools/offprint/icon/offprint-icon-light.svg',
-    note: 'Free, in your browser · An index of the Bell System Technical Journal, 1970–1989: 2,075 articles searchable by author, subject and issue.' }
+    note: 'Free, in your browser · An index of the Bell System Technical Journal, 1970–1989: 2,075 articles searchable by author, subject and issue.' },
+  // Wording: the page's own description (added 2026-12-03). A static page
+  // (static/tools/fallacy-detector/); its checks run on a Cloudflare Worker
+  // (fallacy-detector repo, worker/).
+  { name: 'Fallacy Detector', short: 'Fallacy Detector', href: 'tools/fallacy-detector/', local: true, icon: 'brand/fallacy-detector-icon.png',
+    note: 'Free, in your browser · Paste a transcript or captions, and Claude flags the logical fallacies in it. No account needed.' }
 ];
 function toolsList(rootPrefix, thumbs) {
   const items = FREE_TOOLS.map((t) => {
@@ -197,7 +205,7 @@ const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <li>Nothing is sold or shared with anyone.</li>
 </ul>
 <h2>This website</h2>
-<p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on the offprint journal index (/tools/offprint/), which runs its own search script and loads its fonts from Google Fonts. It counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
+<p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it. The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
 <h2>Permissions</h2>
 <p><strong>Storage</strong>, to save the two settings. <strong>Access to youtube.com</strong>, to change how YouTube lists videos.</p>
 <h2>Changes</h2>

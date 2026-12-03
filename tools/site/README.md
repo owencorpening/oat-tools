@@ -67,6 +67,13 @@ The site is OAT with three parts under it (2026-11-22):
   visitor counter, and a sitemap entry. Anything under `static/` is copied to
   the same path; a static file may never replace a generated page. To update
   it, replace the folder with a new export from the offprint build.
+- Fallacy Detector (`/tools/fallacy-detector/`): a hand-made static page,
+  kept in `static/tools/fallacy-detector/index.html` and copied through the
+  same way. Visitors paste a transcript and Claude flags the fallacies in it;
+  the checks run on a Cloudflare Worker whose code, caps and guide live in
+  the fallacy-detector repo (`worker/`, `docs/demo-worker.md`). The page's
+  one setting is `WORKER_URL` near the top of its script. Its Free tools icon
+  is `brand/fallacy-detector-icon.png`, the icon embedded in the page.
 - Products (`/products/`): "Coming soon" until a product is ready.
 - About (`/about/`) and `404.html`.
 
@@ -74,8 +81,8 @@ Every page has the menu Writing · Free tools · Products · About. Pages inside
 a section have a breadcrumb band under the header (OAT › Writing › Water).
 Plain HTML and one stylesheet. The site runs one pinned, integrity-checked
 analytics script (GoatCounter, the visitor counter below) and no other
-JavaScript; the counter's requests are the only outside ones. The one
-exception is the offprint page (see the rule below). Every image a published article uses is downloaded into
+JavaScript; the counter's requests are the only outside ones. The two
+exceptions are the offprint and Fallacy Detector pages (see the rule below). Every image a published article uses is downloaded into
 `assets/` and the page points at the copy. Links between published
 articles become site links; Substack `?r=` referral codes are removed.
 
@@ -108,12 +115,23 @@ event handler fails the build (`lib/render.js`), and the tests check that the
 counter is the only script on a page. Adding any other script means changing
 this rule here first.
 
-One approved exception (Owen, 2026-11-29), for that page only: **offprint**
-(`/tools/offprint/`), the Bell System Technical Journal index. It runs its own
-inline script (search, filters, chart), loads `data.json` from beside itself,
-and loads its fonts (Source Serif 4, Inter) from Google Fonts, the site's only
-outside request besides the counter. `SCRIPT_EXCEPTIONS` in `lib/writeSite.js`
-names it; any other static page with a script fails the build.
+Two approved exceptions, each for that page only. `SCRIPT_EXCEPTIONS` in
+`lib/writeSite.js` names them; any other static page with a script fails the
+build.
+
+- **offprint** (`/tools/offprint/`, Owen, 2026-11-29), the Bell System
+  Technical Journal index. It runs its own inline script (search, filters,
+  chart), loads `data.json` from beside itself, and loads its fonts (Source
+  Serif 4, Inter) from Google Fonts.
+- **Fallacy Detector** (`/tools/fallacy-detector/`, Owen, 2026-12-03). It runs
+  its own inline script, loads the same fonts from Google Fonts, and sends the
+  text a visitor submits to its Cloudflare Worker
+  (`fallacy-detector.owencorpening.workers.dev`), which asks Claude and keeps
+  nothing but spending totals and hashed visitor counts. The Worker answers
+  only pages from `https://owensappliedthinking.com`.
+
+Google Fonts and that Worker are the site's only outside requests besides the
+counter. The Search Grid privacy page says the same.
 
 Series names, descriptions and order come from `site/series.json` in
 oat-content (read from `main`):

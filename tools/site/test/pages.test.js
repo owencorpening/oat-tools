@@ -107,7 +107,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     const htmlFiles = files.filter((f) => f.endsWith('.html')).sort();
     assert.deepStrictEqual(htmlFiles, [
       '404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html',
-      'tools/cheatsheets/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html',
+      'tools/cheatsheets/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html',
       'tools/offprint/index.html',
       'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html',
       'vectors/essay/index.html', 'vectors/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html',
@@ -117,7 +117,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.strictEqual(files.filter((f) => f.startsWith('assets/')).length, 1, 'one image, copied once');
     assert.strictEqual(img.hits.length, 1, 'image downloaded once');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/')).sort(),
-      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cornerstone.jpg', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png'],
+      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cornerstone.jpg', 'brand/fallacy-detector-icon.png', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png'],
       'brand files copied from the repo, not downloaded');
 
     for (const f of files.filter((x) => x.endsWith('.html') && !SCRIPT_EXCEPTIONS.has(x))) {
@@ -333,6 +333,34 @@ test('offprint is copied through unchanged, plus a canonical link, link-preview 
   assert.strictEqual(read(plain, 'tools/offprint/index.html').replace(canonical, '').replace(social, ''), original);
 });
 
+test('Fallacy Detector is copied through with its Worker set, plus the tags every page gets and a Free tools entry', async () => {
+  const original = fs.readFileSync(path.join(__dirname, '..', 'static', 'tools', 'fallacy-detector', 'index.html'), 'utf8');
+  assert.ok(original.includes('const WORKER_URL="https://fallacy-detector.owencorpening.workers.dev";'), 'points at the deployed Worker');
+  assert.ok(!original.includes('YOUR-SUBDOMAIN'), 'no placeholder address');
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat' });
+
+  // The original with only the added head tags and the counter: the page has
+  // no link-preview tags of its own, so it gets them all, with the default image.
+  const page = read(out, 'tools/fallacy-detector/index.html');
+  const headEnd = page.indexOf('</head>');
+  const added = page.slice(page.lastIndexOf('</style>\n', headEnd) + '</style>\n'.length, headEnd);
+  for (const line of added.trim().split('\n')) {
+    assert.ok(/^<(link rel="canonical"|meta (property="og:|name="twitter:))/.test(line), `only tags every page gets were added: ${line}`);
+  }
+  assert.ok(added.includes('<link rel="canonical" href="https://owensappliedthinking.com/tools/fallacy-detector/">'));
+  assert.ok(added.includes('<meta property="og:image" content="https://owensappliedthinking.com/brand/og-default.png">'));
+  const counter = page.slice(page.indexOf('<script data-goatcounter='), page.lastIndexOf('</body>'));
+  assert.ok(counter.includes('p=/tools/fallacy-detector/'), 'counted at its own path');
+  assert.strictEqual(page.replace(added, '').replace(counter, ''), original, 'nothing else changed');
+  assert.ok(read(out, 'sitemap.xml').includes('<loc>https://owensappliedthinking.com/tools/fallacy-detector/</loc>'));
+
+  // Listed on Free tools and About, with its icon.
+  const tools = read(out, 'tools/index.html');
+  assert.ok(tools.includes('<img class="thumb" src="../brand/fallacy-detector-icon.png"') && tools.includes('<a href="../tools/fallacy-detector/">Fallacy Detector</a>'));
+  assert.ok(read(out, 'about/index.html').includes('<a href="../tools/fallacy-detector/">Fallacy Detector</a>'));
+});
+
 test('every page has link-preview tags; pages without their own image get the default', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
@@ -507,7 +535,7 @@ test('OAT home has three doors; every page has the menu; sections get breadcrumb
   const doors = home.split('<div class="doors">')[1];
   assert.ok(doors, 'home has the doors list');
   assert.ok(doors.includes('<a href="writing/">Writing</a><p>Water Resilience and Vectors · 3 articles</p>'), doors);
-  assert.ok(doors.includes('<a href="tools/">Free tools</a><p>Search Grid, riffkit, Image Attribution Logger, Cheatsheets and offprint · 5 tools</p>'));
+  assert.ok(doors.includes('<a href="tools/">Free tools</a><p>Search Grid, riffkit, Image Attribution Logger, Cheatsheets, offprint and Fallacy Detector · 6 tools</p>'));
   assert.ok(doors.includes('<a href="products/">Products</a><p>Coming soon</p>'));
   assert.ok(!home.includes('class="crumbs"'), 'no breadcrumbs on the OAT home');
   assert.ok(home.includes('<a class="home" href="./">'), 'logo links to the OAT home');
