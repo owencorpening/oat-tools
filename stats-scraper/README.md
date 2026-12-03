@@ -448,6 +448,7 @@ after 0.0.40. Since this runs a globally installed binary rather than
 | `goatcounter_recent.py` | Hourly OAT site visitor counts from GoatCounter's stats API (see [Live site counts](#live-site-counts)) |
 | `vscode_stats.py` | Daily OAT Cheatsheets installs from the VS Code Marketplace and Open VSX (see [VS Code extension](#vs-code-extension-oat-cheatsheets)) |
 | `testdata/` | Saved store answers the tests parse |
+| `tests/test_dashboard_page.py` | Builds the dashboard from fixtures in a temp dir and runs `node --check` on its inline script (needs node). All tests: `python3 -m unittest discover` |
 | `pull_guard.py` | Cadence guard: 3 days for LinkedIn/Substack, 1 day for the Chrome Web Store and the VS Code stores |
 
 Results live outside the repo at the configured `outputPath`.
