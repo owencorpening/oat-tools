@@ -404,6 +404,18 @@ test('product pages show the product\'s own preview card', async () => {
   }
 });
 
+test('product pages have share descriptions LinkedIn accepts (100 to 160 characters)', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+  for (const p of ['search-grid', 'search-grid/privacy', 'oat-stats', 'oat-stats/privacy', 'draftsman', 'draftsman/privacy', 'cheatsheets', 'fallacy-detector', 'offprint']) {
+    const html = read(out, `tools/${p}/index.html`);
+    const m = /<meta property="og:description" content="([^"]*)">/.exec(html);
+    assert.ok(m, `tools/${p}/ has og:description`);
+    const text = m[1].replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"');
+    assert.ok(text.length >= 100 && text.length <= 160, `tools/${p}/ description is ${text.length} characters: ${text}`);
+  }
+});
+
 test('fails on an article whose series is not in the series file', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await assert.rejects(
