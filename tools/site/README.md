@@ -93,6 +93,15 @@ photo. The files are resized copies from `owencorpening/images` `brand/`,
 committed in `brand/` and copied to the output's `brand/` folder, so the build
 downloads nothing for them.
 
+Link previews: every page has Open Graph and Twitter tags. The image is the
+default OAT card (`brand/og-default.png`) except on articles with a cover and
+on product pages, which show the product's own card: Search Grid (and its
+privacy page), Cheatsheets and Fallacy Detector use oat-assets'
+`brand/<product>/exports/og-image-1200x630.png`, copied in as
+`brand/<product>-og.png`; offprint has `brand/offprint-og.png`. The list is
+`OG_PAGES` in `lib/writeSite.js`. When a card changes in oat-assets, copy it
+in again.
+
 Custom domain: the base URL (`DEFAULT_BASE_URL` in `build-site.js`, or
 `--base-url`) sets canonical links and social preview images. When it isn't a
 `*.github.io` address the build writes a `CNAME` file, so GitHub Pages keeps

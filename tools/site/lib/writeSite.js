@@ -32,12 +32,21 @@ const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
 // image-attribution-logger-icon.png from image-capture's extension/icons/icon128.png,
 // fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png'];
-// Link-preview images (og:image), 1200x627 as LinkedIn wants. Every page
-// gets the default unless it has its own: an article its cover, a static
-// page the one listed here.
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png'];
+// Link-preview images (og:image). Every page gets the default unless it has
+// its own: an article its cover, a product page (and its privacy page) the
+// product's card listed here, by the page's path. The default and offprint's
+// are 1200x627 as LinkedIn wants; the product cards are oat-assets'
+// brand/<product>/exports/og-image-1200x630.png, copied as they are.
 const OG_DEFAULT = { file: 'brand/og-default.png', width: 1200, height: 627 };
-const OG_STATIC = { 'tools/offprint/index.html': { file: 'brand/offprint-og.png', width: 1200, height: 627 } };
+const OG_PRODUCT = (name) => ({ file: `brand/${name}-og.png`, width: 1200, height: 630 });
+const OG_PAGES = {
+  'tools/offprint/': { file: 'brand/offprint-og.png', width: 1200, height: 627 },
+  'tools/search-grid/': OG_PRODUCT('search-grid'),
+  'tools/search-grid/privacy/': OG_PRODUCT('search-grid'),
+  'tools/cheatsheets/': OG_PRODUCT('cheatsheets'),
+  'tools/fallacy-detector/': OG_PRODUCT('fallacy-detector'),
+};
 // Hand-made pages and their files, copied to the same paths in the output
 // byte for byte (static/tools/offprint/ -> tools/offprint/). The build only
 // adds to each .html page what every page gets: a canonical link and the
@@ -575,7 +584,8 @@ async function writeSite(articles, outDir, options = {}) {
   const sitePage = (opts) => {
     if (opts.canonical && !listed.includes(opts.canonical)) listed.push(opts.canonical);
     if (!opts.image && baseUrl) {
-      opts = { ...opts, image: baseUrl + OG_DEFAULT.file, imageWidth: OG_DEFAULT.width, imageHeight: OG_DEFAULT.height };
+      const og = (opts.canonical && OG_PAGES[opts.canonical.slice(baseUrl.length)]) || OG_DEFAULT;
+      opts = { ...opts, image: baseUrl + og.file, imageWidth: og.width, imageHeight: og.height };
     }
     return page(opts);
   };
@@ -898,7 +908,7 @@ async function writeSite(articles, outDir, options = {}) {
     // Link-preview tags the page doesn't already have (its own og:title and
     // og:description win), with this page's preview image or the default.
     if (baseUrl) {
-      const og = OG_STATIC[rel] || OG_DEFAULT;
+      const og = OG_PAGES[url] || OG_DEFAULT;
       const description = (/<meta name="description" content="([^"]*)"/.exec(html) || [])[1];
       const missing = socialTags({ title, description, canonical: canon, image: baseUrl + og.file, imageWidth: og.width, imageHeight: og.height })
         .filter((t) => !new RegExp(`(property|name)="${t.key.replace(/[.:]/g, '\\$&')}"`).test(html));
