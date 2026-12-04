@@ -30,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent          # stats-scraper/
 sys.path.insert(0, str(ROOT))
 import vscode_stats as vs  # noqa: E402
+import fallacy_stats as fs  # noqa: E402
 
 BUILDER = ROOT / "bin" / "build-dashboard.py"
 TESTDATA = ROOT / "testdata"
@@ -68,6 +69,16 @@ def make_fixtures(home):
               [{"date": d, "country": "US", "installs": 1, "uninstalls": 0, "users": 1, "users_7d": 1}
                for d in days])
     (stats / "cws" / "pulled.json").write_text(json.dumps({"pulled": days[-1]}))
+    # Fallacy Detector: one good Worker pull from the saved answer, then a
+    # failed /stats (the panel shows "unreachable since"), and a PyPI pull
+    # where pypistats had no data yet.
+    fdir = stats / "fallacy"
+    w = fs.parse_worker(json.loads((TESTDATA / "fallacy-worker-stats.json").read_text()))
+    fs.append_row(fdir / "worker.csv", fs.WORKER_FIELDS, {"timestamp_utc": "2026-12-04T01:17:22Z", **w})
+    fs.write_status(fdir / "worker-status.json", "ok", "2026-12-04T01:17:22Z")
+    fs.write_status(fdir / "worker-status.json", "error", "2026-12-04T02:05:00Z", "HTTP 503 after 3 tries")
+    fs.append_row(fdir / "pypi.csv", fs.PYPI_FIELDS, {"timestamp_utc": "2026-12-04T10:20:00Z", "last_day": "",
+                                                       "last_week": "", "last_month": "", "version": "0.1.4"})
 
 
 def build_page(home):
@@ -115,6 +126,13 @@ class DashboardPageScripts(unittest.TestCase):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         self.assertFalse(data["vscode"]["empty"], "Cheatsheets fixture rows didn't reach the page")
         self.assertEqual(data["vscode"]["latest"], {"marketplace": 1, "openvsx": 145})
+        fd = data["fallacy"]
+        self.assertEqual((fd["worker"]["weekRuns"], fd["worker"]["monthRuns"]), (6, 6))
+        self.assertEqual(fd["workerStatus"]["state"], "error")
+        self.assertEqual(fd["workerStatus"]["since"], "2026-12-04T02:05:00Z")
+        self.assertTrue(fd["pypi"]["noData"])
+        self.assertEqual(fd["pypi"]["version"], "0.1.4")
+        self.assertIn("Fallacy Detector", self.page)
 
     def test_every_inline_script_parses(self):
         failures = []
