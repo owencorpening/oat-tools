@@ -19,6 +19,9 @@ FILE=.github/workflows/fix-failed-build.yml
 # so a caller there is wiped on the next publish; its build comes from
 # oat-content, which has its own caller.
 SKIP_REPOS=" oat-web "
+# Not watched: oat-content's "Check live site" (check-live-site.yml). It fails
+# when the live site is wrong or GitHub Pages is slow, which no commit to
+# oat-content caused, so the fixer must never revert anything for it.
 
 for repo in "$@"; do
   case "$SKIP_REPOS" in *" $repo "*) echo "$repo: skipped (see SKIP_REPOS)"; continue ;; esac
@@ -28,6 +31,7 @@ for repo in "$@"; do
       | select(.path | startswith("dynamic/dependabot") | not)
       | select(.path != ".github/workflows/fix-failed-build.yml" and .path != ".github/workflows/ci-fixer.yml")
       | select(.name != "CI fixer")
+      | select(.path != ".github/workflows/check-live-site.yml")
       | .name' | sort -u)
   if printf '%s\n' "${names[@]}" | grep -qx 'pages-build-deployment'; then
     names+=("pages build and deployment")

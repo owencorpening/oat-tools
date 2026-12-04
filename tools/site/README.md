@@ -103,6 +103,19 @@ privacy page), Cheatsheets and Fallacy Detector use oat-assets'
 `OG_PAGES` in `lib/writeSite.js`. When a card changes in oat-assets, copy it
 in again.
 
+Live check: after every successful publish, oat-content's "Check live site"
+workflow runs `check-live.js` against a checkout of oat-web. It waits (up to
+15 minutes) until GitHub Pages serves every page in `sitemap.xml` exactly as
+built, then checks what a share would see: each page has `og:title`,
+`og:description`, `og:url` (its own address), `og:image` and `twitter:card`;
+each preview image loads, is an image, and has the size the page states; and
+product pages (`/tools/<name>/...`) have a description of 100–160 characters.
+Shorter or longer descriptions elsewhere are listed in the run summary but
+don't fail it (#61). A failure sends GitHub's usual failure email; the CI fixer
+deliberately doesn't watch this workflow. Run it by hand with
+`node tools/site/check-live.js --site-dir <oat-web checkout>` (`--wait 0` to
+skip waiting).
+
 Custom domain: the base URL (`DEFAULT_BASE_URL` in `build-site.js`, or
 `--base-url`) sets canonical links and social preview images. When it isn't a
 `*.github.io` address the build writes a `CNAME` file, so GitHub Pages keeps
