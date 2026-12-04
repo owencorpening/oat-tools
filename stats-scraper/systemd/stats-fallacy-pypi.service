@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily Fallacy Detector PyPI pull (pypistats downloads + pypi.org version, public APIs)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/dev/oat-tools/stats-scraper/bin/stats-fallacy-pypi-pull.sh

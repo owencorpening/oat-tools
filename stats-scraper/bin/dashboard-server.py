@@ -10,9 +10,11 @@ free pulls on request, so the page's "Refresh now" button works.
                                --step for each step: GitHub traffic,
                                GoatCounter, Chrome Web Store (cws_stats.py
                                pull --force) and the VS Code stores
-                               (vscode_stats.py pull --force) at the same
-                               time, then the dashboard rebuild once all four
-                               have finished.
+                               (vscode_stats.py pull --force), and Fallacy
+                               Detector's Worker stats and PyPI numbers
+                               (fallacy_stats.py worker / pypi --force) at
+                               the same time, then the dashboard rebuild once
+                               all six have finished.
                                A failed step doesn't stop the rest. Never the
                                LinkedIn/Substack pull. 409 while one runs; 429
                                with retryAfter (seconds) inside the cooldown.
@@ -58,6 +60,7 @@ STEP_TIMEOUT = 10 * 60                                            # give up on a
 LOCK_WAIT = 300                                                   # wait this long for another stats job
 STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"),
          ("cws", "Chrome Web Store"), ("vscode", "Cheatsheets (VS Code stores)"),
+         ("fdworker", "Fallacy Detector (Worker)"), ("fdpypi", "Fallacy Detector (PyPI)"),
          ("rebuild", "Rebuild dashboard")]
 
 _lock = threading.Lock()   # held for the whole job: one refresh at a time

@@ -25,6 +25,7 @@ rc=0
   echo "=== hourly $(date -Is) ==="
   python3 -I "$HERE/../github_traffic.py" || { echo "github traffic FAILED"; rc=1; }
   python3 -I "$HERE/../goatcounter_recent.py" || { echo "goatcounter FAILED"; rc=1; }
+  python3 -I "$HERE/../fallacy_stats.py" worker || { echo "fallacy worker FAILED"; rc=1; }
 } >>"$LOG" 2>&1
 "$HERE/stats-refresh-dashboard.sh" --no-commit || rc=1
 echo "=== done rc=$rc $(date -Is) ===" >>"$LOG"

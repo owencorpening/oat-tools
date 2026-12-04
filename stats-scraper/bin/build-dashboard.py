@@ -8,6 +8,7 @@ Reads (all local, all optional — a missing source renders as an empty panel):
   ~/dev/oat-analytics/data/state.json     when that export last ran
   ~/oat-data/stats/github-actions-clones.csv  clones made by my own workflows
   ~/oat-data/stats/vscode/history.csv     OAT Cheatsheets installs (vscode_stats.py)
+  ~/oat-data/stats/fallacy/               Fallacy Detector Worker + PyPI (fallacy_stats.py)
   ~/.local/state/stats-scraper/logs/failures.log  failed weekly pulls
 
 Writes:
@@ -34,6 +35,8 @@ ACTIONS = os.path.join(HOME, "oat-data/stats/github-actions-clones.csv")
 CWS_DIR = os.environ.get("OAT_CWS_DIR") or os.path.join(HOME, "oat-data/stats/cws")
 GC_RECENT = os.environ.get("OAT_GC_RECENT") or os.path.join(HOME, "oat-data/stats/goatcounter-recent.json")
 VSCODE_DIR = os.environ.get("OAT_VSCODE_DIR") or os.path.join(HOME, "oat-data/stats/vscode")
+FALLACY_DIR = os.environ.get("OAT_FALLACY_DIR") or os.path.join(HOME, "oat-data/stats/fallacy")
+FD_PAGE = "/tools/fallacy-detector/"   # the web demo's page on the site
 FAILURES = os.path.join(HOME, ".local/state/stats-scraper/logs/failures.log")
 OUT = os.environ.get("OAT_DASHBOARD_OUT") or os.path.join(HOME, "oat-data/stats/dashboard.html")
 # GoatCounter reports days in the site's time zone; bucket the same way.
@@ -296,6 +299,8 @@ def load_site():
     by_day = defaultdict(int)
     by_path = defaultdict(int)
     visitors = 0
+    fd_days = defaultdict(int)   # Fallacy Detector page views per local day
+    fd_first = 0
     for r in rows:
         if not r.get("Date") or r.get("Bot", "0") != "0":
             continue  # GoatCounter leaves bots out of its own counts too
@@ -304,6 +309,9 @@ def load_site():
         by_day[local(r["Date"]).date().isoformat()] += 1
         by_path[r.get("Path", "")] += 1
         visitors += r.get("FirstVisit") == "1"
+        if (r.get("Path") or "").split("?")[0].rstrip("/") + "/" == FD_PAGE:
+            fd_days[local(r["Date"]).date().isoformat()] += 1
+            fd_first += r.get("FirstVisit") == "1"
     views = sum(by_day.values())
     covered_to = local(last_run) if last_run else None
     start = date.fromisoformat(SITE_FULL_DAYS_FROM)
@@ -320,10 +328,15 @@ def load_site():
     top = sorted(by_path.items(), key=lambda kv: kv[1], reverse=True)[:8]
     top = [{"label": k or "/", "value": v} for k, v in top]
     tiles = {"views": views, "visitors": visitors}
+    fd_week_from = ((covered_to.date() if covered_to else date.today()) - timedelta(days=6)).isoformat()
+    fd_page = {"views": sum(fd_days.values()), "firstVisits": fd_first,
+               "week": sum(v for d, v in fd_days.items() if d >= fd_week_from), "weekFrom": fd_week_from,
+               "coveredTo": covered_to.strftime("%Y-%m-%d %H:%M") if covered_to else None}
     return {"trend": trend, "top": top, "tiles": tiles, "empty": views == 0,
             "weekly": weekly,
             "coveredTo": covered_to.strftime("%Y-%m-%d %H:%M") if covered_to else None,
             "fromLocalClone": not PV_FROM_REMOTE,
+            "fdPage": fd_page,
             "updated": (last_run[:19] + "Z") if last_run else None,
             "live": load_live()}
 
@@ -461,6 +474,19 @@ def load_vscode():
             "updated": summary["at"],
             "failedSince": _failed_pulls_since(last_day, "vscode pull FAILED")}
 
+# ---------- Fallacy Detector (fallacy_stats.py: the demo Worker's /stats, PyPI) ----------
+def load_fallacy(site):
+    """Worker and PyPI summaries from fallacy_stats.load, plus the site
+    export's visits to the demo page (no new calls)."""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import fallacy_stats
+    out = fallacy_stats.load(FALLACY_DIR)
+    out["page"] = site.get("fdPage")
+    w = out.get("worker")
+    out["updated"] = w["at"] if w else None
+    out["pypiFailedSince"] = _failed_pulls_since((out["pypi"] or {}).get("at", "")[:10], "fallacy pypi FAILED")
+    return out
+
 # ---------- Work: open items from GitHub Project "OAT" (number 2) ----------
 # Pulled via local `gh` at generation time. A successful pull is cached to
 # PROJECT_CACHE so a headless run (e.g. the 04:00 systemd timer, where the gh
@@ -525,6 +551,7 @@ DATA = {
     "cws": load_cws(),
     "vscode": load_vscode(),
 }
+DATA["fallacy"] = load_fallacy(DATA["site"])
 DATA["linkedin"], DATA["substack"] = load_stats()
 
 # Header timers. "last" = when the free sources (GitHub, live site counts,
@@ -537,7 +564,7 @@ DASHBOARD_SERVER = os.environ.get("OAT_DASHBOARD_SERVER") or "http://127.0.0.1:8
 
 def load_refresh():
     last = [DATA["github"].get("updated"), (DATA["site"].get("live") or {}).get("fetched"), DATA["cws"].get("updated"),
-            DATA["vscode"].get("updated")]
+            DATA["vscode"].get("updated"), DATA["fallacy"].get("updated")]
     last = [t for t in last if t]
     out = {"last": max(last) if last else None, "next": None, "every": None, "server": DASHBOARD_SERVER}
     try:
@@ -583,7 +610,7 @@ HTML = r"""<!doctype html>
     --bg:#f4f3f0; --surface:#fcfcfb; --border:#e3e1db;
     --text:#0b0b0b; --muted:#52514e; --faint:#8a8980;
     --github:#2a78d6; --linkedin:#eb6834; --substack:#1baf7a; --site:#eda100; --cws:#8257e6;
-    --mkt:#0e8a9e; --ovsx:#c2417f;
+    --mkt:#0e8a9e; --ovsx:#c2417f; --fd:#5f7f1f;
     --grid:#eceae4;
     --brass:#b8860b; --granite:#4a4f54;
     --p0:#d03b3b; --p1:#b8860b; --p2:#5c6166; --p3:#8a8980;
@@ -592,7 +619,7 @@ HTML = r"""<!doctype html>
     --bg:#121211; --surface:#1a1a19; --border:#33322e;
     --text:#f0efec; --muted:#c3c2b7; --faint:#8f8e85;
     --github:#3987e5; --linkedin:#d95926; --substack:#199e70; --site:#c98500; --cws:#9473ef;
-    --mkt:#22a6bb; --ovsx:#e0609c;
+    --mkt:#22a6bb; --ovsx:#e0609c; --fd:#8fb33a;
     --grid:#262521;
     --brass:#d4a017; --granite:#c9ccd0;
     --p0:#e66767; --p1:#d4a017; --p2:#a3a8ad; --p3:#8f8e85;
@@ -601,7 +628,7 @@ HTML = r"""<!doctype html>
     --bg:#121211; --surface:#1a1a19; --border:#33322e;
     --text:#f0efec; --muted:#c3c2b7; --faint:#8f8e85;
     --github:#3987e5; --linkedin:#d95926; --substack:#199e70; --site:#c98500; --cws:#9473ef;
-    --mkt:#22a6bb; --ovsx:#e0609c;
+    --mkt:#22a6bb; --ovsx:#e0609c; --fd:#8fb33a;
     --grid:#262521;
     --brass:#d4a017; --granite:#c9ccd0;
     --p0:#e66767; --p1:#d4a017; --p2:#a3a8ad; --p3:#8f8e85;
@@ -698,6 +725,17 @@ HTML = r"""<!doctype html>
     background:repeating-linear-gradient(45deg,var(--grid),var(--grid) 3px,transparent 3px,transparent 6px)}
   .wblab{font-size:9px;color:var(--faint);margin-top:3px;white-space:nowrap}
   .recent{margin-top:12px;padding-top:12px;border-top:1px solid var(--grid)}
+  .tile .n.amber{color:var(--p1)} .tile .n.red{color:var(--p0)}
+  .tile .n small{font-size:14px;font-weight:600;color:var(--muted)}
+  .meter{margin:2px 0 4px}
+  .meter .mtop{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .meter .mtop b{color:var(--text);font-variant-numeric:tabular-nums}
+  .meter .mbar{position:relative;height:12px;border-radius:6px;background:var(--grid);overflow:hidden}
+  .meter .mfill{position:absolute;inset:0 auto 0 0;border-radius:6px;background:var(--fd)}
+  .meter .mfill.amber{background:var(--p1)} .meter .mfill.red{background:var(--p0)}
+  .meter .mtick{position:absolute;top:0;bottom:0;width:1px;background:var(--faint);opacity:.6}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:13px;color:var(--muted);margin-top:6px}
+  .kv b{color:var(--text);font-variant-numeric:tabular-nums;font-weight:650}
   .rlist{display:flex;flex-direction:column;gap:6px;margin-top:4px}
   .rrow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline;font-size:12px}
   .rrow .rt{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -723,7 +761,7 @@ HTML = r"""<!doctype html>
   <div class="ctl">
     <div class="fontctl">
       <span class="timers" id="timers"></span>
-      <button class="refresh" id="refresh" hidden title="Pull GitHub, GoatCounter, Chrome Web Store and the VS Code stores now, then rebuild">Refresh now</button>
+      <button class="refresh" id="refresh" hidden title="Pull GitHub, GoatCounter, Chrome Web Store, the VS Code stores and Fallacy Detector now, then rebuild">Refresh now</button>
       <button id="fdn" title="Smaller text" aria-label="Smaller text">A&minus;</button>
       <button id="fup" title="Larger text" aria-label="Larger text">A+</button>
     </div>
@@ -965,9 +1003,10 @@ const C={github:getComputedStyle(document.documentElement).getPropertyValue('--g
          site:getComputedStyle(document.documentElement).getPropertyValue('--site').trim(),
          cws:getComputedStyle(document.documentElement).getPropertyValue('--cws').trim(),
          mkt:getComputedStyle(document.documentElement).getPropertyValue('--mkt').trim(),
-         ovsx:getComputedStyle(document.documentElement).getPropertyValue('--ovsx').trim()};
+         ovsx:getComputedStyle(document.documentElement).getPropertyValue('--ovsx').trim(),
+         fd:getComputedStyle(document.documentElement).getPropertyValue('--fd').trim()};
 
-document.getElementById('sub').textContent=`GitHub · LinkedIn · Substack · Site · Chrome Web Store · Cheatsheets — data through ${DATA.generated}`;
+document.getElementById('sub').textContent=`GitHub · LinkedIn · Substack · Site · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
 const grid=document.getElementById('grid');
 
 grid.appendChild(workPanel(DATA.work||{items:[]}));
@@ -1135,8 +1174,74 @@ if(vx.empty){
     post:vPost, extra:box, top:null}));
 }
 
+// Fallacy Detector: the web demo's Worker (runs, spend against its caps) and
+// the PyPI package. Spend goes amber at 50% of its cap and red at 80%.
+(function(){
+  const F=DATA.fallacy||{}, w=F.worker, ws=F.workerStatus, py=F.pypi, ps=F.pypiStatus, pg=F.page;
+  const name='Fallacy Detector', meta='web demo Worker /stats (hourly) · PyPI (daily, 4:20am) · site visits from the GoatCounter export';
+  const when=iso=>new Date(iso).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  const usd=v=>v==null?'—':'$'+(v<1?v.toFixed(v<0.1?3:2):v.toFixed(2));
+  const level=(v,cap)=>{ if(v==null||!cap) return ''; const r=v/cap; return r>=0.8?'red':r>=0.5?'amber':''; };
+  const upd=[];
+  if(ws && ws.state!=='ok'){ const d=document.createElement('div'); d.className='fresh upd amber';
+    d.textContent=ws.state==='no-token'?'Worker stats: no stats token since '+when(ws.since)
+                                       :'Worker stats: unreachable since '+when(ws.since);
+    upd.push(d); }
+  if(w) upd.push(updatedLine(w.at, 'Worker stats: hourly', 2));
+  const pre=[];
+  if(ws && ws.state==='no-token') pre.push(noteLine(`${ws.error}. The dashboard reads the Worker's stats token from <code>~/.fallacy-stats-token</code> (mode 600); fd-stats has the same value in the keyring.`));
+  else if(ws && ws.state==='error') pre.push(warnLine(`last /stats call failed (${ws.error})${w?' — showing the last good numbers':''}`));
+  if(w && (w.todayCapHit||w.monthCapHit)) pre.push(warnLine(`${w.monthCapHit?'monthly':'daily'} spending cap hit: the demo is handing visitors the copy-the-prompt mode`));
+  if(!w){
+    grid.appendChild(card({name,color:C.fd,meta,updated:upd,pre,tileDefs:[],empty:true,
+      emptyMsg:'No Worker stats yet — run fallacy_stats.py worker (see the stats-scraper README).'}));
+    return;
+  }
+  const monthLv=level(w.monthSpent,w.monthCap), dayLv=level(w.todaySpent,w.todayCap);
+  const tl=tiles([{l:'Analyze runs · last 7 days'+(w.weekApprox?' (approx.)':''),v:fmt(w.weekRuns)},
+                  {l:'Spend this month · cap '+usd(w.monthCap),v:`${usd(w.monthSpent)} <small>/ ${usd(w.monthCap)}</small>`}]);
+  const nEl=tl.querySelectorAll('.n'); if(monthLv&&nEl[1]) nEl[1].classList.add(monthLv);
+  const box=document.createElement('div');
+  box.appendChild(tl);
+  const m=document.createElement('div'); m.className='meter';
+  const pct=Math.min(100,(w.todaySpent||0)/w.todayCap*100);
+  m.innerHTML=`<div class="mtop"><span>Spend today (${fmtDate(w.day)}, UTC)</span><span><b>${usd(w.todaySpent)}</b> of ${usd(w.todayCap)} · ${Math.round(pct)}%</span></div>`+
+    `<div class="mbar"><div class="mfill ${dayLv}" style="width:${Math.max(pct,pct>0?1.5:0)}%"></div>`+
+    `<div class="mtick" style="left:50%"></div><div class="mtick" style="left:80%"></div></div>`;
+  box.appendChild(m);
+  const kv=document.createElement('div'); kv.className='kv';
+  const rows=[['Runs today',`<b>${fmt(w.todayRuns)}</b>`],
+    ['Runs this month',`<b>${fmt(w.monthRuns)}</b>`],
+    ['Runs since tracking began',`<b>${fmt(w.totalRuns)}</b> <span class="wmuted">(first pull ${fmtDate(w.first.slice(0,10))})</span>`],
+    ['Turned away',`<b>${fmt(w.todayAway)}</b> today · <b>${fmt(w.weekAway)}</b> last 7 days <span class="wmuted">(visitor limits and caps together)</span>`]];
+  if(w.capHitDays && w.capHitDays.length) rows.push(['Daily cap hit',w.capHitDays.map(fmtDate).join(', ')]);
+  kv.innerHTML=rows.map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
+  box.appendChild(kv);
+  // PyPI, site visits, version
+  const more=document.createElement('div'); more.className='weekly';
+  let pyHtml;
+  if(!py) pyHtml='<span class="wmuted">no pull yet</span>';
+  else if(py.noData) pyHtml='<span class="wmuted">no data yet</span> <span class="wmuted">(pypistats has nothing for a new package until its daily import catches up)</span>';
+  else pyHtml=`<b>${fmt(py.last_day)}</b> last day · <b>${fmt(py.last_week)}</b> last week · <b>${fmt(py.last_month)}</b> last month`;
+  let pyStale='';
+  if(ps && ps.state==='error') pyStale=` <span style="color:var(--p0)">· last pull failed ${when(ps.at)} (${ps.error})</span>`;
+  const pgHtml=pg?`<b>${fmt(pg.week)}</b> last 7 days · <b>${fmt(pg.views)}</b> since the reset (${fmt(pg.firstVisits)} first visits)`+
+      (pg.coveredTo?` <span class="wmuted">· export through ${fmtDate(pg.coveredTo.slice(0,10))}</span>`:''):'<span class="wmuted">no site export</span>';
+  more.innerHTML='<div class="wlabel">Package and page</div><div class="kv">'+
+    `<span>PyPI downloads</span><span>${pyHtml}${pyStale}</span>`+
+    `<span>Page visits</span><span>${pgHtml}</span>`+
+    `<span>PyPI version</span><span>${py&&py.version?'<b>v'+py.version+'</b>':'—'}${py?` <span class="wmuted">(checked ${when(py.at)})</span>`:''}</span>`+
+    '</div>';
+  if(F.pypiFailedSince && F.pypiFailedSince.length) more.appendChild(warnLine(`daily PyPI pull failed on ${F.pypiFailedSince.map(fmtDate).join(', ')}; see ~/.local/state/stats-scraper/logs/failures.log`));
+  box.appendChild(more);
+  const post=[noteLine(`Spend is the Worker's own estimate (${w.model||'model unknown'} at list price), usually a little above the real bill. Amber at 50% of a cap, red at 80%. Days are UTC, as the Worker counts them.`)];
+  post[0].style.margin='12px 0 0';
+  const c=card({name,color:C.fd,meta:meta+` · ${w.rows} pull${w.rows===1?'':'s'}`,updated:upd,pre,tileDefs:[],extra:box,top:null,after:post[0]});
+  grid.appendChild(c);
+})();
+
 document.getElementById('foot').textContent=
-  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday LinkedIn/Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and show from the next hourly rebuild. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
+  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday LinkedIn/Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
 
 // Header timers: time since the free sources last refreshed (counting up) and
 // until the hourly timer next fires (counting down), both from DATA.refresh.

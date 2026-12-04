@@ -120,9 +120,11 @@ serves `~/oat-data/stats/dashboard.html` and backs its **Refresh now** button:
 `POST /refresh` starts a background job and answers at once. The job takes
 the shared stats lock and runs `bin/stats-manual-refresh.sh --step` for each
 step: GitHub traffic, GoatCounter, Chrome Web Store
-(`cws_stats.py pull --force`) and the VS Code stores
-(`vscode_stats.py pull --force`) at the same time, then a rebuild without
-committing once all four have finished. A failed
+(`cws_stats.py pull --force`), the VS Code stores
+(`vscode_stats.py pull --force`), and Fallacy Detector's Worker stats and
+PyPI numbers (`fallacy_stats.py worker --require-token`, `fallacy_stats.py
+pypi --force`) at the same time, then a rebuild without committing once all
+six have finished. A failed
 step doesn't stop the others. It never runs the LinkedIn/Substack pull.
 `GET /refresh/status` returns each step's state (waiting, running, done,
 failed with the error); the page polls it about once a second and shows a
@@ -142,13 +144,14 @@ the button. Log: `~/.local/state/stats-scraper/logs/manual-YYYY-MM-DD.log`.
 
 ### Install the schedule (new or rebuilt machine)
 
-The four jobs' systemd user units live in [`systemd/`](systemd/):
+The five jobs' systemd user units live in [`systemd/`](systemd/):
 
 | Timer | When | Runs |
 |---|---|---|
-| `stats-hourly.timer` | hourly, first 10 min | `bin/stats-hourly.sh`: `github_traffic.py` + `goatcounter_recent.py`, then rebuild the dashboard (no commit) |
+| `stats-hourly.timer` | hourly, first 10 min | `bin/stats-hourly.sh`: `github_traffic.py` + `goatcounter_recent.py` + `fallacy_stats.py worker`, then rebuild the dashboard (no commit) |
 | `stats-dashboard.timer` | daily 04:00 | `bin/stats-refresh-dashboard.sh --with-cws`: Chrome Web Store pull, rebuild, back up (commit) |
 | `stats-vscode.timer` | daily 04:15 | `bin/stats-vscode-pull.sh`: OAT Cheatsheets counts from the VS Code Marketplace and Open VSX (no rebuild; the next hourly one shows it) |
+| `stats-fallacy-pypi.timer` | daily 04:20 | `bin/stats-fallacy-pypi-pull.sh`: Fallacy Detector PyPI downloads and version (no rebuild) |
 | `stats-weekly-pull.timer` | Sun 03:00 | `bin/stats-weekly-pull.sh` (LinkedIn + Substack, then Chrome Web Store) |
 
 None of the hourly or daily jobs use Claude; only the Sunday pull does. A
@@ -164,6 +167,8 @@ Why these intervals (checked 2026-11-27):
 | GoatCounter export | one export an hour | stays in oat-analytics' daily CI, not here: an hourly local export would take CI's slot, and a refused export can use up the hour |
 | Chrome Web Store API | Google API quota | 4 queries a day |
 | VS Code Marketplace, Open VSX | public, unauthenticated | 1 request each a day, plus each Refresh now |
+| Fallacy Detector Worker `/stats` | my own Worker, no Anthropic cost | 1 a run (hourly, plus each Refresh now) |
+| pypistats.org | rate-limited, asks clients to be gentle (it answered 429 to a first request on 2026-12-04) | 1 a day, plus each Refresh now; a 429 waits 60 s before retrying |
 | LinkedIn (browser) | automated-access detection | weekly, unchanged (see "Cadence" in `prompt-template.md`) |
 
 The units use `%h` (your home directory), so this repo must be at
@@ -172,7 +177,7 @@ The units use `%h` (your home directory), so this repo must be at
 ```sh
 cp ~/dev/oat-tools/stats-scraper/systemd/*.{service,timer} ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now stats-hourly.timer stats-dashboard.timer stats-weekly-pull.timer
+systemctl --user enable --now stats-hourly.timer stats-dashboard.timer stats-vscode.timer stats-fallacy-pypi.timer stats-weekly-pull.timer
 systemctl --user enable --now stats-dashboard-server.service   # the dashboard at http://127.0.0.1:8790/
 systemctl --user disable --now github-traffic.timer 2>/dev/null   # replaced by stats-hourly.timer (2026-11-27)
 loginctl enable-linger "$USER"     # run even when you're not logged in
@@ -413,6 +418,45 @@ panel shows each store's total, the change over about 24 hours and 7 days
 (against the pull nearest that far back, within 3 or 12 hours), and a daily
 chart from the first row with a line at the 0.2.0 release, Dec 1, 2026.
 
+## Fallacy Detector
+
+`fallacy_stats.py` has two pulls, both stdlib only. Details are in its
+docstring.
+
+- **`worker`** (hourly and on Refresh now) calls the web demo Worker's
+  `GET /stats` with the stats token from `~/.fallacy-stats-token`. The file
+  must be mode 600 and hold the same value as the keyring entry `fd-stats`
+  uses (fallacy-detector `docs/demo-worker.md`). If they differ, `/stats`
+  answers `not_found`. To copy the keyring value into the file:
+  `secret-tool lookup service fallacy-detector account stats-token > ~/.fallacy-stats-token`.
+  The Worker reports today (UTC) and this month: runs, estimated spend
+  against its $0.25/day and $3/month caps, checks turned away, and whether a
+  cap is hit. It keeps no history, so the 7-day and since-tracking run counts
+  are worked out from `worker.csv` (see `summarize_worker`). It doesn't
+  report unique visitors.
+- **`pypi`** (daily 04:20 and on Refresh now with `--force`) reads
+  pypistats.org's recent downloads (day/week/month) and the version from
+  pypi.org. A 404 or an empty answer from pypistats means "no data yet",
+  which is normal for a new package, not an error. Guard: 1 day on
+  `pypi.lastRun`.
+
+**Output**, in `~/oat-data/stats/fallacy/` (backed up by the 04:00 job):
+`worker.csv` and `pypi.csv` (one row per pull), plus `worker-status.json`
+and `pypi-status.json` (last attempt, last good pull, and since when it has
+been failing). A failed pull writes no row.
+
+**Missing token or unreachable `/stats`:** the panel shows an amber
+"no stats token since" or "unreachable since" line. One alert, a
+`failures.log` line plus a critical notification, fires only on the change
+from working. The hourly job exits 0 without a token; Refresh now counts it
+as a failure.
+
+**Panel:** Analyze runs over the last 7 days and spend this month against
+$3 as big numbers, a bar for today's spend against $0.25, then runs,
+turned-away checks, PyPI downloads, visits to `/tools/fallacy-detector/`
+(counted from the site's GoatCounter export, with no extra calls) and the
+PyPI version. Spend turns amber at 50% of its cap and red at 80%.
+
 ## Limits
 
 **LinkedIn's feed actively resists straightforward scraping.** Post cards live
@@ -447,8 +491,9 @@ after 0.0.40. Since this runs a globally installed binary rather than
 | `cws_stats.py` | Daily Chrome Web Store stats through the official API (see [Chrome Web Store](#chrome-web-store)) |
 | `goatcounter_recent.py` | Hourly OAT site visitor counts from GoatCounter's stats API (see [Live site counts](#live-site-counts)) |
 | `vscode_stats.py` | Daily OAT Cheatsheets installs from the VS Code Marketplace and Open VSX (see [VS Code extension](#vs-code-extension-oat-cheatsheets)) |
+| `fallacy_stats.py` | Fallacy Detector: the demo Worker's `/stats` hourly and PyPI daily (see [Fallacy Detector](#fallacy-detector)) |
 | `testdata/` | Saved store answers the tests parse |
 | `tests/test_dashboard_page.py` | Builds the dashboard from fixtures in a temp dir and runs `node --check` on its inline script (needs node). All tests: `python3 -m unittest discover` |
-| `pull_guard.py` | Cadence guard: 3 days for LinkedIn/Substack, 1 day for the Chrome Web Store and the VS Code stores |
+| `pull_guard.py` | Cadence guard: 3 days for LinkedIn/Substack, 1 day for the Chrome Web Store, the VS Code stores and PyPI |
 
 Results live outside the repo at the configured `outputPath`.
