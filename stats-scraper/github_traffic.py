@@ -34,14 +34,20 @@ from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 OWNER = "owencorpening"
 ALWAYS_RECORD = {"riffkit"}
 DEFAULT_OUT = Path.home() / "oat-data" / "stats"
 WORKERS = 8   # concurrent gh calls; modest, per GitHub's guidance on concurrency
+# GitHub sometimes answers a traffic call with a 5xx (2026-12-06: oat-lab, HTTP 502).
+# Such a call is tried again after these waits, in seconds, before the repo counts as failed.
+RETRY_WAITS = (2, 5)
+SERVER_ERROR = re.compile(r"HTTP 5\d\d")
 # {repo: {"date": YYYY-MM-DD (UTC), "has": bool}}: does the repo have any
 # workflows. Rechecked once a day per repo. Not data, so not in --out.
 WORKFLOW_CACHE = Path.home() / ".local/state/stats-scraper/github-workflows.json"
@@ -66,8 +72,21 @@ def list_repos():
     return sorted(r["name"] for r in repos if not r["isFork"])
 
 
-def traffic(repo, kind):
-    return gh_json("api", f"repos/{OWNER}/{repo}/traffic/{kind}")
+def traffic(repo, kind, sleep=time.sleep):
+    for wait in (*RETRY_WAITS, None):
+        try:
+            return gh_json("api", f"repos/{OWNER}/{repo}/traffic/{kind}")
+        except subprocess.CalledProcessError as e:
+            if wait is None or not SERVER_ERROR.search(e.stderr or ""):
+                raise
+            sleep(wait)
+
+
+def failure_line(failed):
+    """The last line of the output when repos couldn't be read. Refresh now shows the
+    last line on its red X, so it has to name what failed."""
+    names = "; ".join(f"{repo} ({err})" for repo, err in failed)
+    return (f"{len(failed)} repo(s) couldn't be read, so their numbers are from the last good pull: {names}")
 
 
 def read_csv(path):
@@ -195,7 +214,7 @@ def main():
     today = dt.datetime.now(dt.timezone.utc).date().isoformat()
     daily_new, refs_new, paths_new = {}, [], []
     captured_repos = set()
-    errors = 0
+    failed = []
 
     all_repos = list_repos()
     kinds = ("views", "clones", "popular/referrers", "popular/paths")
@@ -214,8 +233,8 @@ def main():
         got = [next(fetched) for _ in kinds]
         err = next((e for _, e in got if e is not None), None)
         if err is not None:
-            errors += 1
-            print(f"{repo}: ERROR {err}", file=sys.stderr)
+            failed.append((repo, err))
+            print(f"{repo}: ERROR {err}")
             continue
         views, clones, refs, paths = (d for d, _ in got)
 
@@ -272,7 +291,10 @@ def main():
                 if not (r["captured_on"] == today and r["repo"] in captured_repos)]
         write_csv(path, fields, kept + new)
 
-    return 1 if errors else 0
+    if failed:
+        print(failure_line(failed))
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
