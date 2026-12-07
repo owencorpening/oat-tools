@@ -81,6 +81,30 @@ def make_fixtures(home):
                                                        "last_week": "", "last_month": "", "version": "0.1.4"})
 
 
+# The OAT site export: pageviews per Central day from Nov 24 (the first full
+# day after the reset) to Dec 5, and an export that ran Dec 5 at 13:19
+# Central, so Dec 5 is only partly covered.
+SITE_DAYS = {"2026-11-24": 3, "2026-11-25": 5, "2026-11-30": 2, "2026-12-03": 4,
+             "2026-12-04": 6, "2026-12-05": 1}
+
+
+def make_site_fixtures(home):
+    rows = []
+    for d, n in SITE_DAYS.items():
+        for i in range(n):  # noon Central = 18:00 UTC (CST), on that Central day
+            rows.append({"Date": f"{d}T18:{i:02d}:00Z", "Bot": "0", "Referrer": "", "Path": "/",
+                         "FirstVisit": "1" if i == 0 else "0"})
+    # A view at 23:30 Central on Dec 4 is 05:30 UTC on Dec 5: it belongs to Dec 4.
+    rows.append({"Date": "2026-12-05T05:30:00Z", "Bot": "0", "Referrer": "", "Path": "/tools", "FirstVisit": "0"})
+    data = home / "dev" / "oat-analytics" / "data"
+    write_csv(data / "pageviews.csv", ["Date", "Bot", "Referrer", "Path", "FirstVisit"], rows)
+    (data / "state.json").write_text(json.dumps({"last_run": "2026-12-05T19:19:00Z"}))
+    (home / "oat-data" / "stats" / "goatcounter-recent.json").write_text(json.dumps(
+        {"fetched": "2026-12-06T22:09:00Z", "status": "ok",
+         "days": [{"day": "2026-12-05", "visitors": 2}, {"day": "2026-12-06", "visitors": 6}],
+         "hourly": [0] * 24, "total": 8}))
+
+
 def build_page(home):
     out = home / "dashboard.html"
     env = {k: v for k, v in os.environ.items()
@@ -112,6 +136,7 @@ class DashboardPageScripts(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         home = Path(cls.tmp.name)
         make_fixtures(home)
+        make_site_fixtures(home)
         cls.page = build_page(home)
         cls.scripts = inline_scripts(cls.page)
 
@@ -133,6 +158,27 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertTrue(fd["pypi"]["noData"])
         self.assertEqual(fd["pypi"]["version"], "0.1.4")
         self.assertIn("Fallacy Detector", self.page)
+
+    def test_site_line_stops_at_the_last_complete_day(self):
+        """The export ran Dec 5 at 13:19 Central: the line and the weekly sums
+        end Dec 4, and Dec 5 is reported on its own, not as a low last point."""
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        site = data["site"]
+        self.assertEqual(site["coveredTo"], "2026-12-05 13:19")
+        self.assertEqual(site["fullTo"], "2026-12-04")
+        days = [p["x"] for p in site["trend"]]
+        self.assertEqual((days[0], days[-1]), ("2026-11-24", "2026-12-04"))
+        self.assertEqual(len(days), 11)  # every day, empty ones as 0
+        by = {p["x"]: p["y"] for p in site["trend"]}
+        self.assertEqual(by["2026-12-04"], 7)  # 6 at noon + the 23:30 Central view
+        self.assertEqual(by["2026-11-26"], 0)
+        self.assertEqual(site["partialDay"], {"day": "2026-12-05", "views": 1, "through": "13:19"})
+        w = site["weekly"]
+        self.assertTrue(w["ok"])
+        self.assertEqual(w["bars"]["items"][-1]["label"], "12-04")
+        self.assertEqual(w["thisWeek"], 2 + 4 + 7)  # Nov 28 to Dec 4
+        # The whole-period totals still count the partial day.
+        self.assertEqual(site["tiles"]["views"], sum(SITE_DAYS.values()) + 1)
 
     def test_every_inline_script_parses(self):
         failures = []
