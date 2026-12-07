@@ -220,22 +220,73 @@ def to_date(v):
     return None
 
 
+KINDS = ("activity", "share", "ugcPost")
+# /posts/<handle>_<slug>-share-<id>-<code> and -ugcPost-<id>-: the URL form
+# LinkedIn's content export uses
+SLUG_ID = re.compile(r"[-_](activity|share|ugcPost)-(\d{15,})(?:-|$|[/?#])")
+
+
 def post_key(text):
-    """A stable key for a post from any URL or text naming it: "activity:<id>"."""
-    m = URN.search(str(text or ""))
+    """A stable key for a post from any URL or text naming it, such as
+    "activity:<id>" or "share:<id>"."""
+    t = str(text or "")
+    m = URN.search(t) or SLUG_ID.search(t)
     if m:
         return f"{m.group(1)}:{m.group(2)}"
-    m = re.search(r"activity[-:](\d{15,})", str(text or ""))
+    m = re.search(r"activity[-:](\d{15,})", t)
     if m:
         return f"activity:{m.group(1)}"
     return None
 
 
+def key_ms(key):
+    """Milliseconds since 1970 from a post key's Snowflake-style ID, or None."""
+    try:
+        kind, ident = key.split(":", 1)
+        return int(ident) >> 22 if kind in KINDS else None
+    except (AttributeError, ValueError):
+        return None
+
+
+def unify_keys(keys, window_ms=120_000):
+    """{share or ugcPost key: activity key} for keys naming the same post.
+
+    The content export names a post by its share (or ugcPost) ID; the scraped
+    rows and a post's own page use the activity ID. They're different numbers,
+    but both are Snowflake-style and made at the moment the post was
+    published, so their timestamps match to within seconds. A share key is
+    tied to the activity key nearest in time, if within window_ms."""
+    acts = sorted((key_ms(k), k) for k in set(keys) if k and k.startswith("activity:") and key_ms(k) is not None)
+    out = {}
+    for k in set(keys):
+        ms = key_ms(k) if k else None
+        if ms is None or k.startswith("activity:") or not acts:
+            continue
+        diff, best = min((abs(a - ms), ak) for a, ak in acts)
+        if diff <= window_ms:
+            out[k] = best
+    return out
+
+
 def canonical_url(key, fallback=""):
+    """The feed URL for an activity key. A share or ugcPost key keeps the URL
+    it came with (the /posts/ link from the export), since that's the one
+    LinkedIn gave."""
     if key and ":" in key:
         kind, ident = key.split(":", 1)
-        return f"https://www.linkedin.com/feed/update/urn:li:{kind}:{ident}/"
+        if kind == "activity" or not fallback:
+            return f"https://www.linkedin.com/feed/update/urn:li:{kind}:{ident}/"
     return fallback
+
+
+def slug_title(url):
+    """A readable title from a /posts/ URL's slug ("I built a tool that…"),
+    or None. The slug is the start of the post's text, cut by LinkedIn."""
+    m = re.search(r"/posts/[^_/]+_([A-Za-z0-9-]+?)-(?:activity|share|ugcPost)-\d{15,}", str(url or ""))
+    if not m:
+        return None
+    words = m.group(1).replace("-", " ").strip()
+    return (words[:1].upper() + words[1:] + "…") if words else None
 
 
 def _all_text(sheets):
@@ -580,12 +631,12 @@ def update_status(d=DEFAULT_DIR, today=None, exports=None):
 
 # ---------- for the dashboard ----------
 
-def snapshot_rows(exports, titles=None):
+def snapshot_rows(exports, titles=None, alias=None):
     """Rows in stats-log.csv's shape (Platform, Title, Date, Views, Comments,
     URL, Captured At) plus Engagements and Source, one per post per export day.
     A post export beats a content export for the same post and day (its
     number is to date, not within a range)."""
-    titles = titles or {}
+    titles, alias = titles or {}, alias or {}
     best = {}
     for e in exports:
         cap = e.get("captured")
@@ -594,24 +645,26 @@ def snapshot_rows(exports, titles=None):
         for p in e["posts"]:
             if p.get("impressions") is None:
                 continue
-            k = (p["key"], cap)
+            key = alias.get(p["key"], p["key"])
+            k = (key, cap)
             rank = 1 if e["kind"] == "post" else 0
             old = best.get(k)
             if old and (old[0], int(old[1]["Views"])) >= (rank, p["impressions"]):
                 continue
             pub = p.get("published")
-            if pub is None and p["key"].startswith(("activity:", "share:", "ugcPost:")):
+            if pub is None and key_ms(key) is not None:
                 try:  # LinkedIn IDs are Snowflake-style: the top bits are ms since 1970
-                    pub = dt.datetime.fromtimestamp((int(p["key"].split(":")[1]) >> 22) / 1000, TZ).date()
+                    pub = dt.datetime.fromtimestamp(key_ms(key) / 1000, TZ).date()
                 except (ValueError, OverflowError, OSError):
                     pub = None
-            title = titles.get(p["key"]) or (f"Post of {pub.isoformat()}" if pub else "LinkedIn post")
+            title = (titles.get(key) or titles.get(p["key"]) or slug_title(p.get("url"))
+                     or (f"Post of {pub.isoformat()}" if pub else "LinkedIn post"))
             best[k] = (rank, {"Platform": "LinkedIn", "Title": title,
                               "Date": pub.isoformat() if pub else "",
                               "Views": str(p["impressions"]),
                               "Comments": "" if p.get("comments") is None else str(p["comments"]),
                               "Engagements": "" if p.get("engagements") is None else str(p["engagements"]),
-                              "URL": canonical_url(p["key"], p.get("url", "")),
+                              "URL": canonical_url(key, p.get("url", "") if key == p["key"] else ""),
                               "Captured At": cap.isoformat(), "Source": e["kind"]})
     return [r for _, r in sorted(best.values(), key=lambda x: (x[1]["Captured At"], x[1]["URL"]))]
 

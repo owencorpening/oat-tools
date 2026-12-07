@@ -8,6 +8,9 @@
 # (for use from a terminal). Never the Substack pull, and nothing here
 # touches LinkedIn: its numbers come from exports Owen downloads by hand.
 #   --step github|goatcounter|cws|vscode|fdworker|fdpypi|linkedin|rebuild   run just that step
+#   --list   print each step as "key<TAB>name" and run nothing; the server
+#            reads it at every refresh, so a new step shows up after a git
+#            pull without restarting the server
 #   GitHub traffic   github_traffic.py
 #   GoatCounter      goatcounter_recent.py --require-key (live counts; one
 #                    stats API request; a missing key counts as a failure)
@@ -30,28 +33,30 @@
 # printed with "FAILED" so the server can show them on the page.
 # Log: ~/.local/state/stats-scraper/logs/manual-YYYY-MM-DD.log
 set -uo pipefail
-ONLY=""
+ONLY=""; LIST=""
 case "${1:-}" in
   "") ;;
+  --list) LIST=1 ;;
   --step) ONLY="${2:-}"
     case "$ONLY" in github|goatcounter|cws|vscode|fdworker|fdpypi|linkedin|rebuild) ;; *) echo "usage: $0 [--step github|goatcounter|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;; esac ;;
   *) echo "usage: $0 [--step github|goatcounter|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;;
 esac
-mkdir -p "$HOME/.local/state/stats-scraper"
+[ -z "$LIST" ] && mkdir -p "$HOME/.local/state/stats-scraper"
 # The same lock as the hourly and 04:00 jobs: wait for one that's running.
 # The dashboard server takes it once for the whole job and sets STATS_LOCK_HELD.
-if [ -z "${STATS_LOCK_HELD:-}" ]; then
+if [ -z "${STATS_LOCK_HELD:-}" ] && [ -z "$LIST" ]; then
   exec 9>"$HOME/.local/state/stats-scraper/stats.lock"
   flock -w 300 9 || { echo "FAILED: another stats job held the lock for 5 minutes; try again shortly"; exit 1; }
   export STATS_LOCK_HELD=1
 fi
 export PATH="$HOME/.local/bin:$PATH"
 HERE="$(dirname "$(readlink -f "$0")")"
-LOG_DIR="$HOME/.local/state/stats-scraper/logs"; mkdir -p "$LOG_DIR"
+LOG_DIR="$HOME/.local/state/stats-scraper/logs"; [ -z "$LIST" ] && mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/manual-$(date +%Y-%m-%d).log"
 rc=0
 step() { # key, name, command...
   local key=$1 name=$2; shift 2
+  if [ -n "$LIST" ]; then printf '%s\t%s\n' "$key" "$name"; return 0; fi
   [ -n "$ONLY" ] && [ "$ONLY" != "$key" ] && return 0
   local out
   if out="$("$@" 2>&1)"; then
@@ -62,7 +67,7 @@ step() { # key, name, command...
     rc=1
   fi
 }
-echo "=== manual refresh${ONLY:+ step $ONLY} $(date -Is) ===" >>"$LOG"
+[ -z "$LIST" ] && echo "=== manual refresh${ONLY:+ step $ONLY} $(date -Is) ===" >>"$LOG"
 step github "GitHub traffic" python3 -I "$HERE/../github_traffic.py"
 step goatcounter "GoatCounter" python3 -I "$HERE/../goatcounter_recent.py" --require-key
 step cws "Chrome Web Store" python3 -I "$HERE/../cws_stats.py" pull --force
@@ -71,6 +76,7 @@ step fdworker "Fallacy Detector (Worker)" python3 -I "$HERE/../fallacy_stats.py"
 step fdpypi "Fallacy Detector (PyPI)" python3 -I "$HERE/../fallacy_stats.py" pypi --force
 step linkedin "LinkedIn exports" python3 -I "$HERE/../linkedin_exports.py" import
 step rebuild "Dashboard rebuild" "$HERE/stats-refresh-dashboard.sh" --no-commit
+[ -n "$LIST" ] && exit 0
 echo "=== done rc=$rc $(date -Is) ===" >>"$LOG"
 find "$LOG_DIR" -name 'manual-*.log' -mtime +30 -delete 2>/dev/null || true
 exit $rc

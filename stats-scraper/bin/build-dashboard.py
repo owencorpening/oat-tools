@@ -217,7 +217,11 @@ def load_stats():
     titles = {lx.post_key(r["URL"]): r["Title"] for r in sorted(li_old, key=lambda r: r["Captured At"])
               if lx.post_key(r["URL"]) and r.get("Title")}
     exports, bad = lx.load_exports(LINKEDIN_DIR)
-    snaps = lx.snapshot_rows(exports, titles)
+    # The content export names posts by share ID, the scraped rows by
+    # activity ID: tie them together so a post keeps one URL and its title.
+    alias = lx.unify_keys([lx.post_key(r["URL"]) for r in li_old] +
+                          [p["key"] for e in exports for p in e["posts"]])
+    snaps = lx.snapshot_rows(exports, titles, alias)
     # The cohort (trend, totals, top posts) is per capture day, so it takes
     # whole-account captures only: scraped ones and content exports. A
     # single-post export would make a one-post "cohort".
