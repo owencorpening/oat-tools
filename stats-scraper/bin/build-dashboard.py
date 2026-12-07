@@ -315,14 +315,23 @@ def load_site():
     views = sum(by_day.values())
     covered_to = local(last_run) if last_run else None
     start = date.fromisoformat(SITE_FULL_DAYS_FROM)
-    weekly = (_weekly_from_daily({d: v for d, v in by_day.items() if d >= SITE_FULL_DAYS_FROM},
-                                 start=start, end=covered_to.date())
-              if covered_to and covered_to.date() >= start else
-              {"ok": False, "reason": "no export since the reset yet"})
+    # The export runs once a day (about 1 PM Central), so the day it ran on is
+    # only partly covered: plotting it puts a near-zero point at the right end
+    # of the line every time. The line and the weekly sums stop at the last
+    # complete day; the partial day is reported on its own (partialDay).
+    full_to = covered_to.date() - timedelta(days=1) if covered_to else None
+    partial = None
+    if covered_to and covered_to.date() >= start:
+        pd = covered_to.date().isoformat()
+        partial = {"day": pd, "views": by_day.get(pd, 0), "through": covered_to.strftime("%H:%M")}
+    weekly = (_weekly_from_daily({d: v for d, v in by_day.items() if SITE_FULL_DAYS_FROM <= d <= full_to.isoformat()},
+                                 start=start, end=full_to)
+              if full_to and full_to >= start else
+              {"ok": False, "reason": "no complete day exported since the reset yet"})
     trend = []
-    if covered_to:
+    if full_to:
         d = start
-        while d <= covered_to.date():
+        while d <= full_to:
             trend.append({"x": d.isoformat(), "y": by_day.get(d.isoformat(), 0)})
             d += timedelta(days=1)
     top = sorted(by_path.items(), key=lambda kv: kv[1], reverse=True)[:8]
@@ -334,6 +343,8 @@ def load_site():
                "coveredTo": covered_to.strftime("%Y-%m-%d %H:%M") if covered_to else None}
     return {"trend": trend, "top": top, "tiles": tiles, "empty": views == 0,
             "weekly": weekly,
+            "fullTo": full_to.isoformat() if full_to else None,
+            "partialDay": partial,
             "coveredTo": covered_to.strftime("%Y-%m-%d %H:%M") if covered_to else None,
             "fromLocalClone": not PV_FROM_REMOTE,
             "fdPage": fd_page,
@@ -718,6 +729,8 @@ HTML = r"""<!doctype html>
   .wpct{font-weight:650;color:var(--text)} .wpct.down{color:var(--p0)}
   .wmuted{color:var(--faint)}
   .wnote{font-size:12px;color:var(--faint);font-style:italic;margin-top:6px;line-height:1.35}
+  .clabel{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:14px 0 4px}
+  .cnote{font-size:12px;color:var(--muted);margin:2px 0 10px;line-height:1.4}
   .wbars{display:flex;align-items:flex-end;gap:4px;height:52px;margin-top:10px}
   .wbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
   .wbar .wbfill{width:100%;border-radius:3px 3px 0 0;min-height:2px}
@@ -830,7 +843,7 @@ function workPanel(work){
   c.appendChild(wrap); return c;
 }
 
-function lineChart(series, color, {baseline='auto', area=false, labelFmt=fmt}={}){
+function lineChart(series, color, {baseline='auto', area=false, labelFmt=fmt, unit=''}={}){
   // Uniform-scaled SVG (no preserveAspectRatio=none, so text isn't stretched).
   const W=400,H=150,padT=16,padB=22,padL=8,padR=10;
   const ns='http://www.w3.org/2000/svg';
@@ -887,7 +900,7 @@ function lineChart(series, color, {baseline='auto', area=false, labelFmt=fmt}={}
     const cx=X(bi),cy=Y(series[bi].y);
     cross.setAttribute('x1',cx);cross.setAttribute('x2',cx);cross.setAttribute('y1',padT);cross.setAttribute('y2',H-padB);cross.setAttribute('opacity','1');
     hv.setAttribute('cx',cx);hv.setAttribute('cy',cy);hv.setAttribute('opacity','1');
-    tip.innerHTML=`${series[bi].x}<br><b>${labelFmt(series[bi].y)}</b>`;
+    tip.innerHTML=`${series[bi].x}<br><b>${labelFmt(series[bi].y)}</b>${unit?' '+unit:''}`;
     tip.style.left=(e.clientX+12)+'px';tip.style.top=(e.clientY-10)+'px';tip.style.opacity=1;
   });
   svg.addEventListener('pointerleave',()=>{tip.style.opacity=0;cross.setAttribute('opacity','0');hv.setAttribute('opacity','0');});
@@ -920,22 +933,24 @@ function tiles(defs){
   return w;
 }
 
-function weekBars(items, color){
+function weekBars(items, color, unit){
   const wrap=document.createElement('div'); wrap.className='wbars';
   const max=Math.max(1, ...items.map(i=>i.value||0));
   items.forEach(it=>{
     const col=document.createElement('div'); col.className='wbar'+(it.hasData===false?' nodata':'');
     const bar=document.createElement('div'); bar.className='wbfill';
     if(it.hasData!==false){ bar.style.height=Math.max(2,(it.value/max)*100)+'%'; bar.style.background=color; }
-    bar.title=(it.hasData===false?it.label+': no data':it.label+': '+fmt(it.value));
+    bar.title=(it.hasData===false?'7 days to '+it.label+': no data':'7 days to '+it.label+': '+fmt(it.value)+(unit?' '+unit:''));
     const lab=document.createElement('div'); lab.className='wblab'; lab.textContent=it.label;
     col.appendChild(bar); col.appendChild(lab); wrap.appendChild(col);
   });
   return wrap;
 }
-function weeklyBlock(w, color, label, unit){
+function weeklyBlock(w, color, label, unit, {gain=false}={}){
   const box=document.createElement('div'); box.className='weekly';
   box.innerHTML=`<div class="wlabel">This week · ${label}</div>`;
+  // Bars: one per 7 days, labelled by the last day of the 7.
+  const barNote=`Bars: ${unit} per 7 days, labelled with each week's last day.`;
   if(!w || !w.ok){
     const n=document.createElement('div'); n.className='wnote'; n.textContent=(w&&w.reason)||'no data'; box.appendChild(n);
     return box;
@@ -943,22 +958,24 @@ function weeklyBlock(w, color, label, unit){
   const tw=w.thisWeek, lw=w.lastWeek;
   if(w.partial){
     const main=document.createElement('div'); main.className='wmain';
-    main.innerHTML=`<span class="wnum">${fmt(tw)}</span> <span class="wunit">${unit} in ${w.partial.days} day${w.partial.days===1?'':'s'} (${fmtDate(w.partial.since)} – latest export)</span> · <span class="wmuted">not a full week yet — first full week ends ${fmtDate(w.partial.fullWeek)}</span>`;
+    main.innerHTML=`<span class="wnum">${fmt(tw)}</span> <span class="wunit">${unit} in ${w.partial.days} day${w.partial.days===1?'':'s'} (${fmtDate(w.partial.since)} onward)</span> · <span class="wmuted">not a full week yet — first full week ends ${fmtDate(w.partial.fullWeek)}</span>`;
     box.appendChild(main);
-    if(w.bars && w.bars.items && w.bars.items.length){ box.appendChild(weekBars(w.bars.items, color));
-      if(w.bars.note){ const n=document.createElement('div'); n.className='wnote'; n.textContent=w.bars.note; box.appendChild(n); } }
+    if(w.bars && w.bars.items && w.bars.items.length){ box.appendChild(weekBars(w.bars.items, color, unit));
+      const n=document.createElement('div'); n.className='wnote'; n.textContent=barNote+(w.bars.note?' '+w.bars.note:''); box.appendChild(n); }
     return box;
   }
   let delta;
-  if(w.pct!=null){ const s=w.pct>0?'+':''; delta=`<span class="wpct${w.down25?' down':''}">${s}${w.pct}%</span> vs last week (${fmt(lw)})`; }
-  else if(lw!=null){ delta=`<span class="wmuted">last week ${fmt(lw)}; no % change</span>`; }
+  if(w.pct!=null){ const s=w.pct>0?'+':''; delta=`<span class="wpct${w.down25?' down':''}">${s}${w.pct}%</span> vs the 7 days before (${fmt(lw)} ${unit})`; }
+  else if(lw!=null){ delta=`<span class="wmuted">the 7 days before: ${fmt(lw)} ${unit}; no % change</span>`; }
   else { delta=`<span class="wmuted">no prior full week to compare yet</span>`; }
   const main=document.createElement('div'); main.className='wmain';
-  main.innerHTML=`<span class="wnum">${tw>0?'+':''}${fmt(tw)}</span> <span class="wunit">${unit}</span> · ${delta}`;
+  // gain: the number is an increase in a running total (LinkedIn); otherwise it's a 7-day count.
+  main.innerHTML=gain?`<span class="wnum">${tw>0?'+':''}${fmt(tw)}</span> <span class="wunit">${unit} gained in the last 7 days</span> · ${delta}`
+                     :`<span class="wnum">${fmt(tw)}</span> <span class="wunit">${unit} in the last 7 days</span> · ${delta}`;
   box.appendChild(main);
   if(w.bars && w.bars.ok && w.bars.items.length){
-    box.appendChild(weekBars(w.bars.items, color));
-    if(w.bars.note){ const n=document.createElement('div'); n.className='wnote'; n.textContent=w.bars.note; box.appendChild(n); }
+    box.appendChild(weekBars(w.bars.items, color, unit));
+    const n=document.createElement('div'); n.className='wnote'; n.textContent=barNote+(w.bars.note?' '+w.bars.note:''); box.appendChild(n);
   } else if(w.bars && w.bars.reason){
     const n=document.createElement('div'); n.className='wnote'; n.textContent='8-week chart: '+w.bars.reason; box.appendChild(n);
   }
@@ -966,7 +983,7 @@ function weeklyBlock(w, color, label, unit){
 }
 function recentBlock(r){
   const box=document.createElement('div'); box.className='recent';
-  box.innerHTML=`<div class="wlabel">New posts (30d) · first 7 days</div>`;
+  box.innerHTML=`<div class="wlabel">New posts (last 30 days) · impressions in each post's first 7 days</div>`;
   if(!r || !r.ok){ const n=document.createElement('div'); n.className='wnote'; n.textContent=(r&&r.reason)||'no data'; box.appendChild(n); return box; }
   const list=document.createElement('div'); list.className='rlist';
   r.posts.forEach(p=>{
@@ -979,7 +996,7 @@ function recentBlock(r){
   box.appendChild(list); return box;
 }
 
-function card({name,color,meta,updated,pre,tileDefs,post,series,seriesLabelFmt,chartOpts,top,topValFmt,empty,emptyMsg,extra,after}){
+function card({name,color,meta,updated,pre,tileDefs,post,series,seriesLabelFmt,chartOpts,chartLabel,chartNote,top,topLabel,topValFmt,empty,emptyMsg,extra,after}){
   const c=document.createElement('div'); c.className='card';
   c.innerHTML=`<h2><span class="dot" style="background:${color}"></span>${name}</h2>`+
               (meta?`<div class="meta">${meta}</div>`:'');
@@ -990,8 +1007,13 @@ function card({name,color,meta,updated,pre,tileDefs,post,series,seriesLabelFmt,c
   if(extra) c.appendChild(extra);
   if(empty){ const e=document.createElement('div'); e.className='empty'; e.textContent=emptyMsg; c.appendChild(e); }
   else{
-    if(series && series.length) c.appendChild(lineChart(series,color,Object.assign({labelFmt:seriesLabelFmt},chartOpts||{})));
-    if(top!==null) c.appendChild(topList(top||[],color,topValFmt));
+    const cap=(cls,t)=>{ const d=document.createElement('div'); d.className=cls; d.innerHTML=t; return d; };
+    if(series && series.length){
+      if(chartLabel) c.appendChild(cap('clabel',chartLabel));
+      c.appendChild(lineChart(series,color,Object.assign({labelFmt:seriesLabelFmt},chartOpts||{})));
+    }
+    if(chartNote) c.appendChild(chartNote.nodeType?chartNote:cap('cnote',chartNote));
+    if(top!==null){ if(topLabel) c.appendChild(cap('clabel',topLabel)); c.appendChild(topList(top||[],color,topValFmt)); }
     if(after) c.appendChild(after);
   }
   return c;
@@ -1015,13 +1037,16 @@ const g=DATA.github, gt=g.tiles||{};
 const gPost=[];
 if(gt.ownClones!=null) gPost.push(noteLine(`Clones are mostly automated: <b>${fmt(gt.ownClones)}</b> from my own GitHub Actions (identified per run), <b>${fmt(gt.otherClones)}</b> from elsewhere — bots, mirrors and other people's CI. Views are people loading the repo pages.`));
 else gPost.push(noteLine('Clones are mostly automated (bots, CI, my own workflows); views are people loading the repo pages.'));
-grid.appendChild(card({name:'GitHub traffic',color:C.github,meta:(gt.span||'')+' · daily views',
+grid.appendChild(card({name:'GitHub traffic',color:C.github,meta:(gt.span||'')+' · all repos, summed by day',
   updated:[updatedLine(g.updated, 'hourly', 2)],
   pre:gt.latest?[freshLine(`latest day ${fmtDate(gt.latest)}`, daysAgo(gt.latest), 2)]:[],
-  tileDefs:[{l:'Views',v:fmt(gt.views||0)},{l:'Unique visitors',v:fmt(gt.uv||0)},{l:'Clones · mostly automated',v:fmt(gt.clones||0)}],
+  tileDefs:[{l:'Repo page views · all days',v:fmt(gt.views||0)},{l:'Unique visitors · daily counts added up',v:fmt(gt.uv||0)},
+            {l:'Clones · all days, mostly automated',v:fmt(gt.clones||0)}],
   post:gPost,
-  series:g.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true},top:g.top,
-  extra:weeklyBlock(g.viewsWeekly, C.github, 'views (not clones)', 'views')}));
+  series:g.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true,unit:'views'},
+  chartLabel:'Repo page views per day · all repos',
+  top:g.top,topLabel:'Repo page views per repo · all days (clones beside)',
+  extra:weeklyBlock(g.viewsWeekly, C.github, 'repo page views (not clones)', 'views')}));
 
 function capturePre(p){
   const out=[];
@@ -1032,20 +1057,37 @@ function capturePre(p){
 }
 const li=DATA.linkedin;
 const liExtra=document.createElement('div');
-liExtra.appendChild(weeklyBlock(li.weekly, C.linkedin, 'impressions gained', 'impressions'));
+liExtra.appendChild(weeklyBlock(li.weekly, C.linkedin, 'impressions gained', 'impressions', {gain:true}));
 liExtra.appendChild(recentBlock(li.recent));
 grid.appendChild(card({name:'LinkedIn',color:C.linkedin,meta:'25-post cohort',
   updated:[updatedLine(li.updated, 'weekly, Sunday 3am', 8*24)],pre:capturePre(li),
-  tileDefs:[{l:'Impressions',v:fmt(li.tiles.total||0)},{l:'Comments',v:fmt(li.tiles.comments||0)},{l:'Posts',v:li.tiles.posts||0}],
-  series:li.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'auto',area:false},top:li.top,extra:liExtra}));
+  tileDefs:[{l:'Impressions · to date, all cohort posts',v:fmt(li.tiles.total||0)},{l:'Comments · to date',v:fmt(li.tiles.comments||0)},
+            {l:'Posts in cohort',v:li.tiles.posts||0}],
+  series:li.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'auto',area:false,unit:'impressions'},
+  chartLabel:'Impressions to date, all cohort posts · one point per weekly capture',
+  top:li.top,topLabel:'Impressions to date per post',extra:liExtra}));
 
 const sb=DATA.substack;
 grid.appendChild(card({name:'Substack',color:C.substack,meta:'25-post cohort',
   updated:[updatedLine(sb.updated, 'weekly, Sunday 3am', 8*24)],pre:capturePre(sb),
-  tileDefs:[{l:'Views',v:fmt(sb.tiles.total||0)},{l:'Avg open',v:sb.tiles.open!=null?sb.tiles.open+'%':null},
-            {l:'Avg engage',v:sb.tiles.eng!=null?sb.tiles.eng+'%':null},{l:'Posts',v:sb.tiles.posts||0}],
-  series:sb.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'auto',area:false},top:sb.top}));
+  tileDefs:[{l:'Views · to date, all cohort posts',v:fmt(sb.tiles.total||0)},
+            {l:'Open rate · average per post',v:sb.tiles.open!=null?sb.tiles.open+'%':null},
+            {l:'Engagement rate · average per post',v:sb.tiles.eng!=null?sb.tiles.eng+'%':null},{l:'Posts in cohort',v:sb.tiles.posts||0}],
+  series:sb.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'auto',area:false,unit:'views'},
+  chartLabel:'Views to date, all cohort posts · one point per weekly capture',
+  top:sb.top,topLabel:'Views to date per post'}));
 
+// What came after the line's last complete day: the export's partial day
+// (pageviews, not plotted, since it always reads low) and today's live count
+// (visitors, a different unit, from the hourly stats API).
+function siteAfterLine(st, lvDays){
+  const parts=[];
+  const pd=st.partialDay;
+  if(pd) parts.push(`${fmtDate(pd.day)} so far: <b>${fmt(pd.views)}</b> pageview${pd.views===1?'':'s'} <span class="wmuted">(export only reaches ${pd.through}, so not plotted)</span>`);
+  const lt=lvDays.length?lvDays[lvDays.length-1]:null;
+  if(lt) parts.push(`Today, ${fmtDate(lt.day)}: <b>${fmt(lt.visitors)}</b> visitor${lt.visitors===1?'':'s'} <span class="wmuted">(live, hourly; visitors, not pageviews)</span>`);
+  return parts.length?parts.join('<br>'):null;
+}
 const st=DATA.site, lv=st.live;
 const sPre=[];
 const sUpd=[updatedLine(st.updated, 'pageview log: daily export (oat-analytics CI)', 30)];
@@ -1063,12 +1105,15 @@ if(st.fromLocalClone) sPre.push(warnLine("couldn't fetch oat-analytics at build 
 grid.appendChild(card({name:'OAT site (owensappliedthinking.com)',color:C.site,
   meta:'GoatCounter · counted from the clean-slate reset, Nov 23 8:43pm Central',
   updated:sUpd, pre:sPre,
-  tileDefs:[{l:'Pageviews since reset',v:fmt(st.tiles.views||0)},{l:'First visits',v:fmt(st.tiles.visitors||0)}]
+  tileDefs:[{l:'Pageviews since reset',v:fmt(st.tiles.views||0)},{l:'First visits since reset',v:fmt(st.tiles.visitors||0)}]
     .concat(lvDays.length?[{l:'Visitors today · live',v:fmt(lvDays[lvDays.length-1].visitors)},
                            {l:'Visitors, last 7 days · live',v:fmt(lvDays.reduce((a,d)=>a+d.visitors,0))}]:[]),
   post:[noteLine("GoatCounter's own totals run higher: they still include the 24 self-test pageviews from Nov 22–23 that the reset dropped from this log. Days are Central time, like GoatCounter.")],
-  extra:weeklyBlock(st.weekly, C.site, 'pageviews', 'pageviews'),
-  series:st.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true},top:st.top,
+  extra:weeklyBlock(st.weekly, C.site, 'pageviews, complete days', 'pageviews'),
+  series:st.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true,unit:'pageviews'},
+  chartLabel:'Pageviews per day · Central time'+(st.fullTo?' · through '+fmtDate(st.fullTo)+', the last complete day':''),
+  chartNote:siteAfterLine(st, lvDays),
+  top:st.top,topLabel:'Pageviews per page · since the reset',
   empty:st.empty,emptyMsg:'No visits since the reset yet (your own devices are ignored).'}));
 
 const cw=DATA.cws||{empty:true};
@@ -1086,19 +1131,20 @@ if(cw.empty){
   else cPost.push(noteLine(`Romania (my own VPN testing) is subtracted from total installs (<b>${fmt(rm.installs||0)}</b> removed), but the store gave it only as a period total, so daily lines <b>include my testing</b>. Listing page views can't be split by country at all, so they include it too.`));
   const lists=document.createElement('div');
   const h=(t)=>{const d=document.createElement('div'); d.className='wlabel'; d.style.marginTop='14px'; d.textContent=t; return d;};
-  if(cw.installsTrend && cw.installsTrend.length){ lists.appendChild(h('Daily installs · Romania removed')); lists.appendChild(lineChart(cw.installsTrend, C.cws, {baseline:'zero', area:false, labelFmt:fmt})); }
+  if(cw.installsTrend && cw.installsTrend.length){ lists.appendChild(h('New installs per day · Romania removed')); lists.appendChild(lineChart(cw.installsTrend, C.cws, {baseline:'zero', area:false, labelFmt:fmt, unit:'installs'})); }
   lists.appendChild(weeklyBlock(cw.weekly, C.cws, 'listing page views · incl. my testing', 'page views'));
-  lists.appendChild(h('Page views by source (utm_source) · incl. my testing'));
+  lists.appendChild(h('Listing page views by source (utm_source) · all days, incl. my testing'));
   lists.appendChild(topList(cw.sources||[], C.cws));
-  lists.appendChild(h('Page views by medium (utm_medium) · incl. my testing'));
+  lists.appendChild(h('Listing page views by medium (utm_medium) · all days, incl. my testing'));
   lists.appendChild(topList(cw.mediums||[], C.cws));
   grid.appendChild(card({name:'Search Grid (Chrome Web Store)',color:C.cws,
     meta:`official Chrome Web Store API · ${cw.span} · daily listing page views (incl. my testing)`,
     updated:[updatedLine(cw.updated, 'daily, 4am', 30)], pre:cPre,
-    tileDefs:[{l:'Installs',v:fmt(ct.installs||0)},{l:'Active users (latest day)',v:fmt(ct.users||0)},
-              {l:'7-day users',v:fmt(ct.users7||0)},{l:'Listing page views · incl. my testing',v:fmt(ct.pageViews||0)}],
+    tileDefs:[{l:'Installs · all days',v:fmt(ct.installs||0)},{l:'Active users · latest day',v:fmt(ct.users||0)},
+              {l:'Active users · 7 days to latest day',v:fmt(ct.users7||0)},{l:'Listing page views · all days, incl. my testing',v:fmt(ct.pageViews||0)}],
     post:cPost, after:lists,
-    series:cw.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true},top:null}));
+    series:cw.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true,unit:'page views'},
+    chartLabel:'Listing page views per day · incl. my testing',top:null}));
 }
 
 // Two stores on one date axis, cumulative totals at the end of each day,
@@ -1152,10 +1198,10 @@ if(vx.empty){
   if(vx.failedSince && vx.failedSince.length) vPre.push(warnLine(`daily pull failed on ${vx.failedSince.map(fmtDate).join(', ')}; see ~/.local/state/stats-scraper/logs/failures.log`));
   const sign=n=>n==null?'—':(n>0?'+':'')+fmt(n);
   const chg=(label,c,need)=>{ const d=document.createElement('div'); d.className='chg';
-    d.innerHTML=c?`${label}: Marketplace <b>${sign(c.marketplace)}</b> · Open VSX <b>${sign(c.openvsx)}</b> <span class="wmuted">(since ${fmtDate(c.since.slice(0,10))})</span>`
+    d.innerHTML=c?`${label}: Marketplace <b>${sign(c.marketplace)}</b> installs · Open VSX <b>${sign(c.openvsx)}</b> downloads <span class="wmuted">(since ${fmtDate(c.since.slice(0,10))})</span>`
                  :`${label}: <span class="wmuted">${need}</span>`; return d; };
   const box=document.createElement('div'); box.className='weekly';
-  box.innerHTML='<div class="wlabel">Change</div>';
+  box.innerHTML='<div class="wlabel">Change in the totals</div>';
   box.appendChild(chg('Last 24 hours', vx.change24h, 'needs a pull from about a day before the latest'));
   box.appendChild(chg('Last 7 days', vx.change7d, 'needs a pull from about a week before the latest'));
   const lines=[{key:'marketplace',label:'Marketplace installs',color:C.mkt},{key:'openvsx',label:'Open VSX downloads',color:C.ovsx}];
@@ -1164,12 +1210,12 @@ if(vx.empty){
   box.appendChild(lg);
   box.appendChild(storeChart(vx.daily||[], lines, vx.release));
   const n=document.createElement('div'); n.className='wnote';
-  n.textContent=`Daily totals since the first pull (${fmtDate(vx.first.slice(0,10))}), one point per day.`; box.appendChild(n);
+  n.textContent=`Running totals (installs, downloads) as of each day's last pull, one point per day, since the first pull (${fmtDate(vx.first.slice(0,10))}).`; box.appendChild(n);
   const vPost=[noteLine(`Marketplace <b>installs</b> is the figure its listing shows; it also reports <b>${fmt(vx.marketplaceDownloads||0)}</b> downloads, a separate count. Open VSX reports downloads only.`)];
   grid.appendChild(card({name:'Cheatsheets (VS Code stores)',color:C.mkt,
     meta:`${vxMeta} · ${vx.rows} pull${vx.rows===1?'':'s'}`,
     updated:[updatedLine(vx.updated, 'daily, 4:15am', 30)], pre:vPre,
-    tileDefs:[{l:'Marketplace installs',v:fmt(L.marketplace??0)},{l:'Open VSX downloads',v:fmt(L.openvsx??0)},
+    tileDefs:[{l:'Marketplace installs · total to date',v:fmt(L.marketplace??0)},{l:'Open VSX downloads · total to date',v:fmt(L.openvsx??0)},
               {l:'Version',v:vx.version?'v'+vx.version:null}],
     post:vPost, extra:box, top:null}));
 }
@@ -1178,7 +1224,7 @@ if(vx.empty){
 // the PyPI package. Spend goes amber at 50% of its cap and red at 80%.
 (function(){
   const F=DATA.fallacy||{}, w=F.worker, ws=F.workerStatus, py=F.pypi, ps=F.pypiStatus, pg=F.page;
-  const name='Fallacy Detector', meta='web demo Worker /stats (hourly) · PyPI (daily, 4:20am) · site visits from the GoatCounter export';
+  const name='Fallacy Detector', meta='web demo Worker /stats (hourly) · PyPI (daily, 4:20am) · demo page views from the GoatCounter export';
   const when=iso=>new Date(iso).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
   const usd=v=>v==null?'—':'$'+(v<1?v.toFixed(v<0.1?3:2):v.toFixed(2));
   const level=(v,cap)=>{ if(v==null||!cap) return ''; const r=v/cap; return r>=0.8?'red':r>=0.5?'amber':''; };
@@ -1210,10 +1256,11 @@ if(vx.empty){
     `<div class="mtick" style="left:50%"></div><div class="mtick" style="left:80%"></div></div>`;
   box.appendChild(m);
   const kv=document.createElement('div'); kv.className='kv';
-  const rows=[['Runs today',`<b>${fmt(w.todayRuns)}</b>`],
-    ['Runs this month',`<b>${fmt(w.monthRuns)}</b>`],
-    ['Runs since tracking began',`<b>${fmt(w.totalRuns)}</b> <span class="wmuted">(first pull ${fmtDate(w.first.slice(0,10))})</span>`],
-    ['Turned away',`<b>${fmt(w.todayAway)}</b> today · <b>${fmt(w.weekAway)}</b> last 7 days <span class="wmuted">(visitor limits and caps together)</span>`]];
+  const runs=n=>n===1?'Analyze run':'Analyze runs';
+  const rows=[['Runs today',`<b>${fmt(w.todayRuns)}</b> ${runs(w.todayRuns)}`],
+    ['Runs this month',`<b>${fmt(w.monthRuns)}</b> ${runs(w.monthRuns)}`],
+    ['Runs since tracking began',`<b>${fmt(w.totalRuns)}</b> ${runs(w.totalRuns)} <span class="wmuted">(first pull ${fmtDate(w.first.slice(0,10))})</span>`],
+    ['Turned away',`<b>${fmt(w.todayAway)}</b> requests today · <b>${fmt(w.weekAway)}</b> last 7 days <span class="wmuted">(visitor limits and caps together)</span>`]];
   if(w.capHitDays && w.capHitDays.length) rows.push(['Daily cap hit',w.capHitDays.map(fmtDate).join(', ')]);
   kv.innerHTML=rows.map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
   box.appendChild(kv);
@@ -1222,14 +1269,14 @@ if(vx.empty){
   let pyHtml;
   if(!py) pyHtml='<span class="wmuted">no pull yet</span>';
   else if(py.noData) pyHtml='<span class="wmuted">no data yet</span> <span class="wmuted">(pypistats has nothing for a new package until its daily import catches up)</span>';
-  else pyHtml=`<b>${fmt(py.last_day)}</b> last day · <b>${fmt(py.last_week)}</b> last week · <b>${fmt(py.last_month)}</b> last month`;
+  else pyHtml=`<b>${fmt(py.last_day)}</b> downloads last day · <b>${fmt(py.last_week)}</b> last week · <b>${fmt(py.last_month)}</b> last month`;
   let pyStale='';
   if(ps && ps.state==='error') pyStale=` <span style="color:var(--p0)">· last pull failed ${when(ps.at)} (${ps.error})</span>`;
-  const pgHtml=pg?`<b>${fmt(pg.week)}</b> last 7 days · <b>${fmt(pg.views)}</b> since the reset (${fmt(pg.firstVisits)} first visits)`+
+  const pgHtml=pg?`<b>${fmt(pg.week)}</b> pageviews last 7 days · <b>${fmt(pg.views)}</b> since the reset (${fmt(pg.firstVisits)} first visits)`+
       (pg.coveredTo?` <span class="wmuted">· export through ${fmtDate(pg.coveredTo.slice(0,10))}</span>`:''):'<span class="wmuted">no site export</span>';
   more.innerHTML='<div class="wlabel">Package and page</div><div class="kv">'+
     `<span>PyPI downloads</span><span>${pyHtml}${pyStale}</span>`+
-    `<span>Page visits</span><span>${pgHtml}</span>`+
+    `<span>Demo page views</span><span>${pgHtml}</span>`+
     `<span>PyPI version</span><span>${py&&py.version?'<b>v'+py.version+'</b>':'—'}${py?` <span class="wmuted">(checked ${when(py.at)})</span>`:''}</span>`+
     '</div>';
   if(F.pypiFailedSince && F.pypiFailedSince.length) more.appendChild(warnLine(`daily PyPI pull failed on ${F.pypiFailedSince.map(fmtDate).join(', ')}; see ~/.local/state/stats-scraper/logs/failures.log`));
