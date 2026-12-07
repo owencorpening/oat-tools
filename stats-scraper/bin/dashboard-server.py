@@ -12,11 +12,13 @@ free pulls on request, so the page's "Refresh now" button works.
                                pull --force) and the VS Code stores
                                (vscode_stats.py pull --force), and Fallacy
                                Detector's Worker stats and PyPI numbers
-                               (fallacy_stats.py worker / pypi --force) at
+                               (fallacy_stats.py worker / pypi --force), and
+                               LinkedIn exports picked up from ~/Downloads
+                               (linkedin_exports.py import, no network) at
                                the same time, then the dashboard rebuild once
-                               all six have finished.
+                               all seven have finished.
                                A failed step doesn't stop the rest. Never the
-                               LinkedIn/Substack pull. 409 while one runs; 429
+                               Substack pull, and nothing contacts LinkedIn. 409 while one runs; 429
                                with retryAfter (seconds) inside the cooldown.
   GET  /refresh/status         the current or last job: {"running", "started",
                                "finished", "steps": [{"key", "name", "state":
@@ -61,7 +63,7 @@ LOCK_WAIT = 300                                                   # wait this lo
 STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"),
          ("cws", "Chrome Web Store"), ("vscode", "Cheatsheets (VS Code stores)"),
          ("fdworker", "Fallacy Detector (Worker)"), ("fdpypi", "Fallacy Detector (PyPI)"),
-         ("rebuild", "Rebuild dashboard")]
+         ("linkedin", "LinkedIn exports"), ("rebuild", "Rebuild dashboard")]
 
 _lock = threading.Lock()   # held for the whole job: one refresh at a time
 _running = False

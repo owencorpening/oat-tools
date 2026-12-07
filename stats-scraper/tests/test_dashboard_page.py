@@ -88,6 +88,27 @@ SITE_DAYS = {"2026-11-24": 3, "2026-11-25": 5, "2026-11-30": 2, "2026-12-03": 4,
              "2026-12-04": 6, "2026-12-05": 1}
 
 
+LI_POST = "https://www.linkedin.com/feed/update/urn:li:activity:7535402680320012345/"
+LI_COLS = ["Platform", "Title", "Date", "Audience", "Views", "Comments", "Engagement Rate", "Free Subs",
+           "Paid Subs", "Estimated Value", "Open Rate", "URL", "Captured At"]
+
+
+def make_linkedin_fixtures(home):
+    """One scraped LinkedIn row from before the switch (history, and the post's
+    title), then the two made-up exports: a content export through Dec 6 and
+    a post export downloaded Dec 6."""
+    stats = home / "oat-data" / "stats"
+    write_csv(stats / "stats-log.csv", LI_COLS,
+              [{"Platform": "LinkedIn", "Title": "Water Manifesto", "Date": "2026-12-06", "Views": 300,
+                "Comments": 1, "URL": LI_POST + "?utm_source=share", "Captured At": "2026-12-06"}])
+    li = stats / "linkedin"
+    li.mkdir(parents=True, exist_ok=True)
+    shutil.copy(TESTDATA / "linkedin-content-export.xlsx", li / "Content_2026-11-09_2026-12-06_Someone.xlsx")
+    shutil.copy(TESTDATA / "linkedin-post-export.xlsx", li / "PostAnalytics_Someone_7535402680320012345.xlsx")
+    (li / "imported.json").write_text(json.dumps(
+        {"PostAnalytics_Someone_7535402680320012345.xlsx": {"downloaded": "2026-12-06"}}))
+
+
 def make_site_fixtures(home):
     rows = []
     for d, n in SITE_DAYS.items():
@@ -137,6 +158,7 @@ class DashboardPageScripts(unittest.TestCase):
         home = Path(cls.tmp.name)
         make_fixtures(home)
         make_site_fixtures(home)
+        make_linkedin_fixtures(home)
         cls.page = build_page(home)
         cls.scripts = inline_scripts(cls.page)
 
@@ -179,6 +201,22 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual(w["thisWeek"], 2 + 4 + 7)  # Nov 28 to Dec 4
         # The whole-period totals still count the partial day.
         self.assertEqual(site["tiles"]["views"], sum(SITE_DAYS.values()) + 1)
+
+    def test_linkedin_reads_the_exports(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        li = data["linkedin"]
+        self.assertEqual(li["exports"]["newest"], "2026-12-06")
+        self.assertEqual((li["exports"]["count"], li["exports"]["unreadable"]), (2, []))
+        self.assertEqual(li["failedSince"], [])
+        # the weekly figure is a 7-day count from the export's daily impressions
+        self.assertTrue(li["weekly"]["daily"])
+        self.assertEqual(li["weekly"]["asOf"], "2026-12-06")
+        self.assertEqual(li["weekly"]["thisWeek"], sum(20 + 3 * i for i in range(21, 28)))
+        # Dec 6: the post's own export (412) beats the content export (360)
+        # and the scraped row (300); the scraped title is kept
+        top = {t["url"]: t for t in li["top"]}
+        self.assertEqual((top[LI_POST]["value"], top[LI_POST]["label"]), (412, "Water Manifesto"))
+        self.assertEqual(li["tiles"]["posts"], 3)
 
     def test_every_inline_script_parses(self):
         failures = []

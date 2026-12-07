@@ -1,5 +1,5 @@
 [Unit]
-Description=Weekly LinkedIn + Substack stats pull (stats-scraper)
+Description=Weekly Substack stats pull (stats-scraper; LinkedIn comes from exports)
 After=network-online.target
 Wants=network-online.target
 

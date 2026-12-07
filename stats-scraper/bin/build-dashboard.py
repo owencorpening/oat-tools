@@ -2,7 +2,9 @@
 """Generate a single self-contained dashboard.html from the OAT data CSVs.
 
 Reads (all local, all optional — a missing source renders as an empty panel):
-  ~/oat-data/stats/stats-log.csv          LinkedIn + Substack post snapshots
+  ~/oat-data/stats/stats-log.csv          Substack post snapshots, and LinkedIn
+                                          ones from before 2026-12-07 (history)
+  ~/oat-data/stats/linkedin/              LinkedIn exports (linkedin_exports.py)
   ~/oat-data/stats/github-traffic-daily.csv   GitHub repo traffic per day
   ~/dev/oat-analytics/data/pageviews.csv  GoatCounter site pageviews
   ~/dev/oat-analytics/data/state.json     when that export last ran
@@ -38,6 +40,9 @@ VSCODE_DIR = os.environ.get("OAT_VSCODE_DIR") or os.path.join(HOME, "oat-data/st
 FALLACY_DIR = os.environ.get("OAT_FALLACY_DIR") or os.path.join(HOME, "oat-data/stats/fallacy")
 FD_PAGE = "/tools/fallacy-detector/"   # the web demo's page on the site
 FAILURES = os.path.join(HOME, ".local/state/stats-scraper/logs/failures.log")
+LINKEDIN_DIR = os.environ.get("OAT_LINKEDIN_DIR") or os.path.join(HOME, "oat-data/stats/linkedin")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import linkedin_exports as lx  # noqa: E402
 OUT = os.environ.get("OAT_DASHBOARD_OUT") or os.path.join(HOME, "oat-data/stats/dashboard.html")
 # GoatCounter reports days in the site's time zone; bucket the same way.
 SITE_TZ = ZoneInfo("America/Chicago")
@@ -140,35 +145,39 @@ def _weekly_from_daily(byday, weeks=8, start=None, end=None):
                             if nfull < weeks else "")}
     return out
 
-def _recent_first7(rows, caps, latest, window=30, n=7):
+def _recent_first7(rows, caps, latest, window=30, n=7, extra=()):
     """LinkedIn posts published within `window` days; impressions at the snapshot
-    nearest publish+n days, so new posts compare fairly with older ones."""
+    nearest publish+n days, so new posts compare fairly with older ones.
+    extra: more rows to look for recent posts in (single-post exports)."""
     today = date.today()
-    latest_rows = [r for r in rows if r["Captured At"] == latest]
     pub_of = lambda r: date.fromisoformat((r["Date"] or "")[:10])
-    recent = []
+    latest_rows = [r for r in rows if r["Captured At"] == latest] + list(extra)
+    recent, seen = [], set()
     for r in latest_rows:
         try:
             p = pub_of(r)
         except Exception:
             continue
-        if 0 <= (today - p).days <= window:
+        if 0 <= (today - p).days <= window and r["URL"] not in seen:
+            seen.add(r["URL"])
             recent.append((p, r))
     if not recent:
         allpubs = [(r["Date"] or "")[:10] for r in latest_rows if r.get("Date")]
         newest = max(allpubs) if allpubs else "—"
         return {"ok": False, "reason": f"no posts published in the last {window} days (newest is {newest})", "posts": []}
-    cap_dates = [date.fromisoformat(c) for c in caps]
     posts = []
-    for p, r in sorted(recent, reverse=True):
+    for p, r in sorted(recent, key=lambda x: x[0], reverse=True):
         target = p + timedelta(days=n)
-        cand = [cd for cd in cap_dates if abs((cd - target).days) <= 5]
+        snaps = [x for x in rows if x["URL"] == r["URL"] and abs((date.fromisoformat(x["Captured At"]) - target).days) <= 5]
         v = None
-        if cand:
-            best = min(cand, key=lambda cd: abs((cd - target).days)).isoformat()
-            v = next((num(x["Views"]) for x in rows if x["URL"] == r["URL"] and x["Captured At"] == best), None)
+        if snaps:
+            best = min(snaps, key=lambda x: (abs((date.fromisoformat(x["Captured At"]) - target).days),
+                                             x.get("Source") != "post"))
+            v = num(best["Views"])
         posts.append({"title": r["Title"], "published": p.isoformat(), "first7": v,
-                      "note": None if v is not None else "no snapshot near day 7"})
+                      "note": None if v is not None else
+                              (f"day 7 is {target.strftime('%b')} {target.day}" if target > today
+                               else "no export near day 7")})
     return {"ok": True, "reason": "", "posts": posts}
 
 
@@ -185,6 +194,11 @@ def _failed_pulls_since(latest, marker="stats pull FAILED"):
         pass
     return sorted(set(out))
 
+def _li_key_url(url):
+    """The canonical post URL, so scraped rows and exports name a post the same way."""
+    return lx.canonical_url(lx.post_key(url), url)
+
+
 def load_stats():
     rows = []
     if os.path.exists(STATS):
@@ -193,6 +207,33 @@ def load_stats():
     by_plat = defaultdict(list)
     for r in rows:
         by_plat[r["Platform"]].append(r)
+
+    # LinkedIn: scraped snapshots up to 2026-12-07 stay as history; from then
+    # on every number comes from an export Owen downloaded by hand.
+    li_old = []
+    for r in by_plat.get("LinkedIn", []):
+        r = dict(r); r["URL"] = _li_key_url(r["URL"]); r["Source"] = "scrape"
+        li_old.append(r)
+    titles = {lx.post_key(r["URL"]): r["Title"] for r in sorted(li_old, key=lambda r: r["Captured At"])
+              if lx.post_key(r["URL"]) and r.get("Title")}
+    exports, bad = lx.load_exports(LINKEDIN_DIR)
+    snaps = lx.snapshot_rows(exports, titles)
+    # The cohort (trend, totals, top posts) is per capture day, so it takes
+    # whole-account captures only: scraped ones and content exports. A
+    # single-post export would make a one-post "cohort".
+    content_days = {r["Captured At"] for r in snaps if r["Source"] == "content"}
+    cohort_rows = li_old + [r for r in snaps if r["Captured At"] in content_days]
+    # One row per post per day. On a day with both, a post's own export (to
+    # date) beats the content export's row (within a range), which beats a
+    # scraped row.
+    rank = {"post": 2, "content": 1, "scrape": 0}
+    dedup = {}
+    for r in cohort_rows + [r for r in snaps if r["Source"] == "post" and r["Captured At"] in content_days]:
+        k = (r["URL"], r["Captured At"])
+        if k not in dedup or rank[r["Source"]] > rank[dedup[k]["Source"]]:
+            dedup[k] = r
+    by_plat["LinkedIn"] = list(dedup.values())
+    li_all = li_old + snaps
 
     def platform(plat, value_col):
         rs = by_plat.get(plat, [])
@@ -214,7 +255,11 @@ def load_stats():
         tiles["total"] = sum(num(r[value_col]) for r in latest_rows)
         tiles["posts"] = len(latest_rows)
         if plat == "LinkedIn":
-            tiles["comments"] = sum(num(r["Comments"]) for r in latest_rows)
+            if any(r.get("Source") != "scrape" for r in latest_rows):
+                eng = [r.get("Engagements") for r in latest_rows if r.get("Engagements") not in (None, "")]
+                tiles["engagements"] = sum(num(x) for x in eng) if eng else None
+            else:
+                tiles["comments"] = sum(num(r["Comments"]) for r in latest_rows)
         if plat == "Substack":
             ors = [pct(r["Open Rate"]) for r in latest_rows if pct(r["Open Rate"]) is not None]
             ers = [pct(r["Engagement Rate"]) for r in latest_rows if pct(r["Engagement Rate"]) is not None]
@@ -225,10 +270,36 @@ def load_stats():
                   "failedSince": _failed_pulls_since(latest)}
         if plat == "LinkedIn":
             result["weekly"] = _weekly_from_snapshots([(t["x"], t["y"]) for t in trend])
-            result["recent"] = _recent_first7(rs, captures, latest)
+            result["recent"] = _recent_first7(li_all, captures, latest,
+                                              extra=[r for r in snaps if r["Source"] == "post"])
         return result
 
-    return platform("LinkedIn", "Views"), platform("Substack", "Views")
+    sb = platform("Substack", "Views")
+    li = platform("LinkedIn", "Views") if by_plat.get("LinkedIn") else {"trend": [], "top": [], "tiles": {}}
+    li["failedSince"] = []      # nothing pulls LinkedIn any more
+    newest = lx.newest_date(exports)
+    li["exports"] = {
+        "count": len(exports),
+        "newest": newest.isoformat() if newest else None,
+        "staleDays": lx.STALE_DAYS,
+        "unreadable": [n for n, _ in bad],
+        "partial": sum(e.get("partial") or 0 for e in exports if e.get("captured") == newest),
+    }
+    li["updated"] = updated_at(*[os.path.join(LINKEDIN_DIR, e["file"]) for e in exports]) if exports else li.get("updated")
+    daily = lx.daily_impressions(exports)
+    cover = lx.daily_coverage(exports)
+    if daily and cover:
+        # Real impressions per day from the content exports: the weekly figure
+        # is a 7-day count, not a difference between snapshots. Only the
+        # unbroken stretch of export ranges ending at the newest day counts,
+        # so a gap between exports is never read as days with 0 impressions.
+        start, end = cover
+        w = _weekly_from_daily({d: v for d, v in daily.items() if start.isoformat() <= d <= end.isoformat()},
+                               start=start, end=end)
+        w["asOf"] = end.isoformat()
+        w["daily"] = True
+        li["weekly"] = w
+    return li, sb
 
 # ---------- GitHub ----------
 def load_github():
@@ -1055,16 +1126,34 @@ function capturePre(p){
   if(p.failedSince && p.failedSince.length) out.push(warnLine(`weekly pull failed on ${p.failedSince.map(fmtDate).join(', ')} — numbers are from ${fmtDate(p.latest)}; see ~/.local/state/stats-scraper/logs/failures.log`));
   return out;
 }
-const li=DATA.linkedin;
+const li=DATA.linkedin, lxp=li.exports||{};
+function linkedinPre(p){
+  const out=[];
+  if(lxp.newest){
+    const age=daysAgo(lxp.newest);
+    out.push(freshLine(`newest export ${fmtDate(lxp.newest)} · ${lxp.count} file${lxp.count===1?'':'s'} · export weekly by hand`, age, lxp.staleDays));
+    if(age>lxp.staleDays) out.push(warnLine(`the newest LinkedIn export is ${age} days old — export again: LinkedIn → Analytics → Content → Export (Past 365 days), then Refresh now`));
+  } else {
+    out.push(warnLine(`no LinkedIn export imported yet${p.latest?` — showing the last scraped capture, ${fmtDate(p.latest)}`:''}. Export from LinkedIn → Analytics → Content → Export; it's picked up from Downloads within the hour, or at Refresh now`));
+  }
+  (lxp.unreadable||[]).forEach(n=>out.push(warnLine(`couldn't read ${n} in ~/oat-data/stats/linkedin/ — check it with linkedin_exports.py inspect`)));
+  if(lxp.partial) out.push(noteLine(`${lxp.partial} older post${lxp.partial===1?'':'s'} in the newest export left out: published before its date range, so its number isn't to date`));
+  return out;
+}
 const liExtra=document.createElement('div');
-liExtra.appendChild(weeklyBlock(li.weekly, C.linkedin, 'impressions gained', 'impressions', {gain:true}));
+liExtra.appendChild(li.weekly&&li.weekly.daily
+  ? weeklyBlock(li.weekly, C.linkedin, 'impressions, through '+fmtDate(li.weekly.asOf)+' (newest export)', 'impressions')
+  : weeklyBlock(li.weekly, C.linkedin, 'impressions gained', 'impressions', {gain:true}));
 liExtra.appendChild(recentBlock(li.recent));
-grid.appendChild(card({name:'LinkedIn',color:C.linkedin,meta:'25-post cohort',
-  updated:[updatedLine(li.updated, 'weekly, Sunday 3am', 8*24)],pre:capturePre(li),
-  tileDefs:[{l:'Impressions · to date, all cohort posts',v:fmt(li.tiles.total||0)},{l:'Comments · to date',v:fmt(li.tiles.comments||0)},
-            {l:'Posts in cohort',v:li.tiles.posts||0}],
+const liT=li.tiles||{};
+grid.appendChild(card({name:'LinkedIn',color:C.linkedin,meta:lxp.newest?'posts in your newest content export':'25-post cohort (scraped, until Dec 7)',
+  updated:[updatedLine(li.updated, 'from your exports · weekly, by hand', 8*24)],pre:linkedinPre(li),
+  tileDefs:[{l:'Impressions · to date, all cohort posts',v:fmt(liT.total||0)},
+            ('engagements' in liT)?{l:'Engagements · in the export range',v:liT.engagements!=null?fmt(liT.engagements):null}
+                                  :{l:'Comments · to date',v:fmt(liT.comments||0)},
+            {l:'Posts in cohort',v:liT.posts||0}],
   series:li.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'auto',area:false,unit:'impressions'},
-  chartLabel:'Impressions to date, all cohort posts · one point per weekly capture',
+  chartLabel:'Impressions to date, all cohort posts · one point per capture (scraped until Dec 7, then each export)',
   top:li.top,topLabel:'Impressions to date per post',extra:liExtra}));
 
 const sb=DATA.substack;
@@ -1288,7 +1377,7 @@ if(vx.empty){
 })();
 
 document.getElementById('foot').textContent=
-  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday LinkedIn/Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
+  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts, LinkedIn exports picked up from Downloads), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
 
 // Header timers: time since the free sources last refreshed (counting up) and
 // until the hourly timer next fires (counting down), both from DATA.refresh.
