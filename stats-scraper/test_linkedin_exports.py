@@ -248,5 +248,36 @@ class Rows(unittest.TestCase):
         self.assertIsNone(lx.daily_coverage([]))
 
 
+class ShareUrls(unittest.TestCase):
+    """LinkedIn's real content export names posts by /posts/ URLs that carry
+    the share (or ugcPost) ID, not the activity ID the scraped rows used."""
+    MS = 1796433353000                                  # 2026-12-06, Central
+    ACT = f"activity:{(MS << 22) | 12345}"
+    SHARE_ID = ((MS + 600) << 22) | 99                  # made 0.6 s later
+    URL = f"https://www.linkedin.com/posts/someone_i-built-a-small-tool-share-{SHARE_ID}-AbCd"
+
+    def test_post_key_and_title_from_a_posts_url(self):
+        self.assertEqual(lx.post_key(self.URL), f"share:{self.SHARE_ID}")
+        self.assertEqual(lx.post_key("https://www.linkedin.com/posts/someone_one-year-ugcPost-7454628919145549824-yw7p"),
+                         "ugcPost:7454628919145549824")
+        self.assertEqual(lx.slug_title(self.URL), "I built a small tool…")
+        self.assertEqual(lx.canonical_url(f"share:{self.SHARE_ID}", self.URL), self.URL, "keeps LinkedIn's own link")
+
+    def test_share_key_is_tied_to_the_activity_made_at_the_same_moment(self):
+        far = f"share:{((self.MS + 10 * 60_000) << 22)}"   # ten minutes later: another post
+        alias = lx.unify_keys([self.ACT, f"share:{self.SHARE_ID}", far])
+        self.assertEqual(alias, {f"share:{self.SHARE_ID}": self.ACT})
+
+    def test_rows_take_the_scraped_url_and_title(self):
+        e = {"kind": "content", "captured": D(2026, 12, 7), "file": "x", "daily": {},
+             "posts": [{"key": f"share:{self.SHARE_ID}", "url": self.URL,
+                        "published": D(2026, 12, 6), "impressions": 370, "engagements": 2}]}
+        alias = lx.unify_keys([self.ACT, f"share:{self.SHARE_ID}"])
+        (r,) = lx.snapshot_rows([e], {self.ACT: "Scraped title"}, alias)
+        self.assertEqual((r["URL"], r["Title"]), (lx.canonical_url(self.ACT), "Scraped title"))
+        (r,) = lx.snapshot_rows([e])                      # no scraped match: the slug's words
+        self.assertEqual((r["URL"], r["Title"]), (self.URL, "I built a small tool…"))
+
+
 if __name__ == "__main__":
     unittest.main()

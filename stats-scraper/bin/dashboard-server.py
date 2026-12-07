@@ -42,6 +42,7 @@ import fcntl
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -60,6 +61,9 @@ PORT = int(os.environ.get("OAT_DASHBOARD_PORT") or 8790)
 COOLDOWN = int(os.environ.get("OAT_REFRESH_COOLDOWN") or 300)   # seconds between refreshes
 STEP_TIMEOUT = 10 * 60                                            # give up on a stuck step
 LOCK_WAIT = 300                                                   # wait this long for another stats job
+# The steps as of this server's start. Each refresh asks the refresh script
+# for its current list (--list) and uses this only if that fails, so a step
+# added by a git pull runs without restarting the server.
 STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"),
          ("cws", "Chrome Web Store"), ("vscode", "Cheatsheets (VS Code stores)"),
          ("fdworker", "Fallacy Detector (Worker)"), ("fdpypi", "Fallacy Detector (PyPI)"),
@@ -68,6 +72,20 @@ STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"),
 _lock = threading.Lock()   # held for the whole job: one refresh at a time
 _running = False
 _job = None                # the current or last job, for /refresh/status
+
+
+def _steps():
+    """[(key, name)] from the refresh script's --list, or STEPS if it can't say.
+    The rebuild stays last."""
+    try:
+        run = subprocess.run([str(REFRESH_SCRIPT), "--list"], capture_output=True, text=True, timeout=10)
+        steps = [tuple(line.split("\t", 1)) for line in run.stdout.splitlines() if "\t" in line]
+        steps = [(k.strip(), n.strip()) for k, n in steps if re.fullmatch(r"[a-z0-9]+", k.strip())]
+    except (OSError, subprocess.TimeoutExpired):
+        steps = []
+    if any(k == "rebuild" for k, _ in steps):
+        return [s for s in steps if s[0] != "rebuild"] + [s for s in steps if s[0] == "rebuild"]
+    return STEPS
 
 
 def _iso(t):
@@ -248,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
             typical = _typical()
             job = {"started": _iso(start), "finished": None,
                    "steps": [{"key": k, "name": n, "state": "waiting", "error": None, "seconds": None,
-                              "startedAt": None, "typical": typical.get(k)} for k, n in STEPS]}
+                              "startedAt": None, "typical": typical.get(k)} for k, n in _steps()]}
             _job, _running = job, True
             threading.Thread(target=_run_job, args=(job,), daemon=True).start()
         except BaseException:

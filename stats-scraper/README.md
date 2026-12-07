@@ -134,7 +134,10 @@ PyPI numbers (`fallacy_stats.py worker --require-token`, `fallacy_stats.py
 pypi --force`) and the LinkedIn export import (`linkedin_exports.py import`)
 at the same time, then a rebuild without committing once all seven have
 finished. A failed step doesn't stop the others. It never runs the Substack
-pull, and nothing in it contacts LinkedIn.
+pull, and nothing in it contacts LinkedIn. The server asks the script for its
+step list (`--list`) at every refresh, so a step added by a `git pull` runs
+without a restart; a change to `dashboard-server.py` itself still needs
+`systemctl --user restart stats-dashboard-server.service`.
 `GET /refresh/status` returns each step's state (waiting, running, done,
 failed with the error); the page polls it about once a second and shows a
 checklist under the button, reloads when every step is done, and leaves the
@@ -499,8 +502,11 @@ The LinkedIn panel reads every file in that folder on each rebuild:
 - **New posts** shows each post's impressions at the export nearest its 7th
   day (within 5 days), so it fills in as you keep exporting weekly.
 - Scraped rows in `stats-log.csv` from before 2026-12-07 stay as history and
-  supply post titles (the exports have none, so a new post shows as "Post of
-  <date>").
+  supply post titles. The export names a post by a `/posts/…-share-<id>` link
+  and the scrape used the activity ID; the two IDs differ but carry the same
+  timestamp, so a post is matched across them within 2 minutes. A post with
+  no scraped row takes its title from the link's words ("I built a tool
+  that…").
 
 When the newest export is more than 7 days old the panel says so, and
 `failures.log` gets one "linkedin export STALE" line with a desktop
