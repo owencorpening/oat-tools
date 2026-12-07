@@ -74,6 +74,17 @@ The site is OAT with three parts under it (2026-11-22):
   the fallacy-detector repo (`worker/`, `docs/demo-worker.md`). The page's
   one setting is `WORKER_URL` near the top of its script. Its Free tools icon
   is `brand/fallacy-detector-icon.png`, the icon embedded in the page.
+- Citation Capture bookmarklet (`/tools/citation-capture/`): a hand-made
+  static page, kept in `static/tools/citation-capture/index.html` and copied
+  through the same way. It is citation-capture's `docs/bookmarklet.html` plus
+  three head lines (the share description, the OAT favicon and touch icon)
+  and a link from the footer to the OAT home page. The demo video's end card
+  points here (citation-capture issue #9). Not in the Free tools list until
+  Owen says so. Its preview card is oat-assets'
+  `brand/citation-capture/exports/og-image-1200x630.png`, copied as
+  `brand/citation-capture-og.png`. To update it after rebuilding the
+  bookmarklet (`node tools/build-bookmarklet.js` in citation-capture), copy
+  `docs/bookmarklet.html` over the page again and put those four changes back.
 - Products (`/products/`): "Coming soon" until a product is ready.
 - About (`/about/`) and `404.html`.
 
@@ -152,6 +163,15 @@ build.
   (`fallacy-detector.owencorpening.workers.dev`), which asks Claude and keeps
   nothing but spending totals and hashed visitor counts. The Worker answers
   only pages from `https://owensappliedthinking.com`.
+
+One more exception, of a different kind: **the Citation Capture bookmarklet
+page** (`/tools/citation-capture/`, 2026-12-07, for citation-capture issue #9)
+has no script, but its install button is a `javascript:` link, which is the
+bookmarklet itself. Nothing runs when the page loads; the code runs only on a
+page where a visitor clicks the bookmark (or on this page, if they click the
+button instead of dragging it). It reads that page and sends nothing anywhere.
+`BOOKMARKLET_PAGES` in `lib/writeSite.js` names it; a `javascript:` link on any
+other static page fails the build.
 
 Google Fonts and that Worker are the site's only outside requests besides the
 counter. The Search Grid privacy page says the same.
