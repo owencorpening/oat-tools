@@ -249,10 +249,21 @@ def load_stats():
         # cohort = URLs present in the latest capture; sum those across captures
         cohort = {r["URL"] for r in latest_rows}
         trend = []
-        for cap in captures:
-            s = sum(num(r[value_col]) for r in rs
-                    if r["Captured At"] == cap and r["URL"] in cohort)
-            trend.append({"x": cap, "y": s})
+        if plat == "LinkedIn":
+            # A capture that missed some cohort posts would read low and make
+            # a to-date line dip, so each post keeps its last known number
+            # until a later capture has it again (a post not yet seen is 0).
+            last = {}
+            for cap in captures:
+                for r in rs:
+                    if r["Captured At"] == cap and r["URL"] in cohort:
+                        last[r["URL"]] = num(r[value_col])
+                trend.append({"x": cap, "y": sum(last.values())})
+        else:
+            for cap in captures:
+                s = sum(num(r[value_col]) for r in rs
+                        if r["Captured At"] == cap and r["URL"] in cohort)
+                trend.append({"x": cap, "y": s})
         top = sorted(latest_rows, key=lambda r: num(r[value_col]), reverse=True)[:8]
         top = [{"label": r["Title"], "value": num(r[value_col]), "url": r["URL"]} for r in top]
         tiles = {}

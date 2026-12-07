@@ -98,8 +98,15 @@ def make_linkedin_fixtures(home):
     title), then the two made-up exports: a content export through Dec 6 and
     a post export downloaded Dec 6."""
     stats = home / "oat-data" / "stats"
+    other = "https://www.linkedin.com/feed/update/urn:li:activity:7533228353126412345/"
     write_csv(stats / "stats-log.csv", LI_COLS,
-              [{"Platform": "LinkedIn", "Title": "Water Manifesto", "Date": "2026-12-06", "Views": 300,
+              [{"Platform": "LinkedIn", "Title": "Lake post", "Date": "2026-11-30", "Views": 1000,
+                "URL": other, "Captured At": "2026-12-01"},
+               # the Dec 4 capture missed the lake post: it must not read as 0
+               {"Platform": "LinkedIn", "Title": "Old post", "Date": "2026-11-17", "Views": 90,
+                "URL": "https://www.linkedin.com/feed/update/urn:li:activity:7528517310873612345/",
+                "Captured At": "2026-12-04"},
+               {"Platform": "LinkedIn", "Title": "Water Manifesto", "Date": "2026-12-06", "Views": 300,
                 "Comments": 1, "URL": LI_POST + "?utm_source=share", "Captured At": "2026-12-06"}])
     li = stats / "linkedin"
     li.mkdir(parents=True, exist_ok=True)
@@ -217,6 +224,9 @@ class DashboardPageScripts(unittest.TestCase):
         top = {t["url"]: t for t in li["top"]}
         self.assertEqual((top[LI_POST]["value"], top[LI_POST]["label"]), (412, "Water Manifesto"))
         self.assertEqual(li["tiles"]["posts"], 3)
+        # to date, per capture: a capture that missed a post keeps its last number
+        self.assertEqual({p["x"]: p["y"] for p in li["trend"]},
+                         {"2026-12-01": 1000, "2026-12-04": 1090, "2026-12-06": 412 + 1210 + 95})
 
     def test_every_inline_script_parses(self):
         failures = []
