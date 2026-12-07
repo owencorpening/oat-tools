@@ -32,7 +32,7 @@ const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
 // image-attribution-logger-icon.png from image-capture's extension/icons/icon128.png,
 // fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png'];
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png'];
 // Link-preview images (og:image). Every page gets the default unless it has
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
@@ -47,6 +47,7 @@ const OG_PAGES = {
   'tools/search-grid/privacy/': OG_PRODUCT('search-grid'),
   'tools/cheatsheets/': OG_PRODUCT('cheatsheets'),
   'tools/fallacy-detector/': OG_PRODUCT('fallacy-detector'),
+  'tools/citation-capture/': OG_PRODUCT('citation-capture'),
 };
 // Hand-made pages and their files, copied to the same paths in the output
 // byte for byte (static/tools/offprint/ -> tools/offprint/). The build only
@@ -55,6 +56,9 @@ const OG_PAGES = {
 const STATIC_SRC = path.join(__dirname, '..', 'static');
 // The only pages allowed their own JavaScript (see the rule in README.md).
 const SCRIPT_EXCEPTIONS = new Set(['tools/offprint/index.html', 'tools/fallacy-detector/index.html']);
+// The only page allowed a javascript: link: the Citation Capture bookmarklet
+// button, which a visitor drags to their bookmarks bar (see README.md).
+const BOOKMARKLET_PAGES = new Set(['tools/citation-capture/index.html']);
 // Writing lives under this folder. Old /<series>/... addresses redirect here.
 const WRITING = 'writing';
 // Top-level folders a series id must not take, since old /<series>/ addresses
@@ -553,6 +557,7 @@ function copyStatic(src, outDir, addToPage) {
       if (rel.endsWith('.html')) {
         const html = fs.readFileSync(from, 'utf8');
         if (/<script/i.test(html) && !SCRIPT_EXCEPTIONS.has(rel)) throw new Error(`static page ${rel} has a script; only ${[...SCRIPT_EXCEPTIONS].join(', ')} may (see the rule in README.md)`);
+        if (/=\s*["']?\s*javascript:/i.test(html) && !BOOKMARKLET_PAGES.has(rel)) throw new Error(`static page ${rel} has a javascript: link; only ${[...BOOKMARKLET_PAGES].join(', ')} may (see the rule in README.md)`);
         writeFile(outDir, rel, addToPage(rel, html));
       } else {
         fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -941,4 +946,4 @@ async function writeSite(articles, outDir, options = {}) {
   }
 }
 
-module.exports = { writeSite, escapeHtml, SCRIPT_EXCEPTIONS };
+module.exports = { writeSite, escapeHtml, copyStatic, SCRIPT_EXCEPTIONS, BOOKMARKLET_PAGES };
