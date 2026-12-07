@@ -1,5 +1,13 @@
 # Stats Pull — Prompt Template
 
+> **2026-12-07: LinkedIn is no longer pulled.** LinkedIn's User Agreement
+> bans scraping and automated access to the site, even of your own
+> analytics, and the penalty is a restricted account. The dashboard's
+> LinkedIn panel now reads the analytics exports Owen downloads by hand
+> (`linkedin_exports.py`; see the README's "LinkedIn exports" section). The
+> prompt below is **Substack only**. The LinkedIn sections further down are
+> kept as history of how the old pull worked; don't follow them.
+
 Run this against the `playwright-stats` MCP server (isolated browser profile,
 logged into LinkedIn + Substack once, session persists).
 
@@ -34,26 +42,21 @@ so this works from any directory. Nothing to fill in by hand.
 
 ```text
 Read /home/owen/dev/oat-tools/stats-scraper/config.local.json first — it holds
-linkedinHandle, substackSubdomain, outputPath, postsPerPull, and lastRun. Use
-linkedinHandle/substackSubdomain/outputPath/postsPerPull below.
+substackSubdomain, outputPath, postsPerPull, and lastRun. Use
+substackSubdomain/outputPath/postsPerPull below. Substack only: do not open,
+fetch or read any linkedin.com page (LinkedIn's numbers come from exports
+Owen downloads by hand).
 
 0. Run `python3 /home/owen/dev/oat-tools/stats-scraper/pull_guard.py check linkedin`
-   (don't do the date arithmetic yourself). Exit 0: continue. Exit 3: stop
-   and repeat the line it printed instead of scraping — don't ask, just report
-   it and end. Exception: if I said to force this pull, skip this check and
-   pass --force in step 5.
+   (the clock keeps its old name; it now guards the Substack pull). Don't do
+   the date arithmetic yourself. Exit 0: continue. Exit 3: stop and repeat
+   the line it printed instead of scraping — don't ask, just report it and
+   end. Exception: if I said to force this pull, skip this check and pass
+   --force in step 5.
 
 Using the playwright-stats browser:
 
-1. Navigate to
-   https://www.linkedin.com/in/{linkedinHandle}/recent-activity/all/
-   Extract: post text preview, impressions, comment count for the last
-   {postsPerPull} posts. Read "LinkedIn scrape gotchas" below BEFORE writing
-   a selector — a single accessibility snapshot, a naive querySelectorAll,
-   `[data-urn]` (removed 2026-11-07) and `window.scrollBy` (no-op on this
-   page) all undercount without erroring. Impressions and comment counts are
-   no longer in the feed cards at all: enumerate posts from the feed, then
-   read each post's numbers from its /analytics/post-summary/ page.
+1. (Removed 2026-12-07: LinkedIn is not pulled.)
 
 2. Navigate to
    https://{substackSubdomain}.substack.com/publish/stats/emails
@@ -72,23 +75,18 @@ Using the playwright-stats browser:
    lives and how to join it to these rows.
 
 3. Append the results to the CSV at {outputPath}, preserving its existing
-   rows and header. Columns: Platform, Title, Date, Audience, Views,
-   Comments, Engagement Rate, Free Subs, Paid Subs, Estimated Value,
-   Open Rate, URL, Captured At (LinkedIn rows leave Audience/Engagement
-   Rate/Free Subs/Paid Subs/Estimated Value/Open Rate blank; Substack rows
-   leave Comments blank). Dedup on (URL, Captured At), not URL alone: skip a
-   row only if that exact URL already has a row with today's Captured At —
-   a post pulled again on a later day gets a new snapshot row instead of
-   being skipped, so numbers over time are visible. Write both platforms'
-   Date column as an absolute ISO date, not whatever the source page shows
-   — this is not a post-processing step, do it before the row is written:
-     - LinkedIn: decode the date from the activity ID (see "LinkedIn
-       absolute dates" below) rather than using the relative label ("2mo")
-       shown in the feed. Date-only: `YYYY-MM-DD`.
-     - Substack: prepend the year resolved in step 2 to the existing
-       day/time, replacing the bare "May 12" with `YYYY-MM-DD`, keeping the
-       time: `2026-05-12, 8:03am`.
-   Set Captured At to today's date (YYYY-MM-DD) on every new row.
+   rows and header (its older LinkedIn rows included: they're the panel's
+   history). Columns: Platform, Title, Date, Audience, Views, Comments,
+   Engagement Rate, Free Subs, Paid Subs, Estimated Value, Open Rate, URL,
+   Captured At (Substack rows leave Comments blank). Dedup on (URL,
+   Captured At), not URL alone: skip a row only if that exact URL already
+   has a row with today's Captured At — a post pulled again on a later day
+   gets a new snapshot row instead of being skipped, so numbers over time
+   are visible. Write the Date column as an absolute date before the row is
+   written: prepend the year resolved in step 2 to the existing day/time,
+   replacing the bare "May 12" with `YYYY-MM-DD`, keeping the time:
+   `2026-05-12, 8:03am`. Set Captured At to today's date (YYYY-MM-DD) on
+   every new row.
 
 4. Do not summarize or analyze — just extract structured data.
 
@@ -101,7 +99,7 @@ Using the playwright-stats browser:
    file ({outputPath}) lives in its own git repo (the directory it sits in).
    After the rows are written and step 5 has run, run in that directory:
      git -C <dir of outputPath> add -A
-     git -C <dir of outputPath> commit -m "Stats pull <today> (LinkedIn + Substack)"
+     git -C <dir of outputPath> commit -m "Stats pull <today> (Substack)"
      git -C <dir of outputPath> push
    If that directory is not a git repo, or has no remote/upstream, do NOT fail
    the run — report it and skip the push so the scrape still counts. Report the
@@ -117,7 +115,7 @@ Using the playwright-stats browser:
 the output path points at your own performance data. `config.example.json` is
 the committed template.
 
-## LinkedIn scrape gotchas (found 2026-08-06, **rewritten 2026-11-07** after a markup migration)
+## LinkedIn scrape gotchas (history: the LinkedIn pull was retired 2026-12-07)
 
 The recent-activity feed is harder to scrape reliably than it looks, and
 LinkedIn re-platformed the page between the 2026-09-15 and 2026-11-07 runs.
@@ -250,7 +248,7 @@ LinkedIn re-platformed the page between the 2026-09-15 and 2026-11-07 runs.
   pair of directions. Pull `Reactions` too as a sanity check — it's the
   number a "before the label" regex would wrongly hand you for Comments.
 
-## LinkedIn absolute dates (found 2026-08-06, during the backfill)
+## LinkedIn absolute dates (history; the ID decode is still used by linkedin_exports.py)
 
 The feed only ever shows a relative label ("2mo", "3yr") — LinkedIn does not
 expose the exact post date anywhere in the rendered UI. Checked and ruled

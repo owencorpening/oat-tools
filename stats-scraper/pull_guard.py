@@ -2,7 +2,8 @@
 """Cadence guard shared by the weekly pulls (stdlib only).
 
 Four pulls, four clocks in config.local.json:
-  linkedin  top-level lastRun        (LinkedIn + Substack, prompt-template.md)
+  linkedin  top-level lastRun        (the weekly pull, prompt-template.md; Substack
+                                     only since 2026-12-07, the name is kept)
   cws       cws.lastRun              (Chrome Web Store, cws_stats.py)
   vscode    vscode.lastRun           (VS Code Marketplace + Open VSX, vscode_stats.py)
   pypi      pypi.lastRun             (Fallacy Detector on PyPI, fallacy_stats.py pypi)

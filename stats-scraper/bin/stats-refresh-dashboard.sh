@@ -14,6 +14,8 @@
 #   stats-hourly.timer              --no-commit  rebuild only; the 04:00 run
 #                                                backs it up once a day
 #   stats-weekly-pull.sh (Sun)      (no flags)   rebuild, commit
+# It also backs up ~/oat-data/stats/linkedin/ (the LinkedIn exports Owen
+# downloads, picked up hourly by linkedin_exports.py).
 set -uo pipefail
 WITH_CWS=0; COMMIT=1; RC=0
 for arg in "$@"; do
@@ -71,7 +73,7 @@ LOG="$LOG_DIR/dashboard-$(date +%Y-%m-%d).log"
     # earlier): nothing else commits them. dashboard.html isn't
     # committed: it's rebuilt from these files every time (ignored in the
     # repo since 2026-12-01).
-    git -C "$HOME/oat-data/stats" add github-traffic-*.csv github-actions-clones.csv goatcounter-recent.json cws/ vscode/ fallacy/ 2>/dev/null
+    git -C "$HOME/oat-data/stats" add github-traffic-*.csv github-actions-clones.csv goatcounter-recent.json cws/ vscode/ fallacy/ linkedin/ 2>/dev/null
     if ! git -C "$HOME/oat-data/stats" diff --cached --quiet 2>/dev/null; then
       git -C "$HOME/oat-data/stats" commit -m "Dashboard refresh $(date +%F)" \
         && git -C "$HOME/oat-data/stats" push || true

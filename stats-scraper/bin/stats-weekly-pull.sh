@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# Weekly LinkedIn + Substack stats pull, run unattended by a systemd user timer
+# Weekly Substack stats pull, run unattended by a systemd user timer
 # (~/.config/systemd/user/stats-weekly-pull.{service,timer}, ExecStart points here).
+#
+# LinkedIn is NOT pulled here any more (2026-12-07): LinkedIn's User Agreement
+# bans scraping and automated access, so its dashboard numbers now come from
+# analytics exports Owen downloads by hand (linkedin_exports.py, picked up
+# hourly). The prompt below tells Claude to skip LinkedIn, and the
+# playwright-stats browser profile is only used for Substack.
 #
 # Launches Claude Code headless against the stats-scraper prompt. The guard
 # (pull_guard.py: 3 days on lastRun in config.local.json) makes this a safe
@@ -22,7 +28,7 @@ LOG_DIR="$HOME/.local/state/stats-scraper/logs"
 mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/pull-$(date +%Y-%m-%d_%H%M%S).log"
 
-PROMPT='Read /home/owen/dev/oat-tools/stats-scraper/prompt-template.md in full and carry out the instructions in its "Prompt" section exactly, including reading config.local.json first for linkedinHandle, substackSubdomain, outputPath, and postsPerPull. Follow the "LinkedIn scrape gotchas", "LinkedIn absolute dates", and "Substack dates omit the year" sections. This requires the playwright-stats MCP server; if it is not available, stop and report rather than scraping another way. Do every step including step 5 (update lastRun) and step 6 (commit and push the ~/oat-data/stats repo).'
+PROMPT='Read /home/owen/dev/oat-tools/stats-scraper/prompt-template.md in full and carry out the instructions in its "Prompt" section exactly, including reading config.local.json first for substackSubdomain, outputPath, and postsPerPull. Pull Substack only: do not open, fetch or read any linkedin.com page. Follow the "Substack dates omit the year" section. This requires the playwright-stats MCP server; if it is not available, stop and report rather than scraping another way. Do every step including step 5 (update lastRun) and step 6 (commit and push the ~/oat-data/stats repo).'
 
 {
   echo "=== stats weekly pull $(date -Is) ==="

@@ -5,6 +5,10 @@
 #   GoatCounter      goatcounter_recent.py (stats API, 1 request; the full
 #                    pageview export stays in oat-analytics' daily CI, because
 #                    GoatCounter allows only one export an hour)
+#   LinkedIn         linkedin_exports.py import: moves LinkedIn analytics
+#                    exports Owen downloaded from ~/Downloads into
+#                    ~/oat-data/stats/linkedin/ (no network; nothing touches
+#                    LinkedIn), and alerts once when the newest is 7+ days old
 # The rebuild doesn't commit; the 04:00 job backs the data up once a day.
 # Logs: ~/.local/state/stats-scraper/logs/hourly-YYYY-MM-DD.log
 set -uo pipefail
@@ -26,6 +30,7 @@ rc=0
   python3 -I "$HERE/../github_traffic.py" || { echo "github traffic FAILED"; rc=1; }
   python3 -I "$HERE/../goatcounter_recent.py" || { echo "goatcounter FAILED"; rc=1; }
   python3 -I "$HERE/../fallacy_stats.py" worker || { echo "fallacy worker FAILED"; rc=1; }
+  python3 -I "$HERE/../linkedin_exports.py" import || { echo "linkedin exports FAILED"; rc=1; }
 } >>"$LOG" 2>&1
 "$HERE/stats-refresh-dashboard.sh" --no-commit || rc=1
 echo "=== done rc=$rc $(date -Is) ===" >>"$LOG"

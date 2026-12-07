@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # "Refresh now" on the dashboard: the free, API-only pulls, then a rebuild.
 # bin/dashboard-server.py (POST /refresh) runs it once per step (--step NAME)
-# in a background job, the six pulls at once and the rebuild after them,
+# in a background job, the seven steps at once and the rebuild after them,
 # holding the stats lock itself, so the
 # page can show each step's progress; it allows one refresh at a time and at
 # most one every 5 minutes. With no arguments it runs every step in order
-# (for use from a terminal). Never the LinkedIn/Substack pull.
-#   --step github|goatcounter|cws|vscode|fdworker|fdpypi|rebuild   run just that step
+# (for use from a terminal). Never the Substack pull, and nothing here
+# touches LinkedIn: its numbers come from exports Owen downloads by hand.
+#   --step github|goatcounter|cws|vscode|fdworker|fdpypi|linkedin|rebuild   run just that step
 #   GitHub traffic   github_traffic.py
 #   GoatCounter      goatcounter_recent.py --require-key (live counts; one
 #                    stats API request; a missing key counts as a failure)
@@ -21,6 +22,8 @@
 #   Fallacy Detector fallacy_stats.py pypi --force: pypistats + pypi.org;
 #     (PyPI)         same forced-pull rule (pypi.lastForcedRun), so the 04:20
 #                    pull still runs
+#   LinkedIn exports linkedin_exports.py import: picks up exports from
+#                    ~/Downloads (no network)
 # The rebuild doesn't commit; the 04:00 job backs the data up once a day.
 # Every pull runs even if an earlier one fails, the dashboard is rebuilt with
 # whatever succeeded, and the exit code is 1 if any pull failed. Failures are
@@ -31,8 +34,8 @@ ONLY=""
 case "${1:-}" in
   "") ;;
   --step) ONLY="${2:-}"
-    case "$ONLY" in github|goatcounter|cws|vscode|fdworker|fdpypi|rebuild) ;; *) echo "usage: $0 [--step github|goatcounter|cws|vscode|fdworker|fdpypi|rebuild]" >&2; exit 2 ;; esac ;;
-  *) echo "usage: $0 [--step github|goatcounter|cws|vscode|fdworker|fdpypi|rebuild]" >&2; exit 2 ;;
+    case "$ONLY" in github|goatcounter|cws|vscode|fdworker|fdpypi|linkedin|rebuild) ;; *) echo "usage: $0 [--step github|goatcounter|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;; esac ;;
+  *) echo "usage: $0 [--step github|goatcounter|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;;
 esac
 mkdir -p "$HOME/.local/state/stats-scraper"
 # The same lock as the hourly and 04:00 jobs: wait for one that's running.
@@ -66,6 +69,7 @@ step cws "Chrome Web Store" python3 -I "$HERE/../cws_stats.py" pull --force
 step vscode "Cheatsheets (VS Code stores)" python3 -I "$HERE/../vscode_stats.py" pull --force
 step fdworker "Fallacy Detector (Worker)" python3 -I "$HERE/../fallacy_stats.py" worker --require-token
 step fdpypi "Fallacy Detector (PyPI)" python3 -I "$HERE/../fallacy_stats.py" pypi --force
+step linkedin "LinkedIn exports" python3 -I "$HERE/../linkedin_exports.py" import
 step rebuild "Dashboard rebuild" "$HERE/stats-refresh-dashboard.sh" --no-commit
 echo "=== done rc=$rc $(date -Is) ===" >>"$LOG"
 find "$LOG_DIR" -name 'manual-*.log' -mtime +30 -delete 2>/dev/null || true

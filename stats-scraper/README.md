@@ -1,12 +1,18 @@
 # stats-scraper
 
-Pulls LinkedIn and Substack post performance into a single CSV, by driving a
-dedicated Playwright browser profile through your own analytics dashboards.
+Pulls Substack post performance into a single CSV, by driving a dedicated
+Playwright browser profile through your own analytics dashboard. LinkedIn
+numbers come from LinkedIn's own exports, downloaded by hand once a week (see
+[LinkedIn exports](#linkedin-exports)); nothing here opens linkedin.com.
 
 Part of `oat-tools`. Feeds post-level metrics into the Ghost Tracker workflow
 so OAT publishing decisions run on real numbers instead of vibes.
 
 ## Why this approach
+
+*(Since 2026-12-07 this applies to Substack only. LinkedIn's user agreement
+bans scraping and automated access, even of your own analytics, so LinkedIn
+moved to its Export button.)*
 
 There are off-the-shelf LinkedIn scraper MCPs, and they all work by taking your
 session cookies. That puts the account itself at risk, and it violates
@@ -24,7 +30,8 @@ The tradeoff is fragility — see [Limits](#limits).
 
 - `@playwright/mcp` installed globally: `npm i -g @playwright/mcp`
   (provides the `playwright-mcp` binary — **not** `mcp-server-playwright`)
-- A LinkedIn account and a Substack publication you own
+- A Substack publication you own (and, for the LinkedIn panel, a LinkedIn
+  account to export from by hand)
 
 ## Setup (one-time)
 
@@ -56,14 +63,15 @@ The tradeoff is fragility — see [Limits](#limits).
    point of the tool.
 
 2. **Save your settings.** Copy `config.example.json` to `config.local.json`
-   and fill in your LinkedIn handle, Substack subdomain, and output path. The
+   and fill in your Substack subdomain and output path (the LinkedIn handle
+   is no longer used). The
    prompt reads this file, so you never re-enter them.
 
    `config.local.json` is gitignored — this repo is public, and `outputPath`
    points at your own performance data.
 
-3. **Log in once.** Start the server and manually log into LinkedIn and
-   Substack in the browser window it opens. The session persists in the profile
+3. **Log in once.** Start the server and manually log into Substack in the
+   browser window it opens (not LinkedIn: nothing here visits it any more). The session persists in the profile
    directory, so you only do this once (until the platforms expire it).
 
 4. **Never point this profile at your everyday Chrome profile.** Isolation is
@@ -123,9 +131,10 @@ step: GitHub traffic, GoatCounter, Chrome Web Store
 (`cws_stats.py pull --force`), the VS Code stores
 (`vscode_stats.py pull --force`), and Fallacy Detector's Worker stats and
 PyPI numbers (`fallacy_stats.py worker --require-token`, `fallacy_stats.py
-pypi --force`) at the same time, then a rebuild without committing once all
-six have finished. A failed
-step doesn't stop the others. It never runs the LinkedIn/Substack pull.
+pypi --force`) and the LinkedIn export import (`linkedin_exports.py import`)
+at the same time, then a rebuild without committing once all seven have
+finished. A failed step doesn't stop the others. It never runs the Substack
+pull, and nothing in it contacts LinkedIn.
 `GET /refresh/status` returns each step's state (waiting, running, done,
 failed with the error); the page polls it about once a second and shows a
 checklist under the button, reloads when every step is done, and leaves the
@@ -148,11 +157,11 @@ The five jobs' systemd user units live in [`systemd/`](systemd/):
 
 | Timer | When | Runs |
 |---|---|---|
-| `stats-hourly.timer` | hourly, first 10 min | `bin/stats-hourly.sh`: `github_traffic.py` + `goatcounter_recent.py` + `fallacy_stats.py worker`, then rebuild the dashboard (no commit) |
+| `stats-hourly.timer` | hourly, first 10 min | `bin/stats-hourly.sh`: `github_traffic.py` + `goatcounter_recent.py` + `fallacy_stats.py worker` + `linkedin_exports.py import`, then rebuild the dashboard (no commit) |
 | `stats-dashboard.timer` | daily 04:00 | `bin/stats-refresh-dashboard.sh --with-cws`: Chrome Web Store pull, rebuild, back up (commit) |
 | `stats-vscode.timer` | daily 04:15 | `bin/stats-vscode-pull.sh`: OAT Cheatsheets counts from the VS Code Marketplace and Open VSX (no rebuild; the next hourly one shows it) |
 | `stats-fallacy-pypi.timer` | daily 04:20 | `bin/stats-fallacy-pypi-pull.sh`: Fallacy Detector PyPI downloads and version (no rebuild) |
-| `stats-weekly-pull.timer` | Sun 03:00 | `bin/stats-weekly-pull.sh` (LinkedIn + Substack, then Chrome Web Store) |
+| `stats-weekly-pull.timer` | Sun 03:00 | `bin/stats-weekly-pull.sh` (Substack, then Chrome Web Store; LinkedIn until 2026-12-07) |
 
 None of the hourly or daily jobs use Claude; only the Sunday pull does. A
 shared lock (`~/.local/state/stats-scraper/stats.lock`) keeps the jobs from
@@ -169,7 +178,7 @@ Why these intervals (checked 2026-11-27):
 | VS Code Marketplace, Open VSX | public, unauthenticated | 1 request each a day, plus each Refresh now |
 | Fallacy Detector Worker `/stats` | my own Worker, no Anthropic cost | 1 a run (hourly, plus each Refresh now) |
 | pypistats.org | rate-limited, asks clients to be gentle (it answered 429 to a first request on 2026-12-04) | 1 a day, plus each Refresh now; a 429 waits 60 s before retrying |
-| LinkedIn (browser) | automated-access detection | weekly, unchanged (see "Cadence" in `prompt-template.md`) |
+| LinkedIn | user agreement bans scraping and automated access | none: you export by hand, weekly; the hourly job only reads files in Downloads |
 
 The units use `%h` (your home directory), so this repo must be at
 `~/dev/oat-tools`. Install and start them:
@@ -188,7 +197,7 @@ The scripts also expect, from the rest of this README: `gh` logged in; the
 `oat-stats` repo cloned at `~/oat-data/stats` and `oat-analytics` at
 `~/dev/oat-analytics`; `config.local.json` (Setup above); and, for the weekly
 pull only, the `claude` CLI with the `playwright-stats` MCP server and a
-LinkedIn + Substack login in its browser profile. Edit a unit here, then
+Substack login in its browser profile. Edit a unit here, then
 repeat the `cp` and `daemon-reload` lines.
 
 ### Automated schedule (set up 2026-11-23)
@@ -222,7 +231,7 @@ lets Sunday's run go ahead unless an unforced pull happened Friday or
 Saturday; a forced manual pull never moves the guard's clock (it's recorded
 as `lastForcedRun`). Logs:
 `~/.local/state/stats-scraper/logs/` (outside the data repo, so they're never
-committed); failures also append to `failures.log` there. If LinkedIn's login
+committed); failures also append to `failures.log` there. If the Substack login
 expires, an unattended run fails — re-log into the isolated profile and the
 next run recovers.
 
@@ -247,8 +256,8 @@ to point it elsewhere).
 **Rebuilt hourly; backed up nightly.** GitHub traffic and the live site
 visitor counts refresh **hourly** (`stats-hourly.timer`), the Chrome Web Store
 **daily at 04:00**, the full site pageview log **daily** (oat-analytics' CI
-export, 03:17 plus a catch-up), and LinkedIn + Substack **weekly** (LinkedIn's
-account-safety limit). Every run goes through
+export, 03:17 plus a catch-up), Substack **weekly**, and LinkedIn whenever you
+download an export (picked up within the hour). Every run goes through
 [`bin/stats-refresh-dashboard.sh`](bin/stats-refresh-dashboard.sh), which
 fetches the latest pageviews from `oat-analytics`'s remote (read-only `git show
 origin/main:…` into a temp file — never touches that repo's working tree) and
@@ -256,8 +265,8 @@ regenerates. The hourly run passes `--no-commit`; the 04:00 run commits **only
 if the data changed** (the dashboard plus the GitHub traffic CSVs,
 `github-actions-clones.csv`, `goatcounter-recent.json` and `cws/`, which
 nothing else backs up), so that's at most one backup commit a day. The weekly
-LinkedIn/Substack pull calls the same script at the end, so a fresh scrape
-shows up immediately too.
+Substack pull calls the same script at the end, so a fresh scrape shows up
+immediately too.
 
 **Each panel says how fresh it is**: "updated <time> · <age> · <cadence>",
 where the time is when that source last refreshed (the file's write time, or
@@ -362,9 +371,9 @@ python3 cws_stats.py sign-in    # once: opens the browser, saves the refresh tok
 
 **Schedule.** Daily: the 04:00 dashboard job runs it
 (`stats-refresh-dashboard.sh --with-cws`), and on Sunday
-`bin/stats-weekly-pull.sh` runs it at 03:00 after the LinkedIn/Substack pull.
+`bin/stats-weekly-pull.sh` runs it at 03:00 after the Substack pull.
 The guard (`pull_guard.py`) is 1 day on `cws.lastRun`, so it pulls once a day
-and Sunday's 04:00 call skips. (LinkedIn's guard stays at 3 days.) `--force` ignores it and is recorded as `cws.lastForcedRun`,
+and Sunday's 04:00 call skips. (The Substack pull's guard, still named "linkedin", stays at 3 days.) `--force` ignores it and is recorded as `cws.lastForcedRun`,
 so it doesn't move the clock. `--dry-run [--today YYYY-MM-DD]` shows what a
 run would do without signing in or writing anything. A failure goes to `failures.log` as `cws pull FAILED`,
 and the dashboard flags it on the Chrome Web Store panel. The script retries
@@ -457,9 +466,56 @@ turned-away checks, PyPI downloads, visits to `/tools/fallacy-detector/`
 (counted from the site's GoatCounter export, with no extra calls) and the
 PyPI version. Spend turns amber at 50% of its cap and red at 80%.
 
+## LinkedIn exports
+
+LinkedIn's numbers come from files you download from LinkedIn yourself. Once
+a week:
+
+1. On LinkedIn, open **Analytics** (your profile's analytics, the
+   "Content" tab: linkedin.com/analytics/creator/content/).
+2. Pick **Past 365 days** (or at least the past 28) and press **Export**.
+   LinkedIn downloads an .xlsx to `~/Downloads`.
+3. Optional: for a single post's own numbers (members reached, reactions,
+   comments, to date), open the post's **View analytics** page and press
+   **Export** there too.
+
+That's all. `linkedin_exports.py import` runs hourly (and as a step of
+Refresh now): it looks in `~/Downloads` for spreadsheets that read as a
+LinkedIn content or post export, moves them to `~/oat-data/stats/linkedin/`,
+and leaves every other file alone. A second download of a file it already
+has is removed from Downloads; nothing is ever deleted from the linkedin
+folder. `imported.json` there keeps each file's download day, which is the
+date a post export's numbers are "as of".
+
+The LinkedIn panel reads every file in that folder on each rebuild:
+
+- **This week** is a real 7-day impression count from the content export's
+  daily series, up to the newest export's last day. Only the unbroken stretch
+  of export ranges counts, so a gap between exports isn't read as zero.
+- **Impressions to date** and the per-post list come from the newest export's
+  top-posts table. A post published before the export's date range is left
+  out (its number in that export isn't to date) and the panel says how many.
+  A post's own export beats the content export for the same day.
+- **New posts** shows each post's impressions at the export nearest its 7th
+  day (within 5 days), so it fills in as you keep exporting weekly.
+- Scraped rows in `stats-log.csv` from before 2026-12-07 stay as history and
+  supply post titles (the exports have none, so a new post shows as "Post of
+  <date>").
+
+When the newest export is more than 7 days old the panel says so, and
+`failures.log` gets one "linkedin export STALE" line with a desktop
+notification, once per lapse (like the other stale notices).
+
+Check how a real file reads, without importing it:
+
+```bash
+python3 -I linkedin_exports.py inspect ~/Downloads/<file>.xlsx
+python3 -I linkedin_exports.py status
+```
+
 ## Limits
 
-**LinkedIn's feed actively resists straightforward scraping.** Post cards live
+**(History, LinkedIn is no longer scraped.) LinkedIn's feed actively resists straightforward scraping.** Post cards live
 in shadow DOM, and the feed unmounts off-screen posts as you scroll — so a
 single DOM read silently *undercounts*, returning a partial set with no error.
 Getting a complete, correctly ordered list requires incremental scrolling with
@@ -492,8 +548,9 @@ after 0.0.40. Since this runs a globally installed binary rather than
 | `goatcounter_recent.py` | Hourly OAT site visitor counts from GoatCounter's stats API (see [Live site counts](#live-site-counts)) |
 | `vscode_stats.py` | Daily OAT Cheatsheets installs from the VS Code Marketplace and Open VSX (see [VS Code extension](#vs-code-extension-oat-cheatsheets)) |
 | `fallacy_stats.py` | Fallacy Detector: the demo Worker's `/stats` hourly and PyPI daily (see [Fallacy Detector](#fallacy-detector)) |
+| `linkedin_exports.py` | Moves LinkedIn exports from Downloads into `~/oat-data/stats/linkedin/` and reads them for the dashboard (see [LinkedIn exports](#linkedin-exports)) |
 | `testdata/` | Saved store answers the tests parse |
 | `tests/test_dashboard_page.py` | Builds the dashboard from fixtures in a temp dir and runs `node --check` on its inline script (needs node). All tests: `python3 -m unittest discover` |
-| `pull_guard.py` | Cadence guard: 3 days for LinkedIn/Substack, 1 day for the Chrome Web Store, the VS Code stores and PyPI |
+| `pull_guard.py` | Cadence guard: 3 days for the Substack pull (still named "linkedin"), 1 day for the Chrome Web Store, the VS Code stores and PyPI |
 
 Results live outside the repo at the configured `outputPath`.
