@@ -384,6 +384,14 @@ test('Citation Capture bookmarklet page is copied through, plus the tags every p
   assert.strictEqual(page.replace(added, '').replace(counter, ''), original, 'nothing else changed');
   assert.ok(read(out, 'sitemap.xml').includes('<loc>https://owensappliedthinking.com/tools/citation-capture/</loc>'));
 
+  // Step 2's try-it links go only to CourtListener, the one source checked on live pages,
+  // and open in a new tab so the install page stays open.
+  const tryLinks = [...page.matchAll(/<a href="(https:[^"]+)"([^>]*)>/g)];
+  assert.strictEqual(tryLinks.length, 2);
+  for (const [, href, rest] of tryLinks) {
+    assert.match(href, /^https:\/\/www\.courtlistener\.com\/opinion\/\d+\/[a-z-]+\/$/);
+    assert.ok(rest.includes('target="_blank" rel="noopener"'));
+  }
   // Not listed until Owen says so.
   assert.ok(!read(out, 'tools/index.html').includes('citation-capture'), 'not on Free tools');
   assert.ok(!read(out, 'about/index.html').includes('citation-capture'), 'not on About');

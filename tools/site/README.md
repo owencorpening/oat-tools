@@ -78,13 +78,14 @@ The site is OAT with three parts under it (2026-11-22):
   static page, kept in `static/tools/citation-capture/index.html` and copied
   through the same way. It is citation-capture's `docs/bookmarklet.html` plus
   three head lines (the share description, the OAT favicon and touch icon)
-  and a link from the footer to the OAT home page. The demo video's end card
+  and a link from the footer to the OAT home page, plus two "try it" case
+  links on CourtListener in step 2 (with an `ol a` colour rule). The demo video's end card
   points here (citation-capture issue #9). Not in the Free tools list until
   Owen says so. Its preview card is oat-assets'
   `brand/citation-capture/exports/og-image-1200x630.png`, copied as
   `brand/citation-capture-og.png`. To update it after rebuilding the
   bookmarklet (`node tools/build-bookmarklet.js` in citation-capture), copy
-  `docs/bookmarklet.html` over the page again and put those four changes back.
+  `docs/bookmarklet.html` over the page again and put those changes back.
 - Products (`/products/`): "Coming soon" until a product is ready.
 - About (`/about/`) and `404.html`.
 
