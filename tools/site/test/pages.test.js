@@ -335,7 +335,9 @@ test('offprint is copied through unchanged, plus a canonical link, link-preview 
 
 test('Fallacy Detector is copied through with its Worker set, plus the tags every page gets and a Free tools entry', async () => {
   const original = fs.readFileSync(path.join(__dirname, '..', 'static', 'tools', 'fallacy-detector', 'index.html'), 'utf8');
-  assert.ok(original.includes('const WORKER_URL="https://fallacy-detector.owencorpening.workers.dev";'), 'points at the deployed Worker');
+  assert.ok(original.includes('const ANALYZE_URL="https://fallacy-detector.owencorpening.workers.dev/analyze";'), 'points at the deployed Worker');
+  // Google reads a bare path in a script as a link on the site: that made /analyze a 404 in Search Console.
+  assert.ok(!/[\s"'`(]\/analyze/.test(original), 'no bare /analyze path for Google to follow');
   assert.ok(!original.includes('YOUR-SUBDOMAIN'), 'no placeholder address');
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat' });
