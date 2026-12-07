@@ -32,9 +32,11 @@ CLI (used by step 0 and step 5 of prompt-template.md):
 """
 import argparse
 import datetime as dt
+import fcntl
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 CONFIG = Path(__file__).resolve().parent / "config.local.json"
@@ -71,13 +73,32 @@ def check(cfg, pull, today):
 
 
 def record(pull, today, force, config=CONFIG):
-    """Write today's date to the clock, or to lastForcedRun when forced."""
+    """Write today's date to the clock, or to lastForcedRun when forced.
+
+    Refresh now runs the cws, vscode and pypi pulls at the same time, and
+    each one records here. So the read-change-write holds a lock on a file
+    beside the config (config.local.json.lock), and each writer uses its own
+    temp file: with one shared .tmp name, one writer's rename could take the
+    file out from under another (FileNotFoundError), and an unlocked
+    read-change-write could drop another pull's date.
+    """
     config = Path(config)
-    cfg = load(config)
-    _section(cfg, pull)["lastForcedRun" if force else "lastRun"] = today.isoformat()
-    tmp = config.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(cfg, indent=2) + "\n")
-    os.replace(tmp, config)
+    with open(config.with_name(config.name + ".lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        cfg = load(config)
+        _section(cfg, pull)["lastForcedRun" if force else "lastRun"] = today.isoformat()
+        fd, tmp = tempfile.mkstemp(dir=config.parent, prefix=config.name + ".", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(json.dumps(cfg, indent=2) + "\n")
+            os.chmod(tmp, config.stat().st_mode & 0o777)
+            os.replace(tmp, config)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
+            raise
 
 
 def main(argv=None):

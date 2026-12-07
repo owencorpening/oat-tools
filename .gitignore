@@ -11,4 +11,5 @@ worker/.wrangler/
 
 # stats-scraper: local settings + generated reports
 stats-scraper/config.local.json
+stats-scraper/config.local.json.*
 stats-scraper/*.csv

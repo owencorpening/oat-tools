@@ -1,6 +1,7 @@
 """Tests for pull_guard.py. Run: python3 -m unittest test_pull_guard (in stats-scraper/)."""
 import datetime as dt
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,6 +77,30 @@ class Record(unittest.TestCase):
         cfg = json.loads(self.cfg.read_text())
         self.assertEqual(cfg["lastRun"], "2026-11-29")
         self.assertEqual(cfg["cws"]["lastRun"], "2026-11-22")
+
+    def test_parallel_records_all_land(self):
+        # Refresh now runs cws, vscode and pypi at once; each records here.
+        import multiprocessing as mp
+        jobs = [("cws", True), ("vscode", True), ("pypi", True), ("linkedin", False)] * 5
+        ctx = mp.get_context("fork")
+        procs = [ctx.Process(target=pull_guard.record, args=(p, SUNDAY, f, self.cfg)) for p, f in jobs]
+        for pr in procs:
+            pr.start()
+        for pr in procs:
+            pr.join()
+        self.assertEqual([pr.exitcode for pr in procs], [0] * len(procs))
+        cfg = json.loads(self.cfg.read_text())
+        self.assertEqual(cfg["lastRun"], SUNDAY.isoformat())
+        for pull in ("cws", "vscode", "pypi"):
+            self.assertEqual(cfg[pull]["lastForcedRun"], SUNDAY.isoformat())
+        self.assertEqual(cfg["cws"]["lastRun"], "2026-11-22")
+        left = sorted(p.name for p in self.cfg.parent.iterdir())
+        self.assertEqual(left, ["config.local.json", "config.local.json.lock"])
+
+    def test_keeps_file_mode(self):
+        os.chmod(self.cfg, 0o600)
+        pull_guard.record("cws", SUNDAY, True, self.cfg)
+        self.assertEqual(self.cfg.stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":
