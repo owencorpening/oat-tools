@@ -105,3 +105,9 @@ Tested 2026-12-01: `triage.sh` against real runs (riffkit 46727589782 and
 with a stub `gh`: infra re-runs the failed jobs on attempt 1 and not on
 attempt 2; `cannot_fix` with `LOGS=none` opens an issue and reverts nothing;
 `cannot_fix` with a log still reverts.
+
+Tested 2026-12-07: job logs are fetched with `curl`, not `gh api`, and colour
+codes are stripped. Newer `gh` refuses to print a body with terminal escape
+sequences, so every oat-analytics log came back "unavailable" (oat-tools#76).
+oat-analytics 47906138670: `logs=none` before, `logs=ok` after, with the
+GoatCounter 404 in `log.txt`. Draftsman 45689236786: log still collected.

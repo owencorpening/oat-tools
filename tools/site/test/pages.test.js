@@ -392,6 +392,16 @@ test('Citation Capture bookmarklet page is copied through, plus the tags every p
     assert.match(href, /^https:\/\/www\.courtlistener\.com\/opinion\/\d+\/[a-z-]+\/$/);
     assert.ok(rest.includes('target="_blank" rel="noopener"'));
   }
+  // The demo video: a plain <video>, nothing that plays or loads on its own.
+  const video = original.match(/<video [^>]*>/);
+  assert.ok(video, 'has the demo video');
+  for (const a of ['controls', 'playsinline', 'preload="none"', 'poster="demo-poster.jpg"']) assert.ok(video[0].includes(a), `video has ${a}`);
+  assert.ok(!/autoplay|<iframe|youtube/i.test(original), 'no autoplay, no embed');
+  assert.ok(original.includes('<figcaption>One click on a case page copies the Bluebook citation.</figcaption>'));
+  for (const f of ['demo.mp4', 'demo-poster.jpg']) {
+    assert.ok(fs.readFileSync(path.join(out, 'tools/citation-capture', f)).equals(fs.readFileSync(path.join(__dirname, '..', 'static', 'tools', 'citation-capture', f))), `${f} copied through`);
+  }
+
   // Not listed until Owen says so.
   assert.ok(!read(out, 'tools/index.html').includes('citation-capture'), 'not on Free tools');
   assert.ok(!read(out, 'about/index.html').includes('citation-capture'), 'not on About');

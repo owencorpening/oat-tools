@@ -18,6 +18,7 @@
 #   revert-fix  the fixer's own fix commit failed: revert it and its suspects
 set -euo pipefail
 : "${REPO:?}" "${RUN_ID:?}" "${CTX:?}"
+: "${GH_TOKEN:=$(gh auth token 2>/dev/null || true)}"   # for curl; run locally, gh's own token
 mkdir -p "$CTX"
 out() { echo "$1=$2"; [ -n "${GITHUB_OUTPUT:-}" ] && echo "$1=$2" >>"$GITHUB_OUTPUT"; return 0; }
 note() { printf '%s\n' "$*" >>"$CTX/triage.md"; }
@@ -90,9 +91,20 @@ while IFS=$'\t' read -r jid jname; do
     got=0
     for wait in 0 10 20 30; do
       sleep "$wait"
-      if gh api "repos/$REPO/actions/jobs/$jid/logs" >"$CTX/job.log" 2>"$CTX/job.err"; then got=1; break; fi
+      # curl, not gh api: newer gh refuses to print a body with terminal escape
+      # sequences (most Actions logs have colour codes), and older gh doesn't
+      # know --allow-escape-sequences. That refusal made every oat-analytics
+      # log "unavailable" on 2026-12-06 and 12-07 (oat-tools#76). curl drops
+      # the Authorization header on the redirect to the signed log URL.
+      if curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+           -H "Accept: application/vnd.github+json" \
+           "https://api.github.com/repos/$REPO/actions/jobs/$jid/logs" \
+           >"$CTX/job.log" 2>"$CTX/job.err"; then got=1; break; fi
     done
-    if [ $got = 1 ]; then tail -n 300 "$CTX/job.log"; else echo "(log unavailable: $(head -c 300 "$CTX/job.err"))"; fi
+    # Strip colour codes (and the BOM on the first line) for Claude and the
+    # "did it leave a log" check below.
+    if [ $got = 1 ]; then tail -n 300 "$CTX/job.log" | sed -E $'s/\x1b\\[[0-9;]*[A-Za-z]//g; s/^\xef\xbb\xbf//'
+    else echo "(log unavailable: $(head -c 300 "$CTX/job.err"))"; fi
     rm -f "$CTX/job.log" "$CTX/job.err"
     echo; } >>"$CTX/log.txt"
 done
