@@ -11,7 +11,7 @@
  *
  * Usage:
  *   node blockiness-report.js <file-or-directory> [--json] [--pullquote-marker=">>"]
- *     [--classify-lists] [--model=claude-sonnet-5]
+ *     [--classify-lists] [--model=claude-sonnet-5] [--image-gaps [--limit=800]]
  *
  * Exit behavior: prints a human-readable report by default; --json emits
  * machine-readable output suitable for piping into the VS Code extension
@@ -98,7 +98,8 @@ function classifyBlock(raw, pullquoteMarker = DEFAULT_PULLQUOTE_MARKER) {
   if (/^<figure[\s>]/i.test(firstLine) || /^<img[\s>]/i.test(firstLine)) {
     return /oat-pullquote/i.test(raw) ? 'pullquote' : 'image';
   }
-  if (/^!\[.*?\]\(.*?\)/.test(firstLine)) return 'image';
+  // Substack-exported images are wrapped in a link: [![alt](img)](href).
+  if (/^\[?!\[.*?\]\(.*?\)/.test(firstLine)) return 'image';
   if (/^\|.*\|/.test(firstLine) && /^\|[\s:-]+\|/.test(raw.split('\n')[1] || '')) return 'table';
   if (/^>/.test(firstLine) && !firstLine.startsWith(pullquoteMarker)) return 'blockquote';
   if (firstLine.startsWith(pullquoteMarker)) return 'pullquote';
@@ -224,6 +225,100 @@ function scoreFile(markdown, filePath, pullquoteMarker) {
   };
 }
 
+// ---- Image gaps (--image-gaps) ------------------------------------------------
+
+// The longest stretch of words with no image, chart or figure. Unlike the
+// blockiness score, only an image breaks a run: headings, lists, tables,
+// blockquotes and rules are text, and a pull quote neither breaks a run nor
+// adds words (it repeats words already counted). An image inside a
+// blockquote, or a block that holds an image on any line, counts as an image.
+
+function stripFrontMatter(markdown) {
+  return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+}
+
+function blockHasImage(raw) {
+  if (/oat-pullquote/i.test(raw)) return false;
+  if (/<img[\s>]/i.test(raw)) return true;
+  return raw.split('\n').some((line) => /^\s*(>\s*)*\[?!\[[^\]]*\]\(/.test(line));
+}
+
+function headingText(raw) {
+  return raw.split('\n')[0].replace(/^#{1,6}\s+/, '').replace(/[*_`]/g, '').trim();
+}
+
+// Counts only tokens with a letter or digit in them, so dashes, bullets,
+// table pipes and emoji don't count as words.
+function countRealWords(raw) {
+  return raw
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .split(/\s+/)
+    .filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+}
+
+function imageGapsForFile(markdown, filePath) {
+  const blocks = parseBlocks(stripFrontMatter(markdown));
+  const runs = [];
+  let images = 0;
+  let totalWords = 0;
+  let section = null;
+  let run = { words: 0, startLine: null, section: null, firstHeading: null };
+
+  const closeRun = () => {
+    if (run.words > 0) runs.push(run);
+    run = { words: 0, startLine: null, section, firstHeading: null };
+  };
+
+  for (const block of blocks) {
+    if (block.type === 'pullquote') continue;
+    if (block.type === 'image' || blockHasImage(block.raw)) {
+      images += 1;
+      closeRun();
+      continue;
+    }
+    const words = countRealWords(block.raw);
+    if (block.type === 'heading') {
+      section = headingText(block.raw);
+      if (!run.firstHeading) run.firstHeading = section;
+    }
+    if (run.startLine === null) {
+      run.startLine = block.startLine;
+      run.section = section;
+    }
+    run.words += words;
+    totalWords += words;
+  }
+  closeRun();
+
+  runs.sort((a, b) => b.words - a.words);
+  const longest = runs[0] || { words: 0, startLine: null, section: null, firstHeading: null };
+  return {
+    file: filePath,
+    totalWords,
+    images,
+    longestImageFreeRun: longest.words,
+    runStartLine: longest.startLine,
+    runSection: longest.firstHeading || longest.section || '(start)',
+    runs: runs.map((r) => r.words),
+  };
+}
+
+function renderImageGapReport(results, limit) {
+  const sorted = [...results].sort((a, b) => b.longestImageFreeRun - a.longestImageFreeRun);
+  const lines = ['', `IMAGE-GAP REPORT (longest run of words with no image; limit ${limit})`, '='.repeat(60)];
+  for (const r of sorted) {
+    const flag = r.longestImageFreeRun > limit ? 'OVER ' : '     ';
+    lines.push(`${flag}${String(r.longestImageFreeRun).padStart(5)} words  ${String(r.images).padStart(3)} images  ${String(r.totalWords).padStart(5)} total  ${r.file}`);
+    lines.push(`       starts ~line ${r.runStartLine}, section: ${r.runSection}`);
+  }
+  const over = sorted.filter((r) => r.longestImageFreeRun > limit).length;
+  lines.push('-'.repeat(60));
+  lines.push(`${over} of ${sorted.length} file(s) have an image-free run over ${limit} words.`);
+  lines.push('');
+  return lines.join('\n');
+}
+
 // ---- Bullet list classification (opt-in, --classify-lists) ----------------
 
 // Gathers, for every 'list' block: the preceding block's raw text (context
@@ -346,7 +441,7 @@ async function main() {
   const model = modelArg ? modelArg.split('=')[1] : 'claude-sonnet-5';
 
   if (!target) {
-    console.error('Usage: node blockiness-report.js <file-or-directory> [--json] [--pullquote-marker=">>"] [--classify-lists] [--model=claude-sonnet-5]');
+    console.error('Usage: node blockiness-report.js <file-or-directory> [--json] [--pullquote-marker=">>"] [--classify-lists] [--model=claude-sonnet-5] [--image-gaps [--limit=800]]');
     process.exit(1);
   }
 
@@ -354,6 +449,14 @@ async function main() {
   if (files.length === 0) {
     console.error(`No markdown files found at: ${target}`);
     process.exit(1);
+  }
+
+  if (args.includes('--image-gaps')) {
+    const limitArg = args.find((a) => a.startsWith('--limit='));
+    const limit = limitArg ? Number(limitArg.split('=')[1]) : 800;
+    const gaps = files.map((f) => imageGapsForFile(fs.readFileSync(f, 'utf8'), f));
+    console.log(jsonOutput ? JSON.stringify(gaps, null, 2) : renderImageGapReport(gaps, limit));
+    return;
   }
 
   const results = files.map((f) => scoreFile(fs.readFileSync(f, 'utf8'), f, pullquoteMarker));
@@ -381,6 +484,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  scoreFile, parseBlocks, classifyBlock, collectMarkdownFiles,
+  scoreFile, parseBlocks, classifyBlock, collectMarkdownFiles, imageGapsForFile,
   findListBlocksWithContext, classifyListsInFile
 };
