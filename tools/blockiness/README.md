@@ -2,7 +2,9 @@
 
 Scores markdown articles for "text-blockiness" — how much unbroken prose sits
 between visual breaks (headings, images, tables, blockquotes, code fences,
-horizontal rules, or existing pullquotes).
+horizontal rules, collapsed `<details>` blocks, or existing pullquotes). A
+`<details>` block counts as one break and adds none of its words to a run,
+since readers see only its summary line until they open it.
 
 Purpose: triage a backlog of published articles to find which ones would
 benefit most from pullquotes, before reprocessing everything.

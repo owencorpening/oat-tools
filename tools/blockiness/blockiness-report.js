@@ -41,8 +41,8 @@ const WORDS_PER_MINUTE = 200; // rough reading-speed constant, informational onl
 /**
  * Splits raw markdown into blocks on blank-line boundaries, then classifies
  * each block. A "break" block is anything that visually interrupts a wall
- * of text: headings, images, tables, blockquotes, code fences, hr, or an
- * existing pullquote marker. Everything else with real word content is a
+ * of text: headings, images, tables, blockquotes, code fences, hr, a
+ * collapsed <details> block, or an existing pullquote marker. Everything else with real word content is a
  * "text" block.
  */
 function parseBlocks(markdown) {
@@ -50,10 +50,28 @@ function parseBlocks(markdown) {
   const blocks = [];
   let lineCursor = 1;
 
+  // A <details> block is collapsed on the page: readers see its <summary>
+  // line until they open it. Gather everything from <details> to
+  // </details> into one block and count it as a break, not as prose.
+  let details = null;
+
   for (const raw of rawBlocks) {
     const lineCount = raw.split('\n').length;
     const startLine = lineCursor;
     lineCursor += lineCount + 1; // +1 for the blank line separator
+
+    if (!details && /^<details[\s>]/i.test(raw)) {
+      details = { raw, startLine };
+    } else if (details) {
+      details.raw += '\n\n' + raw;
+    }
+    if (details) {
+      if (/<\/details>\s*$/i.test(raw)) {
+        blocks.push({ raw: details.raw, startLine: details.startLine, type: 'details', wordCount: countWords(details.raw) });
+        details = null;
+      }
+      continue;
+    }
 
     blocks.push({
       raw,
@@ -61,6 +79,10 @@ function parseBlocks(markdown) {
       type: classifyBlock(raw),
       wordCount: countWords(raw),
     });
+  }
+  // An unclosed <details> runs to the end of the file; still collapsed.
+  if (details) {
+    blocks.push({ raw: details.raw, startLine: details.startLine, type: 'details', wordCount: countWords(details.raw) });
   }
   return blocks;
 }
@@ -116,7 +138,7 @@ function countWords(raw) {
 // A block counts as a "break" for blockiness purposes if it's anything
 // other than plain text or a list (lists are dense but don't visually
 // break up prose the way an image/table/heading/pullquote does).
-const BREAK_TYPES = new Set(['heading', 'image', 'table', 'blockquote', 'pullquote', 'code', 'hr']);
+const BREAK_TYPES = new Set(['heading', 'image', 'table', 'blockquote', 'pullquote', 'code', 'hr', 'details']);
 
 // ---- Scoring ---------------------------------------------------------------
 
