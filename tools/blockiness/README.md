@@ -50,3 +50,20 @@ Override the model (default `claude-sonnet-5`):
 ```bash
 npm run report:blockiness -- path/to/article.md --classify-lists --model=claude-opus-5
 ```
+
+## Image gaps (opt-in)
+
+```bash
+npm run report:blockiness -- path/to/articles --image-gaps [--limit=800] [--json]
+```
+
+A separate measure: the longest stretch of words with no image, chart or
+figure, per file, and the section where it starts. Only an image ends a
+stretch. Headings, lists, tables, blockquotes and rules count as text, and a
+pull quote neither ends a stretch nor adds words (it repeats words already
+counted). Front matter is skipped. Files with a stretch over `--limit` words
+(default 800) are marked `OVER`. With `--json`, each file also lists every
+stretch's length.
+
+Images are `<img>` tags (other than `oat-pullquote`), Markdown `![]()`, and
+Substack's linked form `[![]()](...)`, including one inside a blockquote.
