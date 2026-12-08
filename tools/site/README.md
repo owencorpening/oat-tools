@@ -78,7 +78,8 @@ The site is OAT with three parts under it (2026-11-22):
   static page, kept in `static/tools/citation-capture/index.html` and copied
   through the same way. It is citation-capture's `docs/bookmarklet.html` plus
   three head lines (the share description, the OAT favicon and touch icon)
-  and a link from the footer to the OAT home page, plus two "try it" case
+  and a link from the footer to the OAT home page, the footer's support line
+  (see below), plus two "try it" case
   links on CourtListener in step 2 (with an `ol a` colour rule). The demo video's end card
   points here (citation-capture issue #9). Not in the Free tools list until
   Owen says so. Its preview card is oat-assets'
@@ -88,6 +89,15 @@ The site is OAT with three parts under it (2026-11-22):
   `docs/bookmarklet.html` over the page again and put those changes back.
 - Products (`/products/`): "Coming soon" until a product is ready.
 - About (`/about/`) and `404.html`.
+
+Support line (Owen, 2026-12-08): each tool page, and the Free tools list,
+ends with "If <tool> is useful to you, you can buy me a coffee", linking to
+buymeacoffee.com/owencorpening, the same wording as the line at the end of
+his articles. The generated pages get it from `supportLine()` in
+`lib/writeSite.js`; the three static pages (offprint, Fallacy Detector,
+Citation Capture) carry it in their own footers, so put it back when one of
+them is replaced with a new export or copy. Privacy pages, Draftsman and
+OAT stats don't carry it.
 
 Every page has the menu Writing · Free tools · Products · About. Pages inside
 a section have a breadcrumb band under the header (OAT › Writing › Water).

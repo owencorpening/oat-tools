@@ -74,6 +74,13 @@ const NAV = [['writing', 'Writing', 'writing/'], ['tools', 'Free tools', 'tools/
 // Never add new wording here; change oat-standards first.
 const SUBSTACK_URL = 'https://owencorpening.substack.com/';
 const LINKEDIN_URL = 'https://www.linkedin.com/in/owencorpening/';
+// Support line under each tool (Owen, 2026-12-08). Same wording and link as
+// the line at the end of his articles ("If my work is useful to you, you can
+// buy me a coffee."). The static tool pages carry it in their own footers.
+const COFFEE_URL = 'https://buymeacoffee.com/owencorpening';
+function supportLine(what) {
+  return `<p class="support">If ${what} is useful to you, you can <a href="${COFFEE_URL}">buy me a coffee</a>.</p>`;
+}
 // Free tools: listed on /tools/, on About and counted on the home page.
 // Wording as on the About page before 2026-11-22 (see above).
 const FREE_TOOLS = [
@@ -200,6 +207,7 @@ const SEARCH_GRID_BODY = `<div class="about">
 <p>The recency filter reads YouTube's English date text, so it works when YouTube is set to English. Videos with no date, such as live streams and Shorts shelves, are always shown.</p>
 <h2>Support</h2>
 <p>Found a bug or have a question? <a href="${SEARCH_GRID_REPO}/issues">Open an issue on GitHub</a>. It's a free side project, so replies may take a few days.</p>
+${supportLine('Search Grid')}
 <p><a href="privacy/">Privacy policy</a> · <a href="${SEARCH_GRID_REPO}">Source code (MIT)</a></p>
 <p class="meta">YouTube is a trademark of Google LLC. This extension is not made, endorsed, or sponsored by Google or YouTube.</p>
 </div>`;
@@ -252,6 +260,7 @@ const CHEATSHEETS_BODY = `<div class="about">
 <p>Cheatsheets reads files only from the folder you choose. It collects nothing, sends nothing, and has no analytics or network requests of its own. Which boxes you've ticked is kept by VS Code on your own computer.</p>
 <h2>Support</h2>
 <p>Found a bug or have a question? <a href="${CHEATSHEETS_REPO}/issues">Open an issue on GitHub</a>. It's a free side project, so replies may take a few days.</p>
+${supportLine('Cheatsheets')}
 <p><a href="${CHEATSHEETS_REPO}">Source code (MIT)</a></p>
 </div>`;
 // Home page and privacy policy for Draftsman (owencorpening/Draftsman), whose
@@ -798,7 +807,7 @@ async function writeSite(articles, outDir, options = {}) {
     current: 'tools',
     currentIsPage: true,
     crumbs: [['OAT', '../'], ['Free tools', null]],
-    body: `<h1>Free tools</h1>\n${toolsList('../', true)}`
+    body: `<h1>Free tools</h1>\n${toolsList('../', true)}\n${supportLine('one of these tools')}`
   }));
 
   // Products: nothing for sale yet.

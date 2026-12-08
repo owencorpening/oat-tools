@@ -386,7 +386,8 @@ test('Citation Capture bookmarklet page is copied through, plus the tags every p
 
   // Step 2's try-it links go only to CourtListener, the one source checked on live pages,
   // and open in a new tab so the install page stays open.
-  const tryLinks = [...page.matchAll(/<a href="(https:[^"]+)"([^>]*)>/g)];
+  // (The footer's Buy Me a Coffee link is the one other outside link.)
+  const tryLinks = [...page.matchAll(/<a href="(https:[^"]+)"([^>]*)>/g)].filter(([, href]) => !href.startsWith('https://buymeacoffee.com/'));
   assert.strictEqual(tryLinks.length, 2);
   for (const [, href, rest] of tryLinks) {
     assert.match(href, /^https:\/\/www\.courtlistener\.com\/opinion\/\d+\/[a-z-]+\/$/);
@@ -405,6 +406,28 @@ test('Citation Capture bookmarklet page is copied through, plus the tags every p
   // Not listed until Owen says so.
   assert.ok(!read(out, 'tools/index.html').includes('citation-capture'), 'not on Free tools');
   assert.ok(!read(out, 'about/index.html').includes('citation-capture'), 'not on About');
+});
+
+test('each tool page and the Free tools list carry the Buy Me a Coffee line, once', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+  const pages = {
+    'tools/index.html': 'one of these tools',
+    'tools/search-grid/index.html': 'Search Grid',
+    'tools/cheatsheets/index.html': 'Cheatsheets',
+    'tools/offprint/index.html': 'offprint',
+    'tools/fallacy-detector/index.html': 'Fallacy Detector',
+    'tools/citation-capture/index.html': 'Citation Capture',
+  };
+  for (const [rel, what] of Object.entries(pages)) {
+    const page = read(out, rel);
+    assert.strictEqual((page.match(/buymeacoffee\.com/g) || []).length, 1, `${rel}: one coffee link`);
+    assert.ok(page.includes(`If ${what} is useful to you, you can <a href="https://buymeacoffee.com/owencorpening">buy me a coffee</a>.`), rel);
+  }
+  // Not on pages that aren't about a tool.
+  for (const rel of ['index.html', 'about/index.html', 'tools/search-grid/privacy/index.html', 'tools/draftsman/index.html']) {
+    assert.ok(!read(out, rel).includes('buymeacoffee'), `${rel}: no coffee link`);
+  }
 });
 
 test('only the bookmarklet page may carry a javascript: link', () => {
