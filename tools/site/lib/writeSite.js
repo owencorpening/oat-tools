@@ -81,6 +81,25 @@ const COFFEE_URL = 'https://buymeacoffee.com/owencorpening';
 function supportLine(what) {
   return `<p class="support">If ${what} is useful to you, you can <a href="${COFFEE_URL}">buy me a coffee</a>.</p>`;
 }
+// Newsletter signup (Owen, 2026-12-09): a plain HTML form that posts to his
+// Kit form. Kit's own embed also loads ck.5.js and a block of inline styles;
+// this leaves both out, so the page keeps its no-JavaScript rule. Kit answers
+// the post with its own hosted "check your email" page. Heading and line as
+// Owen set them in Kit. It sits in the footer of every generated page except
+// articles, which carry it once at the end of the article instead. The static
+// tool pages keep their own footers and don't carry it.
+const KIT_FORM_ACTION = 'https://app.kit.com/forms/10310461/subscriptions';
+function signupForm(where) {
+  const id = `signup-${where}`;
+  const heading = where === 'article'
+    ? `<h2 id="${id}-h">Join the Newsletter</h2>`
+    : `<p class="signup-h" id="${id}-h">Join the Newsletter</p>`;
+  return `<section class="signup" aria-labelledby="${id}-h">
+${heading}
+<p>New pieces on water, engineering history and the tools I build, when they're published.</p>
+<form action="${KIT_FORM_ACTION}" method="post"><label class="visually-hidden" for="${id}-email">Email address</label><input id="${id}-email" type="email" name="email_address" placeholder="Email address" autocomplete="email" required><button type="submit">Subscribe</button></form>
+</section>`;
+}
 // Free tools: listed on /tools/, on About and counted on the home page.
 // Wording as on the About page before 2026-11-22 (see above).
 const FREE_TOOLS = [
@@ -410,6 +429,16 @@ main>*:nth-child(3){animation-delay:.16s}
 .about .cta:focus-visible{outline:3px solid var(--brass);outline-offset:3px}
 .about .elsewhere a:hover{border-color:var(--brass);box-shadow:0 3px 0 var(--edge),0 6px 16px var(--glow)}
 .about .elsewhere a:active{transform:translateY(3px);box-shadow:0 0 0 var(--edge);background:var(--press)}
+.signup{margin:2.5rem 0 0;padding:1rem 1.1rem;border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:4px;background:var(--band);color:var(--ink);font:.95rem/1.5 system-ui,sans-serif}
+.signup h2,.signup .signup-h{margin:0 0 .25rem;font:600 1.05rem/1.3 system-ui,sans-serif;color:var(--granite)}
+.signup p{margin:0 0 .75rem}
+.signup form{display:flex;flex-wrap:wrap;gap:.5rem}
+.signup input{flex:1 1 14rem;min-width:0;min-height:44px;padding:0 .75rem;border:1px solid var(--edge);border-radius:6px;background:var(--bg);color:var(--ink);font:1rem system-ui,sans-serif}
+.signup button{min-height:44px;padding:0 1.25rem;border:2px solid var(--brass);border-radius:6px;background:var(--band);color:var(--granite);font:600 1rem/1 system-ui,sans-serif;box-shadow:0 3px 0 var(--edge);cursor:pointer}
+.signup button:hover{background:var(--press)}
+.signup button:active{transform:translateY(3px);box-shadow:0 0 0 var(--edge)}
+.signup input:focus-visible,.signup button:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+footer .signup{margin:0 0 1rem}
 footer .links{display:block;margin-top:.5rem}
 footer .links a{color:var(--quiet)}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -508,7 +537,7 @@ function socialTags({ title, description, canonical, image, imageWidth = null, i
   return tags.filter(([, , v]) => v).map(([attr, key, v]) => ({ key, html: `<meta ${attr}="${key}" content="${escapeHtml(v)}">` }));
 }
 
-function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null }) {
+function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null, footerSignup = true }) {
   const nav = NAV.map(([id, label, href]) => `<a href="${rootPrefix}${href}"${current === id ? ` aria-current="${currentIsPage ? 'page' : 'true'}"` : ''}>${escapeHtml(label)}</a>`).join('');
   const band = crumbs
     ? `<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map(([label, href]) => (href ? `<a href="${href}">${escapeHtml(label)}</a>` : `<span aria-current="page">${escapeHtml(label)}</span>`)).join('<span class="sep" aria-hidden="true">›</span>')}</nav>\n`
@@ -528,7 +557,7 @@ ${description ? `<meta name="description" content="${escapeHtml(description)}">\
 ${band}<main>
 ${body}
 </main>
-<footer>${footerTagline ? escapeHtml(TAGLINE) : ''}<span class="sig">${escapeHtml(SIGN_OFF)}</span><span class="links"><a href="${rootPrefix}about/">About</a> · <a href="${SUBSTACK_URL}">Substack</a> · <a href="${LINKEDIN_URL}">LinkedIn</a></span></footer>
+<footer>${footerSignup ? signupForm('footer') + '\n' : ''}${footerTagline ? escapeHtml(TAGLINE) : ''}<span class="sig">${escapeHtml(SIGN_OFF)}</span><span class="links"><a href="${rootPrefix}about/">About</a> · <a href="${SUBSTACK_URL}">Substack</a> · <a href="${LINKEDIN_URL}">LinkedIn</a></span></footer>
 ${pixel ? counter(pixel, title) : ''}</body>
 </html>
 `;
@@ -749,7 +778,8 @@ async function writeSite(articles, outDir, options = {}) {
         rootPrefix: '../../../',
         current: 'writing',
         crumbs: [['OAT', '../../../'], ['Writing', '../../'], [s.name, '../']],
-        body: `<article>\n${coverOnTop ? `<figure class="cover"><img src="../../../${cover}" alt=""></figure>\n` : ''}<h1>${escapeHtml(a.title)}</h1>\n<p class="meta">${meta}</p>\n${topPager}${html}\n</article>\n${also.length ? `<p class="also">Also on ${also.join(' and ')}.</p>\n` : ''}${pager}`
+        body: `<article>\n${coverOnTop ? `<figure class="cover"><img src="../../../${cover}" alt=""></figure>\n` : ''}<h1>${escapeHtml(a.title)}</h1>\n<p class="meta">${meta}</p>\n${topPager}${html}\n</article>\n${also.length ? `<p class="also">Also on ${also.join(' and ')}.</p>\n` : ''}${signupForm('article')}\n${pager}`,
+        footerSignup: false
       }));
     });
   }

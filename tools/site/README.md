@@ -99,11 +99,22 @@ Citation Capture) carry it in their own footers, so put it back when one of
 them is replaced with a new export or copy. Privacy pages, Draftsman and
 OAT stats don't carry it.
 
+Newsletter signup (Owen, 2026-12-09): a "Join the Newsletter" box with one
+email field and a Subscribe button, a plain HTML form that posts to Owen's
+Kit form (`KIT_FORM_ACTION` in `lib/writeSite.js`, field `email_address`).
+No script: Kit's own embed code also loads `ck.5.js` and inline styles, and
+both are left out. Kit answers the post with its own hosted page. Every
+generated page carries it once: articles at the end of the article (after the
+"Also on" line, before Previous / Next), every other page in the footer. The
+static tool pages keep their own footers and don't carry it.
+
 Every page has the menu Writing · Free tools · Products · About. Pages inside
 a section have a breadcrumb band under the header (OAT › Writing › Water).
 Plain HTML and one stylesheet. The site runs one pinned, integrity-checked
 analytics script (GoatCounter, the visitor counter below) and no other
-JavaScript; the counter's requests are the only outside ones. The two
+JavaScript; the counter's requests are the only outside ones a page makes
+on its own (the newsletter box sends to Kit only when a visitor presses
+Subscribe). The two
 exceptions are the offprint and Fallacy Detector pages (see the rule below). Every image a published article uses is downloaded into
 `assets/` and the page points at the copy. Links between published
 articles become site links; Substack `?r=` referral codes are removed.
