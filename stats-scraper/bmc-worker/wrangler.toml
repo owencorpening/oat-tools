@@ -1,0 +1,17 @@
+# Buy Me a Coffee webhook receiver for the stats dashboard (oat-tools #87).
+# Secrets (never put them here): WEBHOOK_SECRET (BMC's signing secret), READ_TOKEN (for bmc_stats.py).
+name = "bmc-webhook"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Workers Logs stay off: nothing about requests is kept beyond the ledger.
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "LEDGER"
+class_name = "Ledger"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Ledger"]

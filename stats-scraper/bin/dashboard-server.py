@@ -65,7 +65,7 @@ LOCK_WAIT = 300                                                   # wait this lo
 # for its current list (--list) and uses this only if that fails, so a step
 # added by a git pull runs without restarting the server.
 STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"), ("refs", "Site referrers"),
-         ("kit", "Newsletter (Kit)"), ("stripe", "Money (Stripe)"),
+         ("kit", "Newsletter (Kit)"), ("stripe", "Money (Stripe)"), ("bmc", "Money (Buy Me a Coffee)"),
          ("cws", "Chrome Web Store"), ("vscode", "Cheatsheets (VS Code stores)"),
          ("fdworker", "Fallacy Detector (Worker)"), ("fdpypi", "Fallacy Detector (PyPI)"),
          ("linkedin", "LinkedIn exports"), ("rebuild", "Rebuild dashboard")]

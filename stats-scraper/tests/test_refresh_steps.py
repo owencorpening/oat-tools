@@ -35,6 +35,7 @@ class RefreshSteps(unittest.TestCase):
         self.assertIn("kit", keys)
         self.assertIn("refs", keys)
         self.assertIn("stripe", keys)
+        self.assertIn("bmc", keys)
         self.assertEqual(keys[-1], "rebuild")
 
     def test_server_uses_the_scripts_list(self):
