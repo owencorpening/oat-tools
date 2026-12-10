@@ -251,7 +251,21 @@ A **Work** panel (brass/granite, top of the page) lists the open items from the
 Priority, each title linking to its issue. It's pulled via local `gh` at
 generation time (no token in the page); a good pull is cached to
 `~/oat-data/stats/project-items.json` (gitignored) so the headless 04:00 run
-still renders the panel even if the `gh` keyring is locked.
+still renders the panel even if the `gh` keyring is locked. The first five
+items stay in view; the rest fold under the panel's **Details**.
+
+**Summary grid and Details.** The top of the page is a grid of summary tiles,
+one per panel: its headline number, a second line, a sparkline where the panel
+has a daily series (a spend meter for Fallacy Detector), the change against the
+7 days before where the panel computes one, and the panel's warning if it has
+one (red: a missing key, a failed pull, a spending cap hit, a Work item past its
+target date; amber: stale or partial data). Clicking a tile opens that panel's
+Details and scrolls to it. Each panel keeps its header, freshness lines,
+warnings and headline numbers in view; its weekly block, charts, per-post and
+per-page lists and long notes sit under a **Details** fold, closed by default.
+Open and closed are remembered per panel in this browser (`localStorage` key
+`oat-dash-open`); **Expand all** / **Collapse all** sit above the panels, and
+opening the page at `#p-<panel>` (e.g. `#p-github`) opens that panel.
 
 Run it by hand anytime with `python3 -I bin/build-dashboard.py` (reads the local
 `oat-analytics` checkout for the site panel; set `OAT_PAGEVIEWS=/path/to/pageviews.csv`
