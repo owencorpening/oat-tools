@@ -430,6 +430,43 @@ test('each tool page and the Free tools list carry the Buy Me a Coffee line, onc
   }
 });
 
+test('the newsletter signup: once on every generated page, at the article end on articles, no script', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01', substackUrl: 'https://owencorpening.substack.com/p/part-one' }), art('water', 'part-02', { part: '02' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+  const files = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f); else if (e.name.endsWith('.html')) files.push(path.relative(out, f));
+    }
+  })(out);
+  const generated = files.filter((f) => !fs.existsSync(path.join(__dirname, '..', 'static', f)) && !/^(water|vectors)\//.test(f) && read(out, f).includes('<footer>'));
+  assert.ok(generated.length > 10, `${generated.length} generated pages`);
+  for (const rel of generated) {
+    const page = read(out, rel);
+    const forms = page.match(/<form [^>]*>/g) || [];
+    assert.strictEqual(forms.length, 1, `${rel}: one signup form`);
+    assert.strictEqual(forms[0], '<form action="https://app.kit.com/forms/10310461/subscriptions" method="post">', rel);
+    assert.ok(page.includes('<input id="signup-') && page.includes('type="email" name="email_address"') && page.includes(' required>'), `${rel}: email field Kit reads`);
+    assert.ok(page.includes('<button type="submit">Subscribe</button>'), rel);
+    assert.ok(page.includes('Join the Newsletter') && page.includes("New pieces on water, engineering history and the tools I build, when they're published."), rel);
+    assert.ok(!/convertkit|ck\.5\.js|data-sv-form|<script/i.test(page), `${rel}: none of Kit's script`);
+    const where = page.indexOf('<section class="signup"');
+    if (rel.startsWith('writing/water/part-')) {
+      assert.ok(where > page.indexOf('</article>') && where < page.indexOf('<footer>'), `${rel}: after the article, not in the footer`);
+      assert.ok(where > page.indexOf('<p class="also">') || !page.includes('<p class="also">'), `${rel}: after the Also on line`);
+      assert.ok(page.includes('<h2 id="signup-article-h">Join the Newsletter</h2>'), rel);
+    } else {
+      assert.ok(where > page.indexOf('<footer>'), `${rel}: in the footer`);
+    }
+  }
+  assert.ok(generated.includes('writing/water/part-01/index.html') && generated.includes('index.html'), 'articles and home covered');
+  // The static tool pages keep their own footers, untouched.
+  for (const rel of ['tools/offprint/index.html', 'tools/fallacy-detector/index.html', 'tools/citation-capture/index.html']) {
+    assert.ok(!read(out, rel).includes('app.kit.com'), `${rel}: no signup`);
+  }
+});
+
 test('only the bookmarklet page may carry a javascript: link', () => {
   assert.deepStrictEqual([...BOOKMARKLET_PAGES], ['tools/citation-capture/index.html']);
   const page = '<!doctype html><html><head><title>x</title></head><body><a href="javascript:alert(1)">x</a></body></html>';
