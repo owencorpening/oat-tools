@@ -26,7 +26,7 @@ const SITE_NAME = "Owen's Applied Thinking";
 const TAGLINE = "Where reasoning meets the real world.";
 // Sign-off from oat-standards templates/brand_block.md.
 const SIGN_OFF = 'Owen Corpening · Austin, Texas';
-// Brand files (oat-standards sop-branding.md, owencorpening/images brand/),
+// Brand files (oat-standards sop-branding.md, owencorpening/oat-assets brand/),
 // resized and committed here so the build makes no outside request for them.
 const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,

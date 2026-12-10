@@ -291,6 +291,10 @@ function execFile(command, args, options = {}) {
   });
 }
 
+// The public asset repo the PNGs are pushed to (renamed from `images`; GitHub's
+// redirect from the old name is not something to rely on, oat-tools #65).
+const ASSETS_RAW_BASE = 'https://raw.githubusercontent.com/owencorpening/oat-assets/main';
+
 function imagesRepoPath() {
   return getSetting('imagesRepoPath', '')
     || path.join(os.homedir(), 'dev', 'oat-assets');
@@ -714,7 +718,7 @@ async function renderAndPushPng(html, title, partNum, series, initialWidth, sele
   }
 
   return {
-    pngUrl: `https://raw.githubusercontent.com/owencorpening/images/main/${relPath}`,
+    pngUrl: `${ASSETS_RAW_BASE}/${relPath}`,
     imageWidth: renderedWidth
   };
 }

@@ -122,7 +122,7 @@ articles become site links; Substack `?r=` referral codes are removed.
 Branding (oat-standards `visual-identity.md`, `sop-branding.md`): every page
 has the OAT plaque logo and site name in the header, an OAT favicon, and the
 tagline plus sign-off in the footer; the home page opens with the cornerstone
-photo. The files are resized copies from `owencorpening/images` `brand/`,
+photo. The files are resized copies from `owencorpening/oat-assets` `brand/`,
 committed in `brand/` and copied to the output's `brand/` folder, so the build
 downloads nothing for them.
 

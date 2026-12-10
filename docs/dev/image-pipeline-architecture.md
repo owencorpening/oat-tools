@@ -14,7 +14,7 @@ The pipeline uses durable stores by role, not by repo name:
 | Store | Role |
 |-------|------|
 | Content repo | Drafts, standards, templates, source markdown, carousel files, and publish workflow notes. Currently `~/dev/wraith`. |
-| Asset repo | Final publishable public assets and provenance files. Currently `~/dev/images`. |
+| Asset repo | Final publishable public assets and provenance files. `~/dev/oat-assets` (GitHub `owencorpening/oat-assets`). |
 | Tool repo | VS Code extensions, Workers, scripts, tests, and pipeline implementation. Currently this repo. |
 | Publishing ledger | Preferred transactional ledger for content records, asset records, source intake, placement state, audience relationships, and retry/cleanup status. In this stack, this is Cloudflare D1. |
 | Raw GitHub URL | Permanent published reference for Substack, carousel, and handoff output. |

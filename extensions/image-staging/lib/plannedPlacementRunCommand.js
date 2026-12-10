@@ -55,7 +55,7 @@ function imagesRepoPath(vscode) {
     .getConfiguration('oatImages')
     .get('imagesRepoPath', '');
 
-  return configured || path.join(os.homedir(), 'dev/images');
+  return configured || path.join(os.homedir(), 'dev/oat-assets');
 }
 
 module.exports = {
