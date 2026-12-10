@@ -59,7 +59,7 @@ async function testEmptyAndMissingWriterStates() {
 
 function testImagesRepoPath() {
   assert.strictEqual(imagesRepoPath(fakeVscode({ imagesRepoPath: '/custom/images' })), '/custom/images');
-  assert.match(imagesRepoPath(fakeVscode({ imagesRepoPath: '' })), /\/dev\/images$/);
+  assert.match(imagesRepoPath(fakeVscode({ imagesRepoPath: '' })), /\/dev\/oat-assets$/);
 }
 
 function fakeVscode(options = {}) {

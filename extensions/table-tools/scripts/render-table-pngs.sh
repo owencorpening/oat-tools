@@ -47,7 +47,7 @@ if [[ -z "$TOKEN" ]]; then
   exit 1
 fi
 
-IMAGES_BASE="${1:-/home/owen/dev/images/water-series/part-09}"
+IMAGES_BASE="${1:-$HOME/dev/oat-assets/water-series/part-09}"
 TMPDIR_RENDER="$(mktemp -d /tmp/oat-render-XXXXXX)"
 trap 'rm -rf "$TMPDIR_RENDER"' EXIT
 

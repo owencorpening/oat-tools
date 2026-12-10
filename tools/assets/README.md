@@ -17,24 +17,24 @@ npm run validate:assets
 Check a specific asset root:
 
 ```bash
-npm run validate:assets -- ~/dev/images
+npm run validate:assets -- ~/dev/oat-assets
 ```
 
 Check a section:
 
 ```bash
-npm run validate:assets -- ~/dev/images --section water-series/part-09
+npm run validate:assets -- ~/dev/oat-assets --section water-series/part-09
 ```
 
 JSON output:
 
 ```bash
-npm run validate:assets -- ~/dev/images --json
+npm run validate:assets -- ~/dev/oat-assets --json
 ```
 
 Defaults:
 
-- Asset root: `OAT_ASSET_REPO_PATH`, then `~/dev/images`
+- Asset root: `OAT_ASSET_REPO_PATH`, then `~/dev/oat-assets`
 
 The validator only checks directories that contain image files. It exits with a
 non-zero status when any asset folder is missing required provenance.

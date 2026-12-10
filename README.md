@@ -69,7 +69,7 @@ Commands:
 
 1. Calls the Cloudflare Worker (`oat-promote-tables`) to create a styled Google Sheet
 2. Screenshots the table as a PNG via a local HTML render and headless browser
-3. Commits and pushes the PNG to the `owencorpening/images` repo
+3. Commits and pushes the PNG to the `owencorpening/oat-assets` repo
 4. Replaces the markdown table in the editor with a `<figure>` embed, captioned
    with a brief structurally-inferred description (`"{first header} vs. {last
    header}"` — never a fabricated interpretation of the data, just the column
@@ -113,7 +113,7 @@ Settings:
 | VS Code setting | Required | Description |
 |-----------------|----------|-------------|
 | `oatTables.workerUrl` | Yes | Cloudflare Worker URL for sheet creation |
-| `oatTables.imagesRepoPath` | No | Local images repo. Defaults to `~/dev/images` |
+| `oatTables.imagesRepoPath` | No | Local images repo. Defaults to `~/dev/oat-assets` |
 | `oatTables.screenshotScriptPath` | No | Local screenshot script. Defaults to `scripts/screenshot-html.sh` in the extension if present, then `~/dev/wraith/scripts/screenshot-html.sh` |
 
 For transition, Table Tools also reads the old `oat.*` setting names as fallbacks.
@@ -153,7 +153,7 @@ Settings:
 |-----------------|----------|-------------|
 | `oatImages.ledgerApiUrl` | Yes | D1 ledger Worker API URL |
 | `oatImages.ledgerApiToken` | No | Bearer token for the D1 ledger Worker |
-| `oatImages.imagesRepoPath` | No | Local images repo. Defaults to `~/dev/images` |
+| `oatImages.imagesRepoPath` | No | Local images repo. Defaults to `~/dev/oat-assets` |
 | `oatImages.unsplashAccessKey` | No | Unsplash API key for thumbnail previews |
 
 ---

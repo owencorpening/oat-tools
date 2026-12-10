@@ -22,7 +22,7 @@ Options:
   -h, --help               Show this help.
 
 Environment:
-  OAT_ASSET_REPO_PATH      Asset repo root. Defaults to ~/dev/images.`);
+  OAT_ASSET_REPO_PATH      Asset repo root. Defaults to ~/dev/oat-assets.`);
 }
 
 function expandHome(value) {
@@ -34,7 +34,7 @@ function expandHome(value) {
 
 function parseArgs(argv) {
   const args = {
-    root: process.env.OAT_ASSET_REPO_PATH || path.join(os.homedir(), 'dev', 'images'),
+    root: process.env.OAT_ASSET_REPO_PATH || path.join(os.homedir(), 'dev', 'oat-assets'),
     section: null,
     json: false,
     quiet: false

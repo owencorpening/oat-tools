@@ -166,7 +166,7 @@
         "oatImages.imagesRepoPath": {
           "type": "string",
           "default": "",
-          "description": "Absolute path to the local images repo. Defaults to ~/dev/images."
+          "description": "Absolute path to the local images repo. Defaults to ~/dev/oat-assets."
         },
         "oatImages.unsplashAccessKey": {
           "type": "string",

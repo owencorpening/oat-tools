@@ -28,7 +28,7 @@ asset pipeline, see
 Both tools assume the content workflow has these pieces available:
 
 - A local article draft open in VS Code.
-- A local asset repo for final public assets, currently `~/dev/images`.
+- A local asset repo for final public assets, `~/dev/oat-assets`.
 - Google credentials configured for the relevant workflow.
 - Git available for committing and pushing generated image assets.
 
