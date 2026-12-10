@@ -127,12 +127,12 @@ Open **http://127.0.0.1:8790/** (bookmark it). `bin/dashboard-server.py`
 serves `~/oat-data/stats/dashboard.html` and backs its **Refresh now** button:
 `POST /refresh` starts a background job and answers at once. The job takes
 the shared stats lock and runs `bin/stats-manual-refresh.sh --step` for each
-step: GitHub traffic, GoatCounter, Chrome Web Store
+step: GitHub traffic, GoatCounter, Kit (`kit_stats.py --require-key`), Chrome Web Store
 (`cws_stats.py pull --force`), the VS Code stores
 (`vscode_stats.py pull --force`), and Fallacy Detector's Worker stats and
 PyPI numbers (`fallacy_stats.py worker --require-token`, `fallacy_stats.py
 pypi --force`) and the LinkedIn export import (`linkedin_exports.py import`)
-at the same time, then a rebuild without committing once all seven have
+at the same time, then a rebuild without committing once all eight have
 finished. A failed step doesn't stop the others. It never runs the Substack
 pull, and nothing in it contacts LinkedIn. The server asks the script for its
 step list (`--list`) at every refresh, so a step added by a `git pull` runs
@@ -176,6 +176,7 @@ Why these intervals (checked 2026-11-27):
 |---|---|---|
 | GitHub REST API | 5,000 calls/hour | about 220 a run (44 repos × 4 traffic calls, plus Actions runs) |
 | GoatCounter stats API | 4 requests/second | 1 a run |
+| Kit API v4 | 120 requests/minute per key | 4 a run (hourly, plus each Refresh now) |
 | GoatCounter export | one export an hour | stays in oat-analytics' daily CI, not here: an hourly local export would take CI's slot, and a refused export can use up the hour |
 | Chrome Web Store API | Google API quota | 4 queries a day |
 | VS Code Marketplace, Open VSX | public, unauthenticated | 1 request each a day, plus each Refresh now |
@@ -331,6 +332,34 @@ no-key, so the hourly job doesn't alert every hour; `noKeySince` is dropped
 as soon as a key is found again. Refresh now runs it with `--require-key`,
 which also exits 1 (a red X in the checklist). On an API error it keeps the last good numbers and the
 panel shows the error. `--dry-run` says what it would fetch.
+
+## Newsletter (Kit)
+
+`kit_stats.py` runs hourly (in `stats-hourly.sh`, after GoatCounter) and in
+Refresh now. It reads Kit's API v4 (`https://api.kit.com/v4`, header
+`X-Kit-Api-Key`) for the newsletter signup box on the site (Kit form
+10310461) and writes `~/oat-data/stats/kit.json`, which the 04:00 job backs up:
+
+| Number | Request |
+|---|---|
+| Confirmed subscribers | `GET /subscribers?status=active&include_total_count=true` → `pagination.total_count` |
+| Unconfirmed | `GET /subscribers?status=inactive&include_total_count=true` (a double opt-in signup that hasn't confirmed is `inactive`; checked 2026-12-09) |
+| New confirmed per day, 30 days | `GET /subscribers?status=active&created_after=…`, paged, counted by signup day in local time |
+| Form 10310461 signups | `GET /forms/10310461/subscribers?status=all&include_total_count=true` |
+
+The key (v4, from Kit's Settings › Developer) lives in the keyring, never a file:
+
+```
+secret-tool store --label="OAT stats Kit API key" service oat-stats account kit-api-key
+```
+
+Without it the run writes status `no-key`, the panel shows a red ✗ with the
+time it went missing, the hourly log says so every run, and the first miss
+(or the change from working to missing) adds one line to `failures.log` and
+a desktop notification. The hourly job exits 0 then; Refresh now's
+`--require-key` exits 1, a ✗ in the checklist. On an API error it keeps the
+last good numbers and the panel shows the error. The panel counts my own
+test signup (1 confirmed).
 
 ## GitHub traffic
 
@@ -552,6 +581,7 @@ after 0.0.40. Since this runs a globally installed binary rather than
 | `github_traffic.py` | Hourly GitHub traffic capture (see [GitHub traffic](#github-traffic)) |
 | `cws_stats.py` | Daily Chrome Web Store stats through the official API (see [Chrome Web Store](#chrome-web-store)) |
 | `goatcounter_recent.py` | Hourly OAT site visitor counts from GoatCounter's stats API (see [Live site counts](#live-site-counts)) |
+| `kit_stats.py` | Hourly newsletter subscriber counts from Kit's API v4 (see [Newsletter (Kit)](#newsletter-kit)) |
 | `vscode_stats.py` | Daily OAT Cheatsheets installs from the VS Code Marketplace and Open VSX (see [VS Code extension](#vs-code-extension-oat-cheatsheets)) |
 | `fallacy_stats.py` | Fallacy Detector: the demo Worker's `/stats` hourly and PyPI daily (see [Fallacy Detector](#fallacy-detector)) |
 | `linkedin_exports.py` | Moves LinkedIn exports from Downloads into `~/oat-data/stats/linkedin/` and reads them for the dashboard (see [LinkedIn exports](#linkedin-exports)) |

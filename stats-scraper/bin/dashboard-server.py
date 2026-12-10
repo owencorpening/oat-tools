@@ -64,7 +64,7 @@ LOCK_WAIT = 300                                                   # wait this lo
 # The steps as of this server's start. Each refresh asks the refresh script
 # for its current list (--list) and uses this only if that fails, so a step
 # added by a git pull runs without restarting the server.
-STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"),
+STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"), ("kit", "Newsletter (Kit)"),
          ("cws", "Chrome Web Store"), ("vscode", "Cheatsheets (VS Code stores)"),
          ("fdworker", "Fallacy Detector (Worker)"), ("fdpypi", "Fallacy Detector (PyPI)"),
          ("linkedin", "LinkedIn exports"), ("rebuild", "Rebuild dashboard")]

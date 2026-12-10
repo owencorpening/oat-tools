@@ -73,7 +73,7 @@ LOG="$LOG_DIR/dashboard-$(date +%Y-%m-%d).log"
     # earlier): nothing else commits them. dashboard.html isn't
     # committed: it's rebuilt from these files every time (ignored in the
     # repo since 2026-12-01).
-    git -C "$HOME/oat-data/stats" add github-traffic-*.csv github-actions-clones.csv goatcounter-recent.json cws/ vscode/ fallacy/ linkedin/ 2>/dev/null
+    git -C "$HOME/oat-data/stats" add github-traffic-*.csv github-actions-clones.csv goatcounter-recent.json kit.json cws/ vscode/ fallacy/ linkedin/ 2>/dev/null
     if ! git -C "$HOME/oat-data/stats" diff --cached --quiet 2>/dev/null; then
       git -C "$HOME/oat-data/stats" commit -m "Dashboard refresh $(date +%F)" \
         && git -C "$HOME/oat-data/stats" push || true

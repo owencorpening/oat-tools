@@ -131,6 +131,10 @@ def make_site_fixtures(home):
         {"fetched": "2026-12-06T22:09:00Z", "status": "ok",
          "days": [{"day": "2026-12-05", "visitors": 2}, {"day": "2026-12-06", "visitors": 6}],
          "hourly": [0] * 24, "total": 8}))
+    (home / "oat-data" / "stats" / "kit.json").write_text(json.dumps(
+        {"fetched": "2026-12-10T01:53:10Z", "status": "ok", "confirmed": 1, "unconfirmed": 1,
+         "form": {"id": 10310461, "total": 2},
+         "daily": [{"day": "2026-12-08", "n": 0}, {"day": "2026-12-09", "n": 1}]}))
 
 
 def build_page(home):
@@ -187,6 +191,8 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertTrue(fd["pypi"]["noData"])
         self.assertEqual(fd["pypi"]["version"], "0.1.4")
         self.assertIn("Fallacy Detector", self.page)
+        self.assertEqual((data["kit"]["status"], data["kit"]["confirmed"], data["kit"]["unconfirmed"]), ("ok", 1, 1))
+        self.assertIn("Newsletter (Kit)", self.page)
 
     def test_site_line_stops_at_the_last_complete_day(self):
         """The export ran Dec 5 at 13:19 Central: the line and the weekly sums
