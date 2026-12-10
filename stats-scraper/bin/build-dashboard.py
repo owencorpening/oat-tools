@@ -39,6 +39,8 @@ CWS_DIR = os.environ.get("OAT_CWS_DIR") or os.path.join(HOME, "oat-data/stats/cw
 GC_RECENT = os.environ.get("OAT_GC_RECENT") or os.path.join(HOME, "oat-data/stats/goatcounter-recent.json")
 VSCODE_DIR = os.environ.get("OAT_VSCODE_DIR") or os.path.join(HOME, "oat-data/stats/vscode")
 KIT_FILE = os.environ.get("OAT_KIT") or os.path.join(HOME, "oat-data/stats/kit.json")
+STRIPE_FILE = os.environ.get("OAT_STRIPE") or os.path.join(HOME, "oat-data/stats/stripe.json")
+GC_REFS = os.environ.get("OAT_GC_REFS") or os.path.join(HOME, "oat-data/stats/goatcounter-refs.json")
 FALLACY_DIR = os.environ.get("OAT_FALLACY_DIR") or os.path.join(HOME, "oat-data/stats/fallacy")
 FD_PAGE = "/tools/fallacy-detector/"   # the web demo's page on the site
 FAILURES = os.path.join(HOME, ".local/state/stats-scraper/logs/failures.log")
@@ -285,8 +287,9 @@ def load_stats():
         result = {"trend": trend, "top": top, "tiles": tiles, "latest": latest,
                   "updated": updated_at(STATS),
                   "failedSince": _failed_pulls_since(latest)}
+        # Running totals: the 7-day figure is the gain between captures about a week apart.
+        result["weekly"] = _weekly_from_snapshots([(t["x"], t["y"]) for t in trend])
         if plat == "LinkedIn":
-            result["weekly"] = _weekly_from_snapshots([(t["x"], t["y"]) for t in trend])
             result["recent"] = _recent_first7(li_all, captures, latest,
                                               extra=[r for r in snaps if r["Source"] == "post"])
         return result
@@ -437,7 +440,8 @@ def load_site():
             "fromLocalClone": not PV_FROM_REMOTE,
             "fdPage": fd_page,
             "updated": (last_run[:19] + "Z") if last_run else None,
-            "live": load_live()}
+            "live": load_live(),
+            "refs": load_refs()}
 
 def load_live():
     """Hourly visitor counts from goatcounter_recent.py (stats API)."""
@@ -446,6 +450,23 @@ def load_live():
             return json.load(f)
     except Exception:
         return None
+
+def load_refs():
+    """Referrers and campaigns from goatcounter_refs.py (stats API, hourly)."""
+    try:
+        with open(GC_REFS) as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+def load_stripe():
+    """Ghost Tracker revenue from stripe_stats.py. A missing file reads as
+    no-key: the pull has never run with a key."""
+    try:
+        with open(STRIPE_FILE) as f:
+            return json.load(f)
+    except Exception:
+        return {"status": "no-key", "missingFile": True}
 
 def load_kit():
     """Newsletter subscriber counts from kit_stats.py (Kit API v4). A missing
@@ -604,7 +625,9 @@ STATUS_ORDER = {"In progress": 0, "Next": 1}
 PRIO_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 def load_work():
-    items, cached_at = None, None
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import work_flags
+    items, cached_at, states = None, None, None
     try:
         r = subprocess.run(
             ["gh", "project", "item-list", "2", "--owner", "owencorpening",
@@ -612,9 +635,10 @@ def load_work():
             capture_output=True, text=True, timeout=30)
         if r.returncode == 0:
             items = json.loads(r.stdout).get("items", [])
+            states = work_flags.states()
             try:
                 with open(PROJECT_CACHE, "w") as f:
-                    json.dump({"items": items, "fetched": datetime.now().isoformat()}, f)
+                    json.dump({"items": items, "states": states, "fetched": datetime.now().isoformat()}, f)
             except Exception:
                 pass
     except Exception:
@@ -624,6 +648,7 @@ def load_work():
             with open(PROJECT_CACHE) as f:
                 cache = json.load(f)
             items = cache.get("items", [])
+            states = cache.get("states")
             cached_at = (cache.get("fetched") or "")[:10] or "unknown date"
         except Exception:
             items = []
@@ -635,7 +660,7 @@ def load_work():
         it.get("target date") or "9999-12-31",
         (it.get("content", {}).get("title") or it.get("title", "")).lower(),
     ))
-    out = []
+    out, now = [], datetime.now(timezone.utc)
     for it in work:
         c = it.get("content", {})
         repo = (it.get("repository") or c.get("repository") or "").rsplit("/", 1)[-1]
@@ -646,8 +671,9 @@ def load_work():
             "status": it.get("status", ""),
             "priority": it.get("priority") or "",
             "target": it.get("target date") or "",
+            "flag": work_flags.flag(c.get("url", ""), (states or {}).get(c.get("url", "")), now),
         })
-    return {"items": out, "cachedAt": cached_at,
+    return {"items": out, "cachedAt": cached_at, "flagsChecked": states is not None,
             "updated": None if cached_at else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 DATA = {
@@ -659,6 +685,7 @@ DATA = {
     "cws": load_cws(),
     "vscode": load_vscode(),
     "kit": load_kit(),
+    "stripe": load_stripe(),
 }
 DATA["fallacy"] = load_fallacy(DATA["site"])
 DATA["linkedin"], DATA["substack"] = load_stats()
@@ -674,7 +701,8 @@ DASHBOARD_SERVER = os.environ.get("OAT_DASHBOARD_SERVER") or "http://127.0.0.1:8
 def load_refresh():
     last = [DATA["github"].get("updated"), (DATA["site"].get("live") or {}).get("fetched"), DATA["cws"].get("updated"),
             DATA["vscode"].get("updated"), DATA["fallacy"].get("updated"),
-            DATA["kit"].get("fetched") if DATA["kit"].get("status") == "ok" else None]
+            DATA["kit"].get("fetched") if DATA["kit"].get("status") == "ok" else None,
+            DATA["stripe"].get("fetched") if DATA["stripe"].get("status") == "ok" else None]
     last = [t for t in last if t]
     out = {"last": max(last) if last else None, "next": None, "every": None, "server": DASHBOARD_SERVER}
     try:
@@ -893,6 +921,12 @@ HTML = r"""<!doctype html>
   .meter .mtick{position:absolute;top:0;bottom:0;width:1px;background:var(--faint);opacity:.6}
   .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:13px;color:var(--muted);margin-top:6px}
   .kv b{color:var(--text);font-variant-numeric:tabular-nums;font-weight:650}
+  .wi .m .flag{color:var(--p1);font-weight:700}
+  table.rtab{border-collapse:collapse;width:100%;font-size:13px;margin-top:6px;font-variant-numeric:tabular-nums}
+  table.rtab th,table.rtab td{padding:3px 8px;border-bottom:1px solid var(--grid);text-align:right}
+  table.rtab th:first-child,table.rtab td:first-child{text-align:left;overflow-wrap:anywhere}
+  table.rtab th{color:var(--muted);font-weight:620;font-size:12px}
+  table.rtab tr.grp td{font-weight:700;color:var(--text)}
   .rlist{display:flex;flex-direction:column;gap:6px;margin-top:4px}
   .rrow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline;font-size:12px}
   .rrow .rt{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -975,6 +1009,9 @@ function workPanel(work){
     `<div class="meta">In progress &amp; Next · from GitHub Project “OAT” · ${items.length} item${items.length===1?'':'s'}</div>`;
   if(!work.cachedAt) c.appendChild(updatedLine(work.updated, 'read at each rebuild (hourly)', 2));
   if(work.cachedAt) c.appendChild(warnLine(`gh couldn't reach the Project at build time — showing the cached list from ${work.cachedAt}`));
+  const md=items.filter(i=>i.flag==='maybe done').length, sl=items.filter(i=>i.flag==='stale').length;
+  if(md||sl) c.appendChild(noteLine(`<b>${md}</b> maybe done (issue closed or PR merged) · <b>${sl}</b> stale (no change in 14 days). Close them in the Project; the dashboard never changes it.`));
+  else if(work.flagsChecked===false) c.appendChild(noteLine('Couldn\u2019t check the linked issues and PRs, so nothing is marked maybe done or stale.'));
   if(!items.length){ const e=document.createElement('div'); e.className='empty'; e.textContent='Nothing in progress or queued.'; c.appendChild(e); return c; }
   // The list is sorted In progress first, then by priority and target date:
   // the first WORK_SHOWN stay in view, the rest fold under Details.
@@ -988,6 +1025,7 @@ function workPanel(work){
     const m=document.createElement('div'); m.className='m';
     let h=`<span class="repo">${it.repo}</span> · <span class="st">${it.status}</span>`;
     if(it.target){ const late=it.target<today; h+=` · <span class="due${late?' late':''}">${fmtDate(it.target)}</span>`; }
+    if(it.flag) h+=` · <span class="flag">${it.flag}</span>`;
     m.innerHTML=h;
     row.appendChild(pri); row.appendChild(a); row.appendChild(m);
     (i<WORK_SHOWN?wrap:rest).appendChild(row);
@@ -1227,6 +1265,22 @@ function weekDelta(w){
   if(!w || !w.ok || w.partial || w.pct==null) return null;
   return `<span class="wpct${w.down25?' down':''}">${w.pct>0?'+':''}${w.pct}%</span> vs the 7 days before`;
 }
+// 7-day sums from a daily series ending at its last day: this week, the week
+// before (null without 14 days of data) and the % change, shaped like weekDelta's input.
+function week7(vals){
+  const n=vals.length; if(n<7) return null;
+  const sum=a=>a.reduce((x,y)=>x+(y||0),0);
+  const tw=sum(vals.slice(-7)), lw=n>=14?sum(vals.slice(-14,-7)):null;
+  const pct=lw?Math.round((tw-lw)/Math.abs(lw)*1000)/10:null;
+  return {ok:true,thisWeek:tw,lastWeek:lw,pct,down25:pct!=null&&pct<-25};
+}
+// The delta line when the % can't be computed: say what the week before was.
+function weekDeltaOr(w, unit){
+  const d=weekDelta(w); if(d) return d;
+  if(w && w.ok && w.lastWeek!=null) return `the 7 days before: <b>${fmt(w.lastWeek)}</b>${unit?' '+unit:''}`;
+  return null;
+}
+const BUILDING='7-day change: building';
 function renderSummary(){
   const box=document.getElementById('summary'); box.innerHTML='';
   SUMMARY.forEach(s=>{
@@ -1236,6 +1290,7 @@ function renderSummary(){
     let h=`<div class="sh"><span class="dot" style="background:${s.color}"></span><span class="nm">${s.name}</span></div>`;
     h+=`<div class="sn${s.level?' '+s.level:''}">${s.big==null?'—':s.big}</div><div class="sl">${s.label||''}</div>`;
     if(s.second) h+=`<div class="s2">${s.second}</div>`;
+    if(s.third) h+=`<div class="s2">${s.third}</div>`;
     if(s.delta) h+=`<div class="sd">${s.delta}</div>`;
     if(s.warn) h+=`<div class="sw ${s.warn.level}">${s.warn.level==='red'?'✗':'⚠'} ${s.warn.text}</div>`;
     a.innerHTML=h;
@@ -1262,7 +1317,7 @@ const C={github:getComputedStyle(document.documentElement).getPropertyValue('--g
          ovsx:getComputedStyle(document.documentElement).getPropertyValue('--ovsx').trim(),
          fd:getComputedStyle(document.documentElement).getPropertyValue('--fd').trim()};
 
-document.getElementById('sub').textContent=`GitHub · LinkedIn · Substack · Site · Newsletter · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
+document.getElementById('sub').textContent=`Money · GitHub · LinkedIn · Substack · Site · Newsletter · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
 const grid=document.getElementById('grid');
 
 grid.appendChild(workPanel(DATA.work||{items:[]}));
@@ -1270,10 +1325,52 @@ grid.appendChild(workPanel(DATA.work||{items:[]}));
   const w=DATA.work||{items:[]}, items=w.items||[], today=new Date().toISOString().slice(0,10);
   const prog=items.filter(i=>i.status==='In progress').length, late=items.filter(i=>i.target&&i.target<today).length;
   const hi=items.filter(i=>i.priority==='P0'||i.priority==='P1').length;
+  const md=items.filter(i=>i.flag==='maybe done').length, sl=items.filter(i=>i.flag==='stale').length;
   sumTile({id:'work',name:'Work',color:getComputedStyle(document.documentElement).getPropertyValue('--brass').trim(),
-    big:fmt(items.length),label:'in progress &amp; next',
-    second:`<b>${prog}</b> in progress · <b>${hi}</b> P0/P1`,
+    big:fmt(items.length)+(md?` <small>· ${md} maybe done</small>`:''),label:'open · in progress &amp; next',
+    second:`<b>${prog}</b> in progress · <b>${hi}</b> P0/P1`+(sl?` · <b>${sl}</b> stale`:''),
     warn:late?{level:'red',text:`${late} past target date`}:w.cachedAt?{level:'amber',text:'cached list: gh unreachable'}:null});
+})();
+
+// Money: Ghost Tracker on Stripe (read-only key). Buy Me a Coffee retired its
+// API; it shows as not connected until the webhook Worker (oat-tools #87).
+// Zero is a real number here. A missing key is a red ✗, logged by the pull.
+(function(){
+  const s=DATA.stripe||{status:'no-key'}, name='Money';
+  const meta='Ghost Tracker: Stripe charges (read-only key, hourly) · Buy Me a Coffee: not connected';
+  const when=iso=>new Date(iso).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  const cur=(s.currency||'usd').toUpperCase();
+  const money=c=>c==null?'—':(cur==='USD'?'$':'')+(c/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+(cur==='USD'?'':' '+cur);
+  const upd=[], pre=[];
+  if(s.status==='no-key'){
+    const x=document.createElement('div'); x.className='xline';
+    x.textContent='✗ No Stripe read key in the keyring'+(s.noKeySince?' since '+when(s.noKeySince):'')+' — Ghost Tracker revenue is not being pulled';
+    pre.push(x);
+    pre.push(noteLine('Add it with <code>secret-tool store --label="OAT stats Stripe read-only key" service oat-stats account stripe-read-key</code> (a restricted key: Charges Read, Customers Read, nothing else).'));
+  } else upd.push(updatedLine(s.fetched, 'hourly', 2));
+  if(s.status==='error') pre.push(warnLine(`last Stripe pull failed (${s.error})${s.allTime?' — showing the last good numbers':''}`));
+  const bmc=noteLine('Buy Me a Coffee: <b>not connected</b>. Its API is retired; webhooks through a small Worker are planned (oat-tools #87).');
+  const warn=s.status==='no-key'?{level:'red',text:'no Stripe key'}:s.status==='error'?{level:'amber',text:'last pull failed'}:null;
+  if(!s.allTime){
+    sumTile({id:'money',name,color:C.substack,big:null,label:'no numbers yet',second:'Buy Me a Coffee: not connected',warn});
+    grid.appendChild(card({id:'money',name,color:C.substack,meta,updated:upd,pre:pre.concat([bmc]),tileDefs:[],empty:true,
+      emptyMsg:'No Stripe numbers yet — run stripe_stats.py (see the stats-scraper README).'}));
+    return;
+  }
+  const wk=s.week||{}, at=s.allTime, pw=s.prevWeek||{};
+  const w={ok:true,thisWeek:wk.revenue,lastWeek:pw.revenue,pct:pw.revenue?Math.round((wk.revenue-pw.revenue)/pw.revenue*1000)/10:null};
+  w.down25=w.pct!=null&&w.pct<-25;
+  sumTile({id:'money',name,color:C.substack,big:money(wk.revenue),label:'Ghost Tracker revenue · last 7 days',
+    second:`<b>${fmt(wk.customers)}</b> paying · <b>${money(at.revenue)}</b> from <b>${fmt(at.customers)}</b> all time`,
+    delta:weekDelta(w)||`the 7 days before: <b>${money(pw.revenue)}</b>`,
+    series:(s.daily||[]).map(d=>({x:d.day,y:d.revenue/100})),warn});
+  const other=Object.entries(s.otherCurrencies||{});
+  const post=[noteLine(`Counts charges that succeeded and weren't fully refunded, net of partial refunds. Paying customers = distinct Stripe customers (or billing emails) on those charges. Everything in this Stripe account is counted as Ghost Tracker.${other.length?' Other currencies, all time: '+other.map(([k,v])=>`${(v/100).toFixed(2)} ${k.toUpperCase()}`).join(', ')+' (not in the totals).':''}`)];
+  grid.appendChild(card({id:'money',name,color:C.substack,meta,updated:upd,pre,head:[bmc],hint:'revenue per day, notes',
+    tileDefs:[{l:'Revenue · last 7 days',v:money(wk.revenue)},{l:'Paying customers · last 7 days',v:fmt(wk.customers)},
+              {l:'Revenue · all time',v:money(at.revenue)},{l:'Paying customers · all time',v:fmt(at.customers)}],
+    post, series:(s.daily||[]).map(d=>({x:d.day,y:d.revenue/100})),seriesLabelFmt:v=>money(Math.round(v*100)),
+    chartOpts:{baseline:'zero',area:true,unit:cur},chartLabel:'Revenue per day · last 30 days · '+cur,top:null}));
 })();
 
 const g=DATA.github, gt=g.tiles||{};
@@ -1293,7 +1390,7 @@ grid.appendChild(card({id:'github',name:'GitHub traffic',color:C.github,
   extra:weeklyBlock(g.viewsWeekly, C.github, 'repo page views (not clones)', 'views')}));
 { const w=g.viewsWeekly, ok=w&&w.ok;
   sumTile({id:'github',name:'GitHub traffic',color:C.github,
-    big:ok?fmt(w.thisWeek):fmt(gt.views||0),label:ok?(w.partial?`repo page views · ${w.partial.days} days`:'repo page views · last 7 days'):'repo page views · all days',
+    big:ok?fmt(w.thisWeek):null,label:ok?(w.partial?`repo page views · ${w.partial.days} days`:'repo page views · last 7 days'):BUILDING,
     second:`<b>${fmt(gt.views||0)}</b> views · <b>${fmt(gt.uv||0)}</b> visitors, all days`,
     delta:weekDelta(w),series:g.trend,
     warn:gt.latest&&daysAgo(gt.latest)>2?{level:'amber',text:`latest day ${fmtDate(gt.latest)}`}:null}); }
@@ -1341,9 +1438,9 @@ grid.appendChild(card({id:'linkedin',name:'LinkedIn',color:C.linkedin,
   else if(!lxp.newest) warn={level:'amber',text:'no export imported yet'};
   else if(age>lxp.staleDays) warn={level:'amber',text:`export ${age} days old`};
   sumTile({id:'linkedin',name:'LinkedIn',color:C.linkedin,
-    big:ok?(w.daily?'':(w.thisWeek>0?'+':''))+fmt(w.thisWeek):fmt(liT.total||0),
-    label:ok?(w.daily?'impressions · 7 days to '+fmtDate(w.asOf):'impressions gained · 7 days'):'impressions · to date',
-    second:ok?`<b>${fmt(liT.total||0)}</b> to date · <b>${liT.posts||0}</b> posts`:`<b>${liT.posts||0}</b> posts in cohort`,
+    big:ok?(w.daily?'':(w.thisWeek>0?'+':''))+fmt(w.thisWeek):null,
+    label:ok?(w.daily?'impressions · 7 days to '+fmtDate(w.asOf):'impressions gained · 7 days'):BUILDING,
+    second:`<b>${fmt(liT.total||0)}</b> impressions to date · <b>${liT.posts||0}</b> posts`,
     delta:weekDelta(w),series:li.trend,warn}); }
 
 const sb=DATA.substack;
@@ -1357,10 +1454,11 @@ grid.appendChild(card({id:'substack',name:'Substack',color:C.substack,meta:'25-p
   chartLabel:'Views to date, all cohort posts · one point per weekly capture',
   top:sb.top,topLabel:'Views to date per post'}));
 { const age=sb.latest?daysAgo(sb.latest):null;
+  const sw=sb.weekly, sok=sw&&sw.ok;
   sumTile({id:'substack',name:'Substack',color:C.substack,
-    big:fmt(sb.tiles.total||0),label:'views · to date, all cohort posts',
-    second:sb.tiles.open!=null?`<b>${sb.tiles.open}%</b> open rate · <b>${sb.tiles.posts||0}</b> posts`:`<b>${sb.tiles.posts||0}</b> posts`,
-    series:sb.trend,
+    big:sok?(sw.thisWeek>0?'+':'')+fmt(sw.thisWeek):null,label:sok?'views gained · week to '+fmtDate(sb.latest):BUILDING,
+    second:`<b>${fmt(sb.tiles.total||0)}</b> views to date`+(sb.tiles.open!=null?` · <b>${sb.tiles.open}%</b> open rate`:'')+` · <b>${sb.tiles.posts||0}</b> posts`,
+    delta:sok?weekDeltaOr(sw,'views'):null,series:sb.trend,
     warn:(sb.failedSince&&sb.failedSince.length)?{level:'red',text:'weekly pull failed'}:(age!=null&&age>8)?{level:'amber',text:`last capture ${age} days ago`}:null}); }
 
 // What came after the line's last complete day: the export's partial day
@@ -1386,17 +1484,54 @@ if(lv && lv.status==='no-key' && lv.noKeySince){ const d=document.createElement(
 if(lv && lv.status==='error') sPre.push(warnLine(`live counts: last hourly fetch failed (${lv.error}) — showing the last good ones`));
 if(!lv || lv.status==='no-key') sPre.push(noteLine('Live hourly visitor counts are off: no GoatCounter API key in the keyring. Add one with <code>secret-tool store --label="OAT stats GoatCounter API key" service oat-stats account goatcounter-api-key</code>.'));
 const lvDays=(lv&&lv.days)||[];
+const rf=st.refs;
+// Referrers (visitors) today and last 7 days, Reddit and HN added up, and
+// utm_campaign counts: goatcounter_refs.py, hourly and at Refresh now.
+function refsBlock(rf){
+  const box=document.createElement('div'); box.className='weekly';
+  box.innerHTML='<div class="wlabel">Where visitors come from · GoatCounter referrers, visitors</div>';
+  if(!rf || !rf.week){ const n=document.createElement('div'); n.className='wnote';
+    n.textContent=rf&&rf.status==='no-key'?'no GoatCounter API key, so no referrers':'no referrer pull yet — run goatcounter_refs.py'; box.appendChild(n); return box; }
+  if(rf.status==='error') box.appendChild(warnLine(`last referrer pull failed (${rf.error}) — showing the last good one`));
+  const g=k=>`Reddit <b>${fmt(rf[k].groups.reddit)}</b> · HN <b>${fmt(rf[k].groups.hn)}</b>`;
+  const kv=document.createElement('div'); kv.className='kv';
+  kv.innerHTML=`<span>Today</span><span>${g('today')}</span><span>Last 7 days</span><span>${g('week')}</span>`;
+  box.appendChild(kv);
+  const cap=t=>{ const d=document.createElement('div'); d.className='clabel'; d.textContent=t; return d; };
+  const top=a=>a.slice(0,10).map(r=>({label:r.name,value:r.count}));
+  box.appendChild(cap('Top 10 today')); box.appendChild(topList(top(rf.today.refs),C.site));
+  box.appendChild(cap('Top 10 · last 7 days')); box.appendChild(topList(top(rf.week.refs),C.site));
+  // Full table: every referrer in the 7 days, today's count beside it.
+  box.appendChild(cap(`All referrers · last 7 days (${rf.week.refs.length})`));
+  const tb=document.createElement('table'); tb.className='rtab';
+  const td=(tr,t,tag)=>{ const c=document.createElement(tag||'td'); c.textContent=t; tr.appendChild(c); };
+  const hr=document.createElement('tr'); ['Referrer','Today','7 days'].forEach(t=>td(hr,t,'th')); tb.appendChild(hr);
+  const tmap=Object.fromEntries(rf.today.refs.map(r=>[r.name,r.count]));
+  [['Reddit (all)','reddit'],['Hacker News (all)','hn']].forEach(([n,k])=>{ const tr=document.createElement('tr'); tr.className='grp';
+    td(tr,n); td(tr,fmt(rf.today.groups[k])); td(tr,fmt(rf.week.groups[k])); tb.appendChild(tr); });
+  rf.week.refs.forEach(r=>{ const tr=document.createElement('tr'); td(tr,r.name); td(tr,fmt(tmap[r.name]||0)); td(tr,fmt(r.count)); tb.appendChild(tr); });
+  box.appendChild(tb);
+  box.appendChild(cap('Campaigns (utm_campaign) · last 7 days'));
+  box.appendChild(topList((rf.campaigns||[]).map(r=>({label:r.name,value:r.count})),C.site));
+  const n=document.createElement('div'); n.className='wnote';
+  n.textContent='Today starts at midnight Central. "(direct)" = no referrer. Reddit = reddit.com, old.reddit.com and other *.reddit.com, redd.it; HN = news.ycombinator.com.'+(rf.fetched?' Pulled '+new Date(rf.fetched).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})+'.':'');
+  box.appendChild(n);
+  return box;
+}
+const siteExtra=document.createElement('div');
+siteExtra.appendChild(refsBlock(rf));
+siteExtra.appendChild(weeklyBlock(st.weekly, C.site, 'pageviews, complete days', 'pageviews'));
 if(st.coveredTo) sPre.push(freshLine(`exported through ${fmtDate(st.coveredTo.slice(0,10))} ${st.coveredTo.slice(11)} Central`, daysAgo(st.coveredTo), 1));
 if(st.fromLocalClone) sPre.push(warnLine("couldn't fetch oat-analytics at build time — using the local clone, which may be behind"));
 grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',color:C.site,
-  hint:'weekly change, pageviews per day, per page',
+  hint:'referrers, campaigns, weekly change, pageviews per day, per page',
   meta:'GoatCounter · counted from the clean-slate reset, Nov 23 8:43pm Central',
   updated:sUpd, pre:sPre,
   tileDefs:[{l:'Pageviews since reset',v:fmt(st.tiles.views||0)},{l:'First visits since reset',v:fmt(st.tiles.visitors||0)}]
     .concat(lvDays.length?[{l:'Visitors today · live',v:fmt(lvDays[lvDays.length-1].visitors)},
                            {l:'Visitors, last 7 days · live',v:fmt(lvDays.reduce((a,d)=>a+d.visitors,0))}]:[]),
   post:[noteLine("GoatCounter's own totals run higher: they still include the 24 self-test pageviews from Nov 22–23 that the reset dropped from this log. Days are Central time, like GoatCounter.")],
-  extra:weeklyBlock(st.weekly, C.site, 'pageviews, complete days', 'pageviews'),
+  extra:siteExtra,
   series:st.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true,unit:'pageviews'},
   chartLabel:'Pageviews per day · Central time'+(st.fullTo?' · through '+fmtDate(st.fullTo)+', the last complete day':''),
   chartNote:siteAfterLine(st, lvDays),
@@ -1407,10 +1542,14 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
   if(lv && lv.status==='error') warn={level:'red',text:'live counts: last fetch failed'};
   else if(!lv || lv.status==='no-key') warn={level:'amber',text:'live counts off: no API key'};
   else if(st.fromLocalClone) warn={level:'amber',text:'export from the local clone'};
+  if(!warn && rf && rf.status==='error') warn={level:'amber',text:'referrers: last pull failed'};
+  const src=rf&&rf.today?`Reddit <b>${fmt(rf.today.groups.reddit)}</b> · HN <b>${fmt(rf.today.groups.hn)}</b> today`
+           :'referrers: no pull yet';
   sumTile({id:'site',name:'OAT site',color:C.site,
-    big:ok?fmt(w.thisWeek):fmt(st.tiles.views||0),label:ok?(w.partial?`pageviews · ${w.partial.days} days`:'pageviews · last 7 complete days'):'pageviews since the reset',
-    second:lvDays.length?`<b>${fmt(lvDays[lvDays.length-1].visitors)}</b> visitors today · live`:`<b>${fmt(st.tiles.views||0)}</b> since the reset`,
-    delta:weekDelta(w),series:st.trend,warn}); }
+    big:ok?fmt(w.thisWeek):null,label:ok?(w.partial?`pageviews · ${w.partial.days} days`:'pageviews · last 7 complete days'):BUILDING,
+    second:src,
+    third:`<b>${fmt(st.tiles.views||0)}</b> since the reset`+(lvDays.length?` · <b>${fmt(lvDays[lvDays.length-1].visitors)}</b> visitors today`:''),
+    delta:weekDeltaOr(w,'pageviews'),series:st.trend,warn}); }
 
 // Newsletter (Kit): subscribers to the site's signup box (form 10310461).
 // A missing key is a red ✗, not a quiet gap: the hourly pull logs it too.
@@ -1435,8 +1574,10 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
   }
   const daily=k.daily||[], week=daily.slice(-7).reduce((a,d)=>a+d.n,0);
   const post=[noteLine(`Includes my own test signup, which counts as 1 confirmed.${k.form?` Form 10310461: <b>${fmt(k.form.total)}</b> signups, confirmed or not.`:''} Unconfirmed = signed up but hasn't clicked the confirmation email yet.`)];
-  sumTile({id:'kit',name,color:C.site,big:fmt(k.confirmed),label:'confirmed subscribers',
-    second:`<b>${fmt(week)}</b> new in 7 days · <b>${fmt(k.unconfirmed)}</b> unconfirmed`,
+  const kw=week7(daily.map(d=>d.n));
+  sumTile({id:'kit',name,color:C.site,big:(week>0?'+':'')+fmt(week),label:'new confirmed · last 7 days',
+    second:`<b>${fmt(k.confirmed)}</b> confirmed all time · <b>${fmt(k.unconfirmed)}</b> unconfirmed`,
+    delta:weekDeltaOr(kw,'new'),
     series:daily.map(d=>({x:d.day,y:d.n})),warn:kWarn});
   grid.appendChild(card({id:'kit',name,color:C.site,meta,updated:upd,pre,hint:'signups per day, notes',
     tileDefs:[{l:'Confirmed subscribers',v:fmt(k.confirmed)},{l:'New confirmed · last 7 days',v:fmt(week)},
@@ -1467,9 +1608,11 @@ if(cw.empty){
   lists.appendChild(topList(cw.sources||[], C.cws));
   lists.appendChild(h('Listing page views by medium (utm_medium) · all days, incl. my testing'));
   lists.appendChild(topList(cw.mediums||[], C.cws));
-  sumTile({id:'cws',name:'Search Grid',color:C.cws,big:fmt(ct.installs||0),label:'installs · all days',
-    second:`<b>${fmt(ct.users||0)}</b> active users · latest day`,
-    delta:weekDelta(cw.weekly)?'page views '+weekDelta(cw.weekly):null,
+  const cwi=week7((cw.installsTrend||[]).map(d=>d.y));
+  sumTile({id:'cws',name:'Search Grid',color:C.cws,big:cwi?fmt(cwi.thisWeek):null,
+    label:cwi?'installs · 7 days to '+fmtDate(cw.through):BUILDING,
+    second:`<b>${fmt(ct.installs||0)}</b> installs all days · <b>${fmt(ct.users||0)}</b> active users`,
+    delta:weekDeltaOr(cwi,'installs'),
     series:cw.installsTrend&&cw.installsTrend.length?cw.installsTrend:cw.trend,
     warn:(cw.failedSince&&cw.failedSince.length)?{level:'red',text:'daily pull failed'}
         :!cw.hasCountry?{level:'amber',text:'includes my VPN testing'}
@@ -1553,9 +1696,10 @@ if(vx.empty){
   n.textContent=`Running totals (installs, downloads) as of each day's last pull, one point per day, since the first pull (${fmtDate(vx.first.slice(0,10))}).`; box.appendChild(n);
   const vPost=[noteLine(`Marketplace <b>installs</b> is the figure its listing shows; it also reports <b>${fmt(vx.marketplaceDownloads||0)}</b> downloads, a separate count. Open VSX reports downloads only.`)];
   const c7=vx.change7d;
-  sumTile({id:'vscode',name:'Cheatsheets',color:C.mkt,big:fmt(L.openvsx??0),label:'Open VSX downloads · to date',
-    second:`<b>${fmt(L.marketplace??0)}</b> Marketplace installs${vx.version?' · v'+vx.version:''}`,
-    delta:c7?`<b>${sign(c7.openvsx)}</b> downloads, <b>${sign(c7.marketplace)}</b> installs in 7 days`:null,
+  sumTile({id:'vscode',name:'Cheatsheets',color:C.mkt,big:c7?sign(c7.openvsx):null,
+    label:c7?'Open VSX downloads · 7 days':BUILDING,
+    second:`<b>${fmt(L.openvsx??0)}</b> downloads · <b>${fmt(L.marketplace??0)}</b> Marketplace installs to date${vx.version?' · v'+vx.version:''}`,
+    delta:c7?`Marketplace <b>${sign(c7.marketplace)}</b> installs in 7 days`:null,
     series:(vx.daily||[]).filter(d=>d.openvsx!=null).map(d=>({x:d.x,y:d.openvsx})),
     warn:(vs&&!vs.ok)?{level:'red',text:'last pull failed'}:(vx.failedSince&&vx.failedSince.length)?{level:'red',text:'daily pull failed'}:null});
   grid.appendChild(card({id:'vscode',name:'Cheatsheets (VS Code stores)',color:C.mkt,
@@ -1647,7 +1791,7 @@ if(vx.empty){
 })();
 
 document.getElementById('foot').textContent=
-  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts, LinkedIn exports picked up from Downloads), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
+  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts and referrers, Stripe, Kit, LinkedIn exports picked up from Downloads), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
 
 renderSummary();
 // Expand all / Collapse all: every panel's Details, remembered like a single toggle.
@@ -1789,7 +1933,9 @@ document.getElementById('closeall').onclick=()=>setAll(false);
 </html>
 """
 
-out_html = HTML.replace("__DATA__", json.dumps(DATA))
+# "<" escaped: referrer names come from the web, and "</script>" in one
+# would end the data block early. JSON.parse reads \u003c back as "<".
+out_html = HTML.replace("__DATA__", json.dumps(DATA).replace("<", "\\u003c"))
 with open(OUT, "w") as f:
     f.write(out_html)
 print(f"wrote {OUT} ({len(out_html):,} bytes)")

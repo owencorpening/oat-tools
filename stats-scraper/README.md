@@ -375,6 +375,56 @@ a desktop notification. The hourly job exits 0 then; Refresh now's
 last good numbers and the panel shows the error. The panel counts my own
 test signup (1 confirmed).
 
+## Money (Stripe)
+
+`stripe_stats.py` runs hourly and in Refresh now. It pages through Stripe's
+`GET /v1/charges` with a read-only restricted key and writes
+`~/oat-data/stats/stripe.json` (backed up at 04:00). Everything in the Stripe
+account counts as Ghost Tracker. A charge counts if it succeeded and wasn't
+fully refunded, net of partial refunds. Paying customers = distinct customer
+ids, or billing emails when there's no customer; emails are compared in
+memory and never written. The tile shows revenue for the last 7 days with the
+change against the 7 days before, and the all-time totals on the second line.
+Zero is shown as $0.00, not hidden.
+
+The key is a restricted key (Charges: Read, Customers: Read, nothing else),
+kept in the keyring:
+
+```
+secret-tool store --label="OAT stats Stripe read-only key" service oat-stats account stripe-read-key
+```
+
+A missing key works like Kit's: status `no-key`, a red ✗ on the tile and the
+panel, one `failures.log` line plus a desktop notification, hourly exit 0 and
+Refresh now exit 1.
+
+Buy Me a Coffee shows as "not connected". Its developer API is retired, so it
+needs webhooks through a small Worker instead (oat-tools #87).
+
+## Site referrers
+
+`goatcounter_refs.py` runs hourly and in Refresh now, using the same keyring
+key as the live counts. It makes 3 stats API requests: `GET /stats/toprefs`
+for today (from local midnight) and for the last 7 days, and
+`GET /stats/campaigns` (utm_campaign) for the last 7 days. It writes
+`~/oat-data/stats/goatcounter-refs.json`. Reddit (reddit.com, old.reddit.com,
+other `*.reddit.com`, redd.it) and Hacker News (news.ycombinator.com) are added
+up by name for the site tile ("Reddit N · HN N today"). The site panel's
+Details show the top 10 for each window, the full referrer table and the
+campaign counts.
+
+## Tile time spans
+
+Each tile's headline covers the last 7 days wherever the source has daily
+data, with the change against the 7 days before; all-time totals go on the
+second line. Substack and the Cheatsheets stores only report running totals,
+so their 7-day figure is the difference between saved snapshots about a week
+apart. Until there's enough history the tile says "7-day change: building"
+rather than show an all-time number as the headline. The Work tile flags open
+Project items whose issue is closed or whose PR is merged ("maybe done"), or
+which haven't changed in 14 days ("stale"), using `work_flags.py`. It never
+changes the Project.
+
 ## GitHub traffic
 
 `github_traffic.py` records views, clones, referrers and popular paths for

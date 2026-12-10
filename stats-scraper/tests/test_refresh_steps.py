@@ -33,6 +33,8 @@ class RefreshSteps(unittest.TestCase):
         keys = [line.split("\t")[0] for line in run.stdout.splitlines()]
         self.assertIn("linkedin", keys)
         self.assertIn("kit", keys)
+        self.assertIn("refs", keys)
+        self.assertIn("stripe", keys)
         self.assertEqual(keys[-1], "rebuild")
 
     def test_server_uses_the_scripts_list(self):

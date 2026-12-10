@@ -34,6 +34,7 @@ import fallacy_stats as fs  # noqa: E402
 
 BUILDER = ROOT / "bin" / "build-dashboard.py"
 TESTDATA = ROOT / "testdata"
+EVIL_REF = "</script><script>alert(1)</script>"
 SCRIPT = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S | re.I)
 
 
@@ -135,6 +136,26 @@ def make_site_fixtures(home):
         {"fetched": "2026-12-10T01:53:10Z", "status": "ok", "confirmed": 1, "unconfirmed": 1,
          "form": {"id": 10310461, "total": 2},
          "daily": [{"day": "2026-12-08", "n": 0}, {"day": "2026-12-09", "n": 1}]}))
+    # Stripe: never had a key, so the Money tile must show the red ✗.
+    (home / "oat-data" / "stats" / "stripe.json").write_text(json.dumps(
+        {"fetched": "2026-12-10T15:00:00Z", "status": "no-key", "noKeySince": "2026-12-10T15:00:00Z"}))
+    # Referrers, with a name that tries to close the data <script> early.
+    refs = [{"name": "old.reddit.com", "count": 5}, {"name": "news.ycombinator.com", "count": 3},
+            {"name": EVIL_REF, "count": 1}]
+    (home / "oat-data" / "stats" / "goatcounter-refs.json").write_text(json.dumps(
+        {"fetched": "2026-12-10T15:00:00Z", "status": "ok",
+         "today": {"from": "2026-12-10T06:00:00Z", "refs": refs, "groups": {"reddit": 5, "hn": 3}},
+         "week": {"from": "2026-12-04T06:00:00Z", "refs": refs, "groups": {"reddit": 5, "hn": 3}},
+         "campaigns": [{"name": "launch", "count": 2}]}))
+    # Work: gh has no token here, so the builder reads this cache: one item
+    # whose issue is closed (maybe done), one untouched for weeks (stale).
+    item = lambda n, status: {"status": status, "title": f"Item {n}", "repository": "owencorpening/oat-tools",
+                              "content": {"title": f"Item {n}", "url": f"https://github.com/owencorpening/oat-tools/issues/{n}"}}
+    (home / "oat-data" / "stats" / "project-items.json").write_text(json.dumps(
+        {"fetched": "2026-12-10T09:00:00", "items": [item(1, "Next"), item(2, "Next"), item(3, "In progress"), item(4, "Done")],
+         "states": {"https://github.com/owencorpening/oat-tools/issues/1": {"state": "CLOSED", "changed": "2026-12-09T00:00:00Z"},
+                    "https://github.com/owencorpening/oat-tools/issues/2": {"state": "OPEN", "changed": "2026-10-01T00:00:00Z"},
+                    "https://github.com/owencorpening/oat-tools/issues/3": {"state": "OPEN", "changed": "2099-01-01T00:00:00Z"}}}))
 
 
 def build_page(home):
@@ -193,6 +214,19 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertIn("Fallacy Detector", self.page)
         self.assertEqual((data["kit"]["status"], data["kit"]["confirmed"], data["kit"]["unconfirmed"]), ("ok", 1, 1))
         self.assertIn("Newsletter (Kit)", self.page)
+        self.assertEqual(data["stripe"]["status"], "no-key")
+        self.assertEqual(data["site"]["refs"]["today"]["groups"], {"reddit": 5, "hn": 3})
+
+    def test_referrer_names_cannot_end_the_data_block(self):
+        self.assertNotIn(EVIL_REF, self.page)
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        self.assertIn(EVIL_REF, [r["name"] for r in data["site"]["refs"]["week"]["refs"]])
+
+    def test_work_flags_from_the_cache(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        flags = {i["title"]: i["flag"] for i in data["work"]["items"]}
+        self.assertEqual(flags, {"Item 3": None, "Item 1": "maybe done", "Item 2": "stale"})
+        self.assertTrue(data["work"]["flagsChecked"])
 
     def test_site_line_stops_at_the_last_complete_day(self):
         """The export ran Dec 5 at 13:19 Central: the line and the weekly sums
@@ -243,7 +277,7 @@ class DashboardPageScripts(unittest.TestCase):
         cards = set(re.findall(r"card\(\{id:'([\w-]+)'", js)) | {"work"}
         tiles = set(re.findall(r"sumTile\(\{id:'([\w-]+)'", js))
         boxes = set(re.findall(r"moreBox\('([\w-]+)'", js)) | cards
-        self.assertEqual(cards, {"work", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy"})
+        self.assertEqual(cards, {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy"})
         self.assertEqual(tiles, cards, "a panel without a summary tile, or a tile without a panel")
         self.assertEqual(boxes, cards)
         self.assertIn("p-work", js)
