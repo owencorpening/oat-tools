@@ -234,6 +234,24 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual({p["x"]: p["y"] for p in li["trend"]},
                          {"2026-12-01": 1000, "2026-12-04": 1090, "2026-12-06": 412 + 1210 + 95})
 
+    def test_summary_tiles_and_details(self):
+        """Every panel has an id, a summary tile pointing at it and a Details
+        fold; the grid, the fold toggles and the stored state are on the page."""
+        js = next(b for a, b, _ in self.scripts if "application/json" not in a)
+        for el in ('id="summary"', 'id="openall"', 'id="closeall"', "details.more{"):
+            self.assertIn(el, self.page)
+        cards = set(re.findall(r"card\(\{id:'([\w-]+)'", js)) | {"work"}
+        tiles = set(re.findall(r"sumTile\(\{id:'([\w-]+)'", js))
+        boxes = set(re.findall(r"moreBox\('([\w-]+)'", js)) | cards
+        self.assertEqual(cards, {"work", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy"})
+        self.assertEqual(tiles, cards, "a panel without a summary tile, or a tile without a panel")
+        self.assertEqual(boxes, cards)
+        self.assertIn("p-work", js)
+        # each card() call names its panel, so its tile can find it
+        self.assertEqual(len(re.findall(r"(?<!function )\bcard\(\{(?!id:)", js)), 0, "a card() call without id")
+        self.assertIn("'oat-dash-open'", js)
+        self.assertIn("renderSummary();", js)
+
     def test_every_inline_script_parses(self):
         failures = []
         for i, (attrs, body, start) in enumerate(self.scripts, 1):

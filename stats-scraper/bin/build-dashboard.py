@@ -778,10 +778,54 @@ HTML = r"""<!doctype html>
     animation:spin .8s linear infinite;vertical-align:-1px}
   @keyframes spin{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
-  .grid{max-width:1200px;margin:0 auto;padding:16px;display:grid;gap:16px;
+  .grid{max-width:1200px;margin:0 auto;padding:16px;display:grid;gap:16px;align-items:start;
     grid-template-columns:repeat(2,minmax(0,1fr))}
   @media (max-width:760px){.grid{grid-template-columns:1fr}}
-  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;scroll-margin-top:12px}
+  /* Summary grid: one tile per panel, its headline numbers, a sparkline where
+     the panel has a series, the week-over-week change where the panel
+     computes one, and any warning the panel shows. A tile opens its panel's
+     Details and scrolls to it. */
+  .summary{max-width:1200px;margin:0 auto;padding:8px 16px 0;display:grid;gap:10px;
+    grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+  .stile{display:flex;flex-direction:column;gap:2px;background:var(--surface);border:1px solid var(--border);
+    border-top:3px solid var(--c);border-radius:12px;padding:9px 12px 10px;color:inherit;text-decoration:none;min-width:0}
+  .stile:hover{border-color:var(--faint);border-top-color:var(--c)}
+  .stile:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+  .stile .sh{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:620;color:var(--muted);min-width:0}
+  .stile .sh .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stile .sn{font-size:22px;font-weight:680;line-height:1.15;font-variant-numeric:tabular-nums;margin-top:2px}
+  .stile .sn small{font-size:13px;font-weight:600;color:var(--muted)}
+  .stile .sn.amber{color:var(--p1)} .stile .sn.red{color:var(--p0)}
+  .stile .sl{font-size:11px;color:var(--muted);line-height:1.3}
+  .stile .s2{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .stile .s2 b{color:var(--text);font-weight:650}
+  .stile .sd{font-size:12px;color:var(--faint)}
+  .stile .sd .wpct{font-weight:650;color:var(--text)} .stile .sd .wpct.down{color:var(--p0)}
+  .stile .sw{font-size:11px;font-weight:650;line-height:1.3;margin-top:2px}
+  .stile .sw.red{color:var(--p0)} .stile .sw.amber{color:var(--p1)}
+  .stile.red{border-color:color-mix(in srgb,var(--p0) 55%,var(--border))}
+  .stile svg.spark{height:26px;margin-top:auto;padding-top:6px}
+  .stile .smeter{height:6px;border-radius:3px;background:var(--grid);overflow:hidden;margin-top:auto}
+  .stile .smeter i{display:block;height:100%;background:var(--fd)}
+  .stile .smeter i.amber{background:var(--p1)} .stile .smeter i.red{background:var(--p0)}
+  .panelbar{max-width:1200px;margin:0 auto;padding:12px 16px 0;display:flex;gap:8px;align-items:center;
+    justify-content:flex-end;font-size:12px;color:var(--muted)}
+  .panelbar button{font:620 12px/1 inherit;cursor:pointer;background:var(--surface);color:var(--text);
+    border:1px solid var(--border);border-radius:8px;padding:6px 10px}
+  .panelbar button:hover{border-color:var(--faint)}
+  /* Each panel's charts, lists and long notes fold under Details (closed by
+     default; open/closed is remembered per panel in this browser). */
+  details.more{margin-top:12px;border-top:1px solid var(--grid);padding-top:10px}
+  details.more>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px;
+    font-size:12px;color:var(--muted);user-select:none}
+  details.more>summary::-webkit-details-marker{display:none}
+  details.more>summary::before{content:"\25B8";color:var(--faint);font-size:11px;width:9px}
+  details.more[open]>summary::before{content:"\25BE"}
+  details.more>summary b{color:var(--text);font-weight:650;letter-spacing:.02em}
+  details.more>summary:hover b{text-decoration:underline}
+  details.more>summary .hint{color:var(--faint)}
+  details.more[open]>summary{margin-bottom:10px}
   .card h2{font-size:15px;margin:0 0 2px;display:flex;align-items:center;gap:8px;font-weight:620}
   .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
   .card .meta{color:var(--faint);font-size:12px;margin:0 0 14px}
@@ -882,6 +926,11 @@ HTML = r"""<!doctype html>
     <div class="rmsg" id="rmsg" aria-live="polite"></div>
   </div>
 </header>
+<nav class="summary" id="summary" aria-label="Summary"></nav>
+<div class="panelbar"><span>Panel details:</span>
+  <button id="openall" type="button">Expand all</button>
+  <button id="closeall" type="button">Collapse all</button>
+</div>
 <div class="grid" id="grid"></div>
 <footer id="foot"></footer>
 <div class="tip" id="tip"></div>
@@ -921,15 +970,18 @@ function nextSunday(){ const d=new Date(); d.setDate(d.getDate()+((7-d.getDay())
 
 function workPanel(work){
   const items=work.items||[];
-  const c=document.createElement('div'); c.className='card wide';
+  const c=document.createElement('div'); c.className='card wide'; c.id='p-work';
   c.innerHTML=`<h2><span class="dot" style="background:var(--brass)"></span>Work</h2>`+
     `<div class="meta">In progress &amp; Next · from GitHub Project “OAT” · ${items.length} item${items.length===1?'':'s'}</div>`;
   if(!work.cachedAt) c.appendChild(updatedLine(work.updated, 'read at each rebuild (hourly)', 2));
   if(work.cachedAt) c.appendChild(warnLine(`gh couldn't reach the Project at build time — showing the cached list from ${work.cachedAt}`));
   if(!items.length){ const e=document.createElement('div'); e.className='empty'; e.textContent='Nothing in progress or queued.'; c.appendChild(e); return c; }
+  // The list is sorted In progress first, then by priority and target date:
+  // the first WORK_SHOWN stay in view, the rest fold under Details.
   const wrap=document.createElement('div'); wrap.className='work';
+  const rest=document.createElement('div'); rest.className='work';
   const today=new Date().toISOString().slice(0,10);
-  items.forEach(it=>{
+  items.forEach((it,i)=>{
     const row=document.createElement('div'); row.className='wi';
     const pri=document.createElement('span'); pri.className='pri '+(it.priority||''); pri.textContent=it.priority||'—';
     const a=document.createElement('a'); a.className='t'; a.href=it.url||'#'; a.target='_blank'; a.rel='noopener'; a.textContent=it.title;
@@ -938,10 +990,16 @@ function workPanel(work){
     if(it.target){ const late=it.target<today; h+=` · <span class="due${late?' late':''}">${fmtDate(it.target)}</span>`; }
     m.innerHTML=h;
     row.appendChild(pri); row.appendChild(a); row.appendChild(m);
-    wrap.appendChild(row);
+    (i<WORK_SHOWN?wrap:rest).appendChild(row);
   });
-  c.appendChild(wrap); return c;
+  c.appendChild(wrap);
+  if(rest.children.length){
+    const n=rest.children.length, d=moreBox('work', `${n} more item${n===1?'':'s'}`);
+    d.appendChild(rest); c.appendChild(d);
+  }
+  return c;
 }
+const WORK_SHOWN=5;
 
 function lineChart(series, color, {baseline='auto', area=false, labelFmt=fmt, unit=''}={}){
   // Uniform-scaled SVG (no preserveAspectRatio=none, so text isn't stretched).
@@ -1096,27 +1154,103 @@ function recentBlock(r){
   box.appendChild(list); return box;
 }
 
-function card({name,color,meta,updated,pre,tileDefs,post,series,seriesLabelFmt,chartOpts,chartLabel,chartNote,top,topLabel,topValFmt,empty,emptyMsg,extra,after}){
+// Details: which panels are open, remembered in this browser. Closed by default.
+const OPEN_KEY='oat-dash-open';
+let OPEN={};
+try{ OPEN=JSON.parse(localStorage.getItem(OPEN_KEY)||'{}')||{}; }catch(e){ OPEN={}; }
+function saveOpen(){ try{ localStorage.setItem(OPEN_KEY, JSON.stringify(OPEN)); }catch(e){} }
+function moreBox(id, hint){
+  const d=document.createElement('details'); d.className='more'; d.dataset.panel=id;
+  const s=document.createElement('summary');
+  s.innerHTML='<b>Details</b>'+(hint?`<span class="hint">${hint}</span>`:'');
+  d.appendChild(s);
+  d.open=!!OPEN[id];
+  d.addEventListener('toggle',()=>{ if(d.open) OPEN[id]=true; else delete OPEN[id]; saveOpen(); });
+  return d;
+}
+
+// A panel: header, meta, freshness lines, warnings and headline numbers stay
+// in view; the weekly block, charts, lists and long notes go under Details.
+// `head` = nodes that stay in view after the numbers. Warning lines in `post`
+// stay in view too; the rest of `post` folds with the charts.
+function card({id,name,color,meta,updated,pre,tileDefs,head,post,series,seriesLabelFmt,chartOpts,chartLabel,chartNote,top,topLabel,topValFmt,empty,emptyMsg,extra,after,hint}){
   const c=document.createElement('div'); c.className='card';
+  if(id) c.id='p-'+id;
   c.innerHTML=`<h2><span class="dot" style="background:${color}"></span>${name}</h2>`+
               (meta?`<div class="meta">${meta}</div>`:'');
   (updated||[]).forEach(n=>c.appendChild(n));
   (pre||[]).forEach(n=>c.appendChild(n));
-  c.appendChild(tiles(tileDefs));
-  (post||[]).forEach(n=>c.appendChild(n));
-  if(extra) c.appendChild(extra);
+  if(tileDefs && tileDefs.length) c.appendChild(tiles(tileDefs));
+  (head||[]).forEach(n=>c.appendChild(n));
+  const det=moreBox(id||name, hint);
+  (post||[]).forEach(n=>(n.classList&&n.classList.contains('warn')?c:det).appendChild(n));
+  if(extra) det.appendChild(extra);
   if(empty){ const e=document.createElement('div'); e.className='empty'; e.textContent=emptyMsg; c.appendChild(e); }
   else{
     const cap=(cls,t)=>{ const d=document.createElement('div'); d.className=cls; d.innerHTML=t; return d; };
     if(series && series.length){
-      if(chartLabel) c.appendChild(cap('clabel',chartLabel));
-      c.appendChild(lineChart(series,color,Object.assign({labelFmt:seriesLabelFmt},chartOpts||{})));
+      if(chartLabel) det.appendChild(cap('clabel',chartLabel));
+      det.appendChild(lineChart(series,color,Object.assign({labelFmt:seriesLabelFmt},chartOpts||{})));
     }
-    if(chartNote) c.appendChild(chartNote.nodeType?chartNote:cap('cnote',chartNote));
-    if(top!==null){ if(topLabel) c.appendChild(cap('clabel',topLabel)); c.appendChild(topList(top||[],color,topValFmt)); }
-    if(after) c.appendChild(after);
+    if(chartNote) det.appendChild(chartNote.nodeType?chartNote:cap('cnote',chartNote));
+    if(top!==null){ if(topLabel) det.appendChild(cap('clabel',topLabel)); det.appendChild(topList(top||[],color,topValFmt)); }
+    if(after) det.appendChild(after);
   }
+  if(det.children.length>1) c.appendChild(det);
   return c;
+}
+
+// Summary tiles, one per panel, filled in as each panel is built and drawn
+// above the panels at the end. A tile: name, one big number, an optional
+// second line, the week-over-week change, a warning, and a sparkline or meter.
+const SUMMARY=[];
+function sumTile(o){ SUMMARY.push(o); }
+function spark(series, color){
+  const pts=(series||[]).slice(-30).map(d=>d.y).filter(v=>v!=null);
+  if(pts.length<2) return null;
+  const ns='http://www.w3.org/2000/svg', W=100, H=26;
+  const svg=document.createElementNS(ns,'svg'); svg.setAttribute('class','spark');
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('aria-hidden','true');
+  const lo=Math.min(0,...pts), hi=Math.max(...pts), span=(hi-lo)||1, n=pts.length;
+  const X=i=>i*W/(n-1), Y=v=>H-1-(v-lo)/span*(H-3);
+  const line=pts.map((v,i)=>`${i?'L':'M'} ${X(i).toFixed(2)} ${Y(v).toFixed(2)}`).join(' ');
+  const mk=(d,attrs)=>{ const p=document.createElementNS(ns,'path'); p.setAttribute('d',d);
+    for(const k in attrs) p.setAttribute(k,attrs[k]); svg.appendChild(p); };
+  mk(`${line} L ${W} ${H} L 0 ${H} Z`,{fill:color,opacity:'.14'});
+  mk(line,{fill:'none',stroke:color,'stroke-width':'1.6','vector-effect':'non-scaling-stroke',
+           'stroke-linejoin':'round','stroke-linecap':'round'});
+  return svg;
+}
+// "+12% vs the 7 days before", from a panel's weekly block, or null.
+function weekDelta(w){
+  if(!w || !w.ok || w.partial || w.pct==null) return null;
+  return `<span class="wpct${w.down25?' down':''}">${w.pct>0?'+':''}${w.pct}%</span> vs the 7 days before`;
+}
+function renderSummary(){
+  const box=document.getElementById('summary'); box.innerHTML='';
+  SUMMARY.forEach(s=>{
+    const a=document.createElement('a'); a.className='stile'+(s.warn&&s.warn.level==='red'?' red':'');
+    a.href='#p-'+s.id; a.style.setProperty('--c',s.color);
+    a.title=`${s.name}: open the details`;
+    let h=`<div class="sh"><span class="dot" style="background:${s.color}"></span><span class="nm">${s.name}</span></div>`;
+    h+=`<div class="sn${s.level?' '+s.level:''}">${s.big==null?'—':s.big}</div><div class="sl">${s.label||''}</div>`;
+    if(s.second) h+=`<div class="s2">${s.second}</div>`;
+    if(s.delta) h+=`<div class="sd">${s.delta}</div>`;
+    if(s.warn) h+=`<div class="sw ${s.warn.level}">${s.warn.level==='red'?'✗':'⚠'} ${s.warn.text}</div>`;
+    a.innerHTML=h;
+    if(s.series){ const sv=spark(s.series, s.color); if(sv) a.appendChild(sv); }
+    if(s.meter){ const m=document.createElement('div'); m.className='smeter';
+      m.innerHTML=`<i class="${s.meter.level||''}" style="width:${Math.max(0,Math.min(100,s.meter.pct))}%"></i>`; a.appendChild(m); }
+    a.addEventListener('click',e=>{
+      const p=document.getElementById('p-'+s.id); if(!p) return;
+      e.preventDefault();
+      const d=p.querySelector('details.more'); if(d && !d.open) d.open=true;
+      p.scrollIntoView({behavior:'smooth',block:'start'});
+      try{ history.replaceState(null,'','#p-'+s.id); }catch(err){}
+    });
+    box.appendChild(a);
+  });
 }
 
 const C={github:getComputedStyle(document.documentElement).getPropertyValue('--github').trim(),
@@ -1132,12 +1266,22 @@ document.getElementById('sub').textContent=`GitHub · LinkedIn · Substack · Si
 const grid=document.getElementById('grid');
 
 grid.appendChild(workPanel(DATA.work||{items:[]}));
+(function(){
+  const w=DATA.work||{items:[]}, items=w.items||[], today=new Date().toISOString().slice(0,10);
+  const prog=items.filter(i=>i.status==='In progress').length, late=items.filter(i=>i.target&&i.target<today).length;
+  const hi=items.filter(i=>i.priority==='P0'||i.priority==='P1').length;
+  sumTile({id:'work',name:'Work',color:getComputedStyle(document.documentElement).getPropertyValue('--brass').trim(),
+    big:fmt(items.length),label:'in progress &amp; next',
+    second:`<b>${prog}</b> in progress · <b>${hi}</b> P0/P1`,
+    warn:late?{level:'red',text:`${late} past target date`}:w.cachedAt?{level:'amber',text:'cached list: gh unreachable'}:null});
+})();
 
 const g=DATA.github, gt=g.tiles||{};
 const gPost=[];
 if(gt.ownClones!=null) gPost.push(noteLine(`Clones are mostly automated: <b>${fmt(gt.ownClones)}</b> from my own GitHub Actions (identified per run), <b>${fmt(gt.otherClones)}</b> from elsewhere — bots, mirrors and other people's CI. Views are people loading the repo pages.`));
 else gPost.push(noteLine('Clones are mostly automated (bots, CI, my own workflows); views are people loading the repo pages.'));
-grid.appendChild(card({name:'GitHub traffic',color:C.github,meta:(gt.span||'')+' · all repos, summed by day',
+grid.appendChild(card({id:'github',name:'GitHub traffic',color:C.github,
+  hint:'weekly change, views per day, per-repo list, clones note',meta:(gt.span||'')+' · all repos, summed by day',
   updated:[updatedLine(g.updated, 'hourly', 2)],
   pre:gt.latest?[freshLine(`latest day ${fmtDate(gt.latest)}`, daysAgo(gt.latest), 2)]:[],
   tileDefs:[{l:'Repo page views · all days',v:fmt(gt.views||0)},{l:'Unique visitors · daily counts added up',v:fmt(gt.uv||0)},
@@ -1147,6 +1291,12 @@ grid.appendChild(card({name:'GitHub traffic',color:C.github,meta:(gt.span||'')+'
   chartLabel:'Repo page views per day · all repos',
   top:g.top,topLabel:'Repo page views per repo · all days (clones beside)',
   extra:weeklyBlock(g.viewsWeekly, C.github, 'repo page views (not clones)', 'views')}));
+{ const w=g.viewsWeekly, ok=w&&w.ok;
+  sumTile({id:'github',name:'GitHub traffic',color:C.github,
+    big:ok?fmt(w.thisWeek):fmt(gt.views||0),label:ok?(w.partial?`repo page views · ${w.partial.days} days`:'repo page views · last 7 days'):'repo page views · all days',
+    second:`<b>${fmt(gt.views||0)}</b> views · <b>${fmt(gt.uv||0)}</b> visitors, all days`,
+    delta:weekDelta(w),series:g.trend,
+    warn:gt.latest&&daysAgo(gt.latest)>2?{level:'amber',text:`latest day ${fmtDate(gt.latest)}`}:null}); }
 
 function capturePre(p){
   const out=[];
@@ -1175,7 +1325,8 @@ liExtra.appendChild(li.weekly&&li.weekly.daily
   : weeklyBlock(li.weekly, C.linkedin, 'impressions gained', 'impressions', {gain:true}));
 liExtra.appendChild(recentBlock(li.recent));
 const liT=li.tiles||{};
-grid.appendChild(card({name:'LinkedIn',color:C.linkedin,meta:lxp.newest?'posts in your newest content export':'25-post cohort (scraped, until Dec 7)',
+grid.appendChild(card({id:'linkedin',name:'LinkedIn',color:C.linkedin,
+  hint:'weekly change, new posts, impressions to date, per post',meta:lxp.newest?'posts in your newest content export':'25-post cohort (scraped, until Dec 7)',
   updated:[updatedLine(li.updated, 'from your exports · weekly, by hand', 8*24)],pre:linkedinPre(li),
   tileDefs:[{l:'Impressions · to date, all cohort posts',v:fmt(liT.total||0)},
             ('engagements' in liT)?{l:'Engagements · in the export range',v:liT.engagements!=null?fmt(liT.engagements):null}
@@ -1184,9 +1335,20 @@ grid.appendChild(card({name:'LinkedIn',color:C.linkedin,meta:lxp.newest?'posts i
   series:li.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'auto',area:false,unit:'impressions'},
   chartLabel:'Impressions to date, all cohort posts · one point per capture (scraped until Dec 7, then each export)',
   top:li.top,topLabel:'Impressions to date per post',extra:liExtra}));
+{ const w=li.weekly, ok=w&&w.ok&&!w.partial, age=lxp.newest?daysAgo(lxp.newest):null;
+  let warn=null;
+  if((lxp.unreadable||[]).length) warn={level:'red',text:`${lxp.unreadable.length} export${lxp.unreadable.length===1?'':'s'} unreadable`};
+  else if(!lxp.newest) warn={level:'amber',text:'no export imported yet'};
+  else if(age>lxp.staleDays) warn={level:'amber',text:`export ${age} days old`};
+  sumTile({id:'linkedin',name:'LinkedIn',color:C.linkedin,
+    big:ok?(w.daily?'':(w.thisWeek>0?'+':''))+fmt(w.thisWeek):fmt(liT.total||0),
+    label:ok?(w.daily?'impressions · 7 days to '+fmtDate(w.asOf):'impressions gained · 7 days'):'impressions · to date',
+    second:ok?`<b>${fmt(liT.total||0)}</b> to date · <b>${liT.posts||0}</b> posts`:`<b>${liT.posts||0}</b> posts in cohort`,
+    delta:weekDelta(w),series:li.trend,warn}); }
 
 const sb=DATA.substack;
-grid.appendChild(card({name:'Substack',color:C.substack,meta:'25-post cohort',
+grid.appendChild(card({id:'substack',name:'Substack',color:C.substack,meta:'25-post cohort',
+  hint:'views to date, per post',
   updated:[updatedLine(sb.updated, 'weekly, Sunday 3am', 8*24)],pre:capturePre(sb),
   tileDefs:[{l:'Views · to date, all cohort posts',v:fmt(sb.tiles.total||0)},
             {l:'Open rate · average per post',v:sb.tiles.open!=null?sb.tiles.open+'%':null},
@@ -1194,6 +1356,12 @@ grid.appendChild(card({name:'Substack',color:C.substack,meta:'25-post cohort',
   series:sb.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'auto',area:false,unit:'views'},
   chartLabel:'Views to date, all cohort posts · one point per weekly capture',
   top:sb.top,topLabel:'Views to date per post'}));
+{ const age=sb.latest?daysAgo(sb.latest):null;
+  sumTile({id:'substack',name:'Substack',color:C.substack,
+    big:fmt(sb.tiles.total||0),label:'views · to date, all cohort posts',
+    second:sb.tiles.open!=null?`<b>${sb.tiles.open}%</b> open rate · <b>${sb.tiles.posts||0}</b> posts`:`<b>${sb.tiles.posts||0}</b> posts`,
+    series:sb.trend,
+    warn:(sb.failedSince&&sb.failedSince.length)?{level:'red',text:'weekly pull failed'}:(age!=null&&age>8)?{level:'amber',text:`last capture ${age} days ago`}:null}); }
 
 // What came after the line's last complete day: the export's partial day
 // (pageviews, not plotted, since it always reads low) and today's live count
@@ -1220,7 +1388,8 @@ if(!lv || lv.status==='no-key') sPre.push(noteLine('Live hourly visitor counts a
 const lvDays=(lv&&lv.days)||[];
 if(st.coveredTo) sPre.push(freshLine(`exported through ${fmtDate(st.coveredTo.slice(0,10))} ${st.coveredTo.slice(11)} Central`, daysAgo(st.coveredTo), 1));
 if(st.fromLocalClone) sPre.push(warnLine("couldn't fetch oat-analytics at build time — using the local clone, which may be behind"));
-grid.appendChild(card({name:'OAT site (owensappliedthinking.com)',color:C.site,
+grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',color:C.site,
+  hint:'weekly change, pageviews per day, per page',
   meta:'GoatCounter · counted from the clean-slate reset, Nov 23 8:43pm Central',
   updated:sUpd, pre:sPre,
   tileDefs:[{l:'Pageviews since reset',v:fmt(st.tiles.views||0)},{l:'First visits since reset',v:fmt(st.tiles.visitors||0)}]
@@ -1233,6 +1402,15 @@ grid.appendChild(card({name:'OAT site (owensappliedthinking.com)',color:C.site,
   chartNote:siteAfterLine(st, lvDays),
   top:st.top,topLabel:'Pageviews per page · since the reset',
   empty:st.empty,emptyMsg:'No visits since the reset yet (your own devices are ignored).'}));
+{ const w=st.weekly, ok=w&&w.ok;
+  let warn=null;
+  if(lv && lv.status==='error') warn={level:'red',text:'live counts: last fetch failed'};
+  else if(!lv || lv.status==='no-key') warn={level:'amber',text:'live counts off: no API key'};
+  else if(st.fromLocalClone) warn={level:'amber',text:'export from the local clone'};
+  sumTile({id:'site',name:'OAT site',color:C.site,
+    big:ok?fmt(w.thisWeek):fmt(st.tiles.views||0),label:ok?(w.partial?`pageviews · ${w.partial.days} days`:'pageviews · last 7 complete days'):'pageviews since the reset',
+    second:lvDays.length?`<b>${fmt(lvDays[lvDays.length-1].visitors)}</b> visitors today · live`:`<b>${fmt(st.tiles.views||0)}</b> since the reset`,
+    delta:weekDelta(w),series:st.trend,warn}); }
 
 // Newsletter (Kit): subscribers to the site's signup box (form 10310461).
 // A missing key is a red ✗, not a quiet gap: the hourly pull logs it too.
@@ -1248,14 +1426,19 @@ grid.appendChild(card({name:'OAT site (owensappliedthinking.com)',color:C.site,
     pre.push(noteLine('Add it with <code>secret-tool store --label="OAT stats Kit API key" service oat-stats account kit-api-key</code> (a v4 key from Kit: Settings › Developer).'));
   } else upd.push(updatedLine(k.fetched, 'hourly', 2));
   if(k.status==='error') pre.push(warnLine(`last Kit pull failed (${k.error})${k.confirmed!=null?' — showing the last good numbers':''}`));
+  const kWarn=k.status==='no-key'?{level:'red',text:'no Kit API key'}:k.status==='error'?{level:'amber',text:'last pull failed'}:null;
   if(k.confirmed==null){
-    grid.appendChild(card({name,color:C.site,meta,updated:upd,pre,tileDefs:[],empty:true,
+    sumTile({id:'kit',name,color:C.site,big:null,label:'no numbers yet',warn:kWarn});
+    grid.appendChild(card({id:'kit',name,color:C.site,meta,updated:upd,pre,tileDefs:[],empty:true,
       emptyMsg:'No newsletter numbers yet — run kit_stats.py (see the stats-scraper README).'}));
     return;
   }
   const daily=k.daily||[], week=daily.slice(-7).reduce((a,d)=>a+d.n,0);
   const post=[noteLine(`Includes my own test signup, which counts as 1 confirmed.${k.form?` Form 10310461: <b>${fmt(k.form.total)}</b> signups, confirmed or not.`:''} Unconfirmed = signed up but hasn't clicked the confirmation email yet.`)];
-  grid.appendChild(card({name,color:C.site,meta,updated:upd,pre,
+  sumTile({id:'kit',name,color:C.site,big:fmt(k.confirmed),label:'confirmed subscribers',
+    second:`<b>${fmt(week)}</b> new in 7 days · <b>${fmt(k.unconfirmed)}</b> unconfirmed`,
+    series:daily.map(d=>({x:d.day,y:d.n})),warn:kWarn});
+  grid.appendChild(card({id:'kit',name,color:C.site,meta,updated:upd,pre,hint:'signups per day, notes',
     tileDefs:[{l:'Confirmed subscribers',v:fmt(k.confirmed)},{l:'New confirmed · last 7 days',v:fmt(week)},
               {l:'Unconfirmed',v:fmt(k.unconfirmed)}],
     post, series:daily.map(d=>({x:d.day,y:d.n})),seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true,unit:'new confirmed'},
@@ -1264,7 +1447,8 @@ grid.appendChild(card({name:'OAT site (owensappliedthinking.com)',color:C.site,
 
 const cw=DATA.cws||{empty:true};
 if(cw.empty){
-  grid.appendChild(card({name:'Search Grid (Chrome Web Store)',color:C.cws,meta:'official Chrome Web Store API · daily',
+  sumTile({id:'cws',name:'Search Grid',color:C.cws,big:null,label:'no pull yet'});
+  grid.appendChild(card({id:'cws',name:'Search Grid (Chrome Web Store)',color:C.cws,meta:'official Chrome Web Store API · daily',
     tileDefs:[],empty:true,emptyMsg:'No pull yet — run cws_stats.py (see the stats-scraper README).'}));
 } else {
   const ct=cw.tiles, cPre=[];
@@ -1283,7 +1467,15 @@ if(cw.empty){
   lists.appendChild(topList(cw.sources||[], C.cws));
   lists.appendChild(h('Listing page views by medium (utm_medium) · all days, incl. my testing'));
   lists.appendChild(topList(cw.mediums||[], C.cws));
-  grid.appendChild(card({name:'Search Grid (Chrome Web Store)',color:C.cws,
+  sumTile({id:'cws',name:'Search Grid',color:C.cws,big:fmt(ct.installs||0),label:'installs · all days',
+    second:`<b>${fmt(ct.users||0)}</b> active users · latest day`,
+    delta:weekDelta(cw.weekly)?'page views '+weekDelta(cw.weekly):null,
+    series:cw.installsTrend&&cw.installsTrend.length?cw.installsTrend:cw.trend,
+    warn:(cw.failedSince&&cw.failedSince.length)?{level:'red',text:'daily pull failed'}
+        :!cw.hasCountry?{level:'amber',text:'includes my VPN testing'}
+        :daysAgo(cw.pulled)>1?{level:'amber',text:`pulled ${fmtDate(cw.pulled)}`}:null});
+  grid.appendChild(card({id:'cws',name:'Search Grid (Chrome Web Store)',color:C.cws,
+    hint:'Romania note, page views and installs per day, weekly change, sources',
     meta:`official Chrome Web Store API · ${cw.span} · daily listing page views (incl. my testing)`,
     updated:[updatedLine(cw.updated, 'daily, 4am', 30)], pre:cPre,
     tileDefs:[{l:'Installs · all days',v:fmt(ct.installs||0)},{l:'Active users · latest day',v:fmt(ct.users||0)},
@@ -1335,7 +1527,9 @@ const vxMeta='OAT Cheatsheets VS Code extension · Marketplace + Open VSX public
 if(vx.empty){
   const vPre=[];
   if(vx.status && !vx.status.ok) vPre.push(warnLine(`pull failed (${vx.status.error}) — no good pull on record yet`));
-  grid.appendChild(card({name:'Cheatsheets (VS Code stores)',color:C.mkt,meta:vxMeta,pre:vPre,
+  sumTile({id:'vscode',name:'Cheatsheets',color:C.mkt,big:null,label:'no pull yet',
+    warn:vx.status&&!vx.status.ok?{level:'red',text:'pull failed'}:null});
+  grid.appendChild(card({id:'vscode',name:'Cheatsheets (VS Code stores)',color:C.mkt,meta:vxMeta,pre:vPre,
     tileDefs:[],empty:true,emptyMsg:'No pull yet — run vscode_stats.py pull (see the stats-scraper README).'}));
 } else {
   const L=vx.latest||{}, vPre=[], vs=vx.status;
@@ -1358,7 +1552,14 @@ if(vx.empty){
   const n=document.createElement('div'); n.className='wnote';
   n.textContent=`Running totals (installs, downloads) as of each day's last pull, one point per day, since the first pull (${fmtDate(vx.first.slice(0,10))}).`; box.appendChild(n);
   const vPost=[noteLine(`Marketplace <b>installs</b> is the figure its listing shows; it also reports <b>${fmt(vx.marketplaceDownloads||0)}</b> downloads, a separate count. Open VSX reports downloads only.`)];
-  grid.appendChild(card({name:'Cheatsheets (VS Code stores)',color:C.mkt,
+  const c7=vx.change7d;
+  sumTile({id:'vscode',name:'Cheatsheets',color:C.mkt,big:fmt(L.openvsx??0),label:'Open VSX downloads · to date',
+    second:`<b>${fmt(L.marketplace??0)}</b> Marketplace installs${vx.version?' · v'+vx.version:''}`,
+    delta:c7?`<b>${sign(c7.openvsx)}</b> downloads, <b>${sign(c7.marketplace)}</b> installs in 7 days`:null,
+    series:(vx.daily||[]).filter(d=>d.openvsx!=null).map(d=>({x:d.x,y:d.openvsx})),
+    warn:(vs&&!vs.ok)?{level:'red',text:'last pull failed'}:(vx.failedSince&&vx.failedSince.length)?{level:'red',text:'daily pull failed'}:null});
+  grid.appendChild(card({id:'vscode',name:'Cheatsheets (VS Code stores)',color:C.mkt,
+    hint:'change in the totals, store chart, notes',
     meta:`${vxMeta} · ${vx.rows} pull${vx.rows===1?'':'s'}`,
     updated:[updatedLine(vx.updated, 'daily, 4:15am', 30)], pre:vPre,
     tileDefs:[{l:'Marketplace installs · total to date',v:fmt(L.marketplace??0)},{l:'Open VSX downloads · total to date',v:fmt(L.openvsx??0)},
@@ -1384,8 +1585,12 @@ if(vx.empty){
   if(ws && ws.state==='no-token') pre.push(noteLine(`${ws.error}. The dashboard reads the Worker's stats token from <code>~/.fallacy-stats-token</code> (mode 600); fd-stats has the same value in the keyring.`));
   else if(ws && ws.state==='error') pre.push(warnLine(`last /stats call failed (${ws.error})${w?' — showing the last good numbers':''}`));
   if(w && (w.todayCapHit||w.monthCapHit)) pre.push(warnLine(`${w.monthCapHit?'monthly':'daily'} spending cap hit: the demo is handing visitors the copy-the-prompt mode`));
+  const fdWarn=(w&&(w.todayCapHit||w.monthCapHit))?{level:'red',text:`${w.monthCapHit?'monthly':'daily'} cap hit`}
+    :(ws&&ws.state==='no-token')?{level:'amber',text:'no Worker stats token'}
+    :(ws&&ws.state!=='ok')?{level:'amber',text:'Worker stats unreachable'}:null;
   if(!w){
-    grid.appendChild(card({name,color:C.fd,meta,updated:upd,pre,tileDefs:[],empty:true,
+    sumTile({id:'fallacy',name,color:C.fd,big:null,label:'no Worker stats yet',warn:fdWarn});
+    grid.appendChild(card({id:'fallacy',name,color:C.fd,meta,updated:upd,pre,tileDefs:[],empty:true,
       emptyMsg:'No Worker stats yet — run fallacy_stats.py worker (see the stats-scraper README).'}));
     return;
   }
@@ -1401,6 +1606,8 @@ if(vx.empty){
     `<div class="mbar"><div class="mfill ${dayLv}" style="width:${Math.max(pct,pct>0?1.5:0)}%"></div>`+
     `<div class="mtick" style="left:50%"></div><div class="mtick" style="left:80%"></div></div>`;
   box.appendChild(m);
+  // In view: the two numbers and today's spend meter. Under Details: the rest.
+  const box2=document.createElement('div');
   const kv=document.createElement('div'); kv.className='kv';
   const runs=n=>n===1?'Analyze run':'Analyze runs';
   const rows=[['Runs today',`<b>${fmt(w.todayRuns)}</b> ${runs(w.todayRuns)}`],
@@ -1409,7 +1616,8 @@ if(vx.empty){
     ['Turned away',`<b>${fmt(w.todayAway)}</b> requests today · <b>${fmt(w.weekAway)}</b> last 7 days <span class="wmuted">(visitor limits and caps together)</span>`]];
   if(w.capHitDays && w.capHitDays.length) rows.push(['Daily cap hit',w.capHitDays.map(fmtDate).join(', ')]);
   kv.innerHTML=rows.map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
-  box.appendChild(kv);
+  kv.style.marginTop='0';
+  box2.appendChild(kv);
   // PyPI, site visits, version
   const more=document.createElement('div'); more.className='weekly';
   let pyHtml;
@@ -1426,15 +1634,29 @@ if(vx.empty){
     `<span>PyPI version</span><span>${py&&py.version?'<b>v'+py.version+'</b>':'—'}${py?` <span class="wmuted">(checked ${when(py.at)})</span>`:''}</span>`+
     '</div>';
   if(F.pypiFailedSince && F.pypiFailedSince.length) more.appendChild(warnLine(`daily PyPI pull failed on ${F.pypiFailedSince.map(fmtDate).join(', ')}; see ~/.local/state/stats-scraper/logs/failures.log`));
-  box.appendChild(more);
+  box2.appendChild(more);
   const post=[noteLine(`Spend is the Worker's own estimate (${w.model||'model unknown'} at list price), usually a little above the real bill. Amber at 50% of a cap, red at 80%. Days are UTC, as the Worker counts them.`)];
   post[0].style.margin='12px 0 0';
-  const c=card({name,color:C.fd,meta:meta+` · ${w.rows} pull${w.rows===1?'':'s'}`,updated:upd,pre,tileDefs:[],extra:box,top:null,after:post[0]});
+  const lvRank={'':0,amber:1,red:2}, worst=lvRank[dayLv]>lvRank[monthLv]?dayLv:monthLv;
+  sumTile({id:'fallacy',name,color:C.fd,big:fmt(w.weekRuns),label:'Analyze runs · last 7 days'+(w.weekApprox?' (approx.)':''),
+    second:`<b>${usd(w.monthSpent)}</b> of ${usd(w.monthCap)} this month · today <b>${usd(w.todaySpent)}</b>`,
+    meter:{pct:w.monthCap?(w.monthSpent||0)/w.monthCap*100:0,level:worst},warn:fdWarn});
+  const c=card({id:'fallacy',name,color:C.fd,meta:meta+` · ${w.rows} pull${w.rows===1?'':'s'}`,updated:upd,pre,tileDefs:[],
+    head:[box],extra:box2,top:null,after:post[0],hint:'runs, turned away, PyPI, demo page, spend note'});
   grid.appendChild(c);
 })();
 
 document.getElementById('foot').textContent=
   'Self-contained snapshot — rebuilt hourly (GitHub, live site counts, LinkedIn exports picked up from Downloads), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
+
+renderSummary();
+// Expand all / Collapse all: every panel's Details, remembered like a single toggle.
+function setAll(open){ document.querySelectorAll('details.more').forEach(d=>{ d.open=open; }); }
+document.getElementById('openall').onclick=()=>setAll(true);
+document.getElementById('closeall').onclick=()=>setAll(false);
+// Opened at #p-<panel> (a bookmark, or a tile clicked before a reload): open that panel's Details.
+{ const m=/^#p-([\w-]+)$/.exec(location.hash||''); const d=m&&document.querySelector(`#p-${m[1]} details.more`);
+  if(d && !d.open) d.open=true; }
 
 // Header timers: time since the free sources last refreshed (counting up) and
 // until the hourly timer next fires (counting down), both from DATA.refresh.
