@@ -398,8 +398,37 @@ A missing key works like Kit's: status `no-key`, a red ✗ on the tile and the
 panel, one `failures.log` line plus a desktop notification, hourly exit 0 and
 Refresh now exit 1.
 
-Buy Me a Coffee shows as "not connected". Its developer API is retired, so it
-needs webhooks through a small Worker instead (oat-tools #87).
+### Buy Me a Coffee (webhooks)
+
+Buy Me a Coffee retired its developer API, so its webhooks go to a small
+Cloudflare Worker, `bmc-worker/` (deployed as
+`https://bmc-webhook.owencorpening.workers.dev`, oat-tools #87):
+
+- `POST /webhook`: Buy Me a Coffee delivers events here. Each is checked
+  against `x-signature-sha256`, the hex HMAC-SHA256 of the raw body keyed with
+  the webhook's signing secret. Unsigned or wrongly signed requests get 401.
+  Payments and membership statuses go into a Durable Object ledger, deduped by
+  event id. The ledger keeps no names, emails or messages, only BMC's numeric
+  supporter id.
+- `GET /stats`: the ledger, with `Authorization: Bearer <READ_TOKEN>`.
+
+`bmc_stats.py` reads `/stats` hourly and in Refresh now, and writes
+`~/oat-data/stats/bmc.json`. Webhooks don't replay the past, so "all time"
+means since the first good pull (`trackingSince`). Test events from Buy Me a
+Coffee's dashboard are counted on their own and left out of the money.
+
+Secrets, never in the repo:
+
+```
+# read token: in the keyring and the Worker (set up 2026-12-10)
+secret-tool store --label="OAT stats BMC Worker read token" service oat-stats account bmc-read-token
+secret-tool lookup service oat-stats account bmc-read-token | wrangler secret put READ_TOKEN
+# signing secret from the webhook's page in Buy Me a Coffee
+secret-tool store --label="OAT stats BMC webhook signing secret" service oat-stats account bmc-webhook-secret
+secret-tool lookup service oat-stats account bmc-webhook-secret | wrangler secret put WEBHOOK_SECRET
+```
+
+Run `wrangler` from `bmc-worker/`. Worker tests: `npm test` there.
 
 ## Site referrers
 

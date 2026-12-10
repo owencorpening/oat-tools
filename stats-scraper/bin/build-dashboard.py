@@ -39,6 +39,7 @@ CWS_DIR = os.environ.get("OAT_CWS_DIR") or os.path.join(HOME, "oat-data/stats/cw
 GC_RECENT = os.environ.get("OAT_GC_RECENT") or os.path.join(HOME, "oat-data/stats/goatcounter-recent.json")
 VSCODE_DIR = os.environ.get("OAT_VSCODE_DIR") or os.path.join(HOME, "oat-data/stats/vscode")
 KIT_FILE = os.environ.get("OAT_KIT") or os.path.join(HOME, "oat-data/stats/kit.json")
+BMC_FILE = os.environ.get("OAT_BMC") or os.path.join(HOME, "oat-data/stats/bmc.json")
 STRIPE_FILE = os.environ.get("OAT_STRIPE") or os.path.join(HOME, "oat-data/stats/stripe.json")
 GC_REFS = os.environ.get("OAT_GC_REFS") or os.path.join(HOME, "oat-data/stats/goatcounter-refs.json")
 FALLACY_DIR = os.environ.get("OAT_FALLACY_DIR") or os.path.join(HOME, "oat-data/stats/fallacy")
@@ -468,6 +469,14 @@ def load_stripe():
     except Exception:
         return {"status": "no-key", "missingFile": True}
 
+def load_bmc():
+    """Buy Me a Coffee from bmc_stats.py (the bmc-webhook Worker's ledger)."""
+    try:
+        with open(BMC_FILE) as f:
+            return json.load(f)
+    except Exception:
+        return {"status": "no-key", "missingFile": True}
+
 def load_kit():
     """Newsletter subscriber counts from kit_stats.py (Kit API v4). A missing
     file reads as no-key: the pull has never run with a key."""
@@ -686,6 +695,7 @@ DATA = {
     "vscode": load_vscode(),
     "kit": load_kit(),
     "stripe": load_stripe(),
+    "bmc": load_bmc(),
 }
 DATA["fallacy"] = load_fallacy(DATA["site"])
 DATA["linkedin"], DATA["substack"] = load_stats()
@@ -702,7 +712,8 @@ def load_refresh():
     last = [DATA["github"].get("updated"), (DATA["site"].get("live") or {}).get("fetched"), DATA["cws"].get("updated"),
             DATA["vscode"].get("updated"), DATA["fallacy"].get("updated"),
             DATA["kit"].get("fetched") if DATA["kit"].get("status") == "ok" else None,
-            DATA["stripe"].get("fetched") if DATA["stripe"].get("status") == "ok" else None]
+            DATA["stripe"].get("fetched") if DATA["stripe"].get("status") == "ok" else None,
+            DATA["bmc"].get("fetched") if DATA["bmc"].get("status") == "ok" else None]
     last = [t for t in last if t]
     out = {"last": max(last) if last else None, "next": None, "every": None, "server": DASHBOARD_SERVER}
     try:
@@ -1332,45 +1343,65 @@ grid.appendChild(workPanel(DATA.work||{items:[]}));
     warn:late?{level:'red',text:`${late} past target date`}:w.cachedAt?{level:'amber',text:'cached list: gh unreachable'}:null});
 })();
 
-// Money: Ghost Tracker on Stripe (read-only key). Buy Me a Coffee retired its
-// API; it shows as not connected until the webhook Worker (oat-tools #87).
-// Zero is a real number here. A missing key is a red ✗, logged by the pull.
+// Money: Ghost Tracker on Stripe (read-only key) and Buy Me a Coffee through
+// the bmc-webhook Worker (oat-tools #87). Headline = both, last 7 days, when
+// they're in the same currency. Zero is a real number here. A missing key or
+// token is a red ✗, logged by its pull.
 (function(){
-  const s=DATA.stripe||{status:'no-key'}, name='Money';
-  const meta='Ghost Tracker: Stripe charges (read-only key, hourly) · Buy Me a Coffee: not connected';
+  const s=DATA.stripe||{status:'no-key'}, b=DATA.bmc||{status:'no-key'}, name='Money';
+  const meta='Ghost Tracker: Stripe charges (read-only key) · Buy Me a Coffee: webhooks via the bmc-webhook Worker · both hourly';
   const when=iso=>new Date(iso).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
-  const cur=(s.currency||'usd').toUpperCase();
-  const money=c=>c==null?'—':(cur==='USD'?'$':'')+(c/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+(cur==='USD'?'':' '+cur);
+  const money=(c,cur)=>{ cur=(cur||'USD').toUpperCase(); return c==null?'—':(cur==='USD'?'$':'')+(c/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+(cur==='USD'?'':' '+cur); };
   const upd=[], pre=[];
+  const xline=t=>{ const x=document.createElement('div'); x.className='xline'; x.textContent=t; return x; };
   if(s.status==='no-key'){
-    const x=document.createElement('div'); x.className='xline';
-    x.textContent='✗ No Stripe read key in the keyring'+(s.noKeySince?' since '+when(s.noKeySince):'')+' — Ghost Tracker revenue is not being pulled';
-    pre.push(x);
+    pre.push(xline('✗ No Stripe read key in the keyring'+(s.noKeySince?' since '+when(s.noKeySince):'')+' — Ghost Tracker revenue is not being pulled'));
     pre.push(noteLine('Add it with <code>secret-tool store --label="OAT stats Stripe read-only key" service oat-stats account stripe-read-key</code> (a restricted key: Charges Read, Customers Read, nothing else).'));
-  } else upd.push(updatedLine(s.fetched, 'hourly', 2));
+  } else upd.push(updatedLine(s.fetched, 'Stripe: hourly', 2));
   if(s.status==='error') pre.push(warnLine(`last Stripe pull failed (${s.error})${s.allTime?' — showing the last good numbers':''}`));
-  const bmc=noteLine('Buy Me a Coffee: <b>not connected</b>. Its API is retired; webhooks through a small Worker are planned (oat-tools #87).');
-  const warn=s.status==='no-key'?{level:'red',text:'no Stripe key'}:s.status==='error'?{level:'amber',text:'last pull failed'}:null;
-  if(!s.allTime){
-    sumTile({id:'money',name,color:C.substack,big:null,label:'no numbers yet',second:'Buy Me a Coffee: not connected',warn});
-    grid.appendChild(card({id:'money',name,color:C.substack,meta,updated:upd,pre:pre.concat([bmc]),tileDefs:[],empty:true,
-      emptyMsg:'No Stripe numbers yet — run stripe_stats.py (see the stats-scraper README).'}));
+  if(b.status==='no-key'){
+    pre.push(xline('✗ No Buy Me a Coffee Worker read token in the keyring'+(b.noKeySince?' since '+when(b.noKeySince):'')+' — supporters are not being pulled'));
+    pre.push(noteLine('The token is the bmc-webhook Worker’s READ_TOKEN; keyring: <code>service oat-stats account bmc-read-token</code>. See bmc_stats.py.'));
+  } else upd.push(updatedLine(b.fetched, 'Buy Me a Coffee: hourly', 2));
+  if(b.status==='error') pre.push(warnLine(`last Buy Me a Coffee pull failed (${b.error})${b.allTime?' — showing the last good numbers':''}`));
+  const red=[s.status==='no-key'?'no Stripe key':null, b.status==='no-key'?'no BMC token':null].filter(Boolean);
+  const amber=[s.status==='error'?'Stripe pull failed':null, b.status==='error'?'BMC pull failed':null].filter(Boolean);
+  const warn=red.length?{level:'red',text:red.join(' · ')}:amber.length?{level:'amber',text:amber.join(' · ')}:null;
+  const sOk=!!s.allTime, bOk=!!b.allTime;
+  if(!sOk && !bOk){
+    sumTile({id:'money',name,color:C.substack,big:null,label:'no numbers yet',warn});
+    grid.appendChild(card({id:'money',name,color:C.substack,meta,updated:upd,pre,tileDefs:[],empty:true,
+      emptyMsg:'No money numbers yet — run stripe_stats.py and bmc_stats.py (see the stats-scraper README).'}));
     return;
   }
-  const wk=s.week||{}, at=s.allTime, pw=s.prevWeek||{};
-  const w={ok:true,thisWeek:wk.revenue,lastWeek:pw.revenue,pct:pw.revenue?Math.round((wk.revenue-pw.revenue)/pw.revenue*1000)/10:null};
-  w.down25=w.pct!=null&&w.pct<-25;
-  sumTile({id:'money',name,color:C.substack,big:money(wk.revenue),label:'Ghost Tracker revenue · last 7 days',
-    second:`<b>${fmt(wk.customers)}</b> paying · <b>${money(at.revenue)}</b> from <b>${fmt(at.customers)}</b> all time`,
-    delta:weekDelta(w)||`the 7 days before: <b>${money(pw.revenue)}</b>`,
-    series:(s.daily||[]).map(d=>({x:d.day,y:d.revenue/100})),warn});
-  const other=Object.entries(s.otherCurrencies||{});
-  const post=[noteLine(`Counts charges that succeeded and weren't fully refunded, net of partial refunds. Paying customers = distinct Stripe customers (or billing emails) on those charges. Everything in this Stripe account is counted as Ghost Tracker.${other.length?' Other currencies, all time: '+other.map(([k,v])=>`${(v/100).toFixed(2)} ${k.toUpperCase()}`).join(', ')+' (not in the totals).':''}`)];
-  grid.appendChild(card({id:'money',name,color:C.substack,meta,updated:upd,pre,head:[bmc],hint:'revenue per day, notes',
-    tileDefs:[{l:'Revenue · last 7 days',v:money(wk.revenue)},{l:'Paying customers · last 7 days',v:fmt(wk.customers)},
-              {l:'Revenue · all time',v:money(at.revenue)},{l:'Paying customers · all time',v:fmt(at.customers)}],
-    post, series:(s.daily||[]).map(d=>({x:d.day,y:d.revenue/100})),seriesLabelFmt:v=>money(Math.round(v*100)),
-    chartOpts:{baseline:'zero',area:true,unit:cur},chartLabel:'Revenue per day · last 30 days · '+cur,top:null}));
+  const sCur=(s.currency||'usd').toUpperCase(), bCur=(b.currency||'USD').toUpperCase();
+  const same=!sOk||!bOk||sCur===bCur, cur=sOk?sCur:bCur;
+  const wk=(sOk?s.week.revenue:0)+(bOk&&same?b.week.amount:0);
+  const pw=(sOk?(s.prevWeek||{}).revenue||0:0)+(bOk&&same?(b.prevWeek||{}).amount||0:0);
+  const w={ok:true,thisWeek:wk,lastWeek:pw,pct:pw?Math.round((wk-pw)/pw*1000)/10:null}; w.down25=w.pct!=null&&w.pct<-25;
+  const sLine=sOk?`Ghost Tracker <b>${money(s.week.revenue,sCur)}</b> · <b>${fmt(s.week.customers)}</b> paying`:'Ghost Tracker —';
+  const bLine=bOk?`BMC <b>${money(b.week.amount,bCur)}</b> · <b>${fmt(b.week.supporters)}</b> supporter${b.week.supporters===1?'':'s'}`:'BMC —';
+  const atLine=[sOk?`GT <b>${money(s.allTime.revenue,sCur)}</b> from <b>${fmt(s.allTime.customers)}</b>`:null,
+                bOk?`BMC <b>${money(b.allTime.amount,bCur)}</b> from <b>${fmt(b.allTime.supporters)}</b> since ${fmtDate(b.trackingSince)}`:null].filter(Boolean).join(' · ');
+  // Daily revenue: Stripe's 30 days (BMC payments are few; they're in the numbers, not the line).
+  const series=sOk?(s.daily||[]).map(d=>({x:d.day,y:d.revenue/100})):null;
+  sumTile({id:'money',name,color:C.substack,big:money(wk,cur),label:'received · last 7 days'+(same?'':' (Ghost Tracker only: currencies differ)'),
+    second:sLine+' · '+bLine, third:'All time: '+atLine,
+    delta:weekDelta(w)||`the 7 days before: <b>${money(pw,cur)}</b>`,series,warn});
+  const tdefs=[];
+  if(sOk) tdefs.push({l:'Ghost Tracker · last 7 days',v:money(s.week.revenue,sCur)},{l:'Ghost Tracker paying · 7 days',v:fmt(s.week.customers)},
+                     {l:'Ghost Tracker · all time',v:money(s.allTime.revenue,sCur)},{l:'Ghost Tracker paying · all time',v:fmt(s.allTime.customers)});
+  if(bOk) tdefs.push({l:'Buy Me a Coffee · last 7 days',v:money(b.week.amount,bCur)},{l:'BMC supporters · 7 days',v:fmt(b.week.supporters)},
+                     {l:'Buy Me a Coffee · since '+fmtDate(b.trackingSince),v:money(b.allTime.amount,bCur)},{l:'BMC supporters · since '+fmtDate(b.trackingSince),v:fmt(b.allTime.supporters)});
+  const notes=[];
+  if(sOk){ const other=Object.entries(s.otherCurrencies||{});
+    notes.push(`Ghost Tracker: charges that succeeded and weren't fully refunded, net of partial refunds; paying = distinct Stripe customers (or billing emails). Everything in this Stripe account counts as Ghost Tracker.${other.length?' Other currencies, all time: '+other.map(([k,v])=>`${(v/100).toFixed(2)} ${k.toUpperCase()}`).join(', ')+' (not in the totals).':''}`); }
+  if(bOk){ const ev=b.events||{};
+    notes.push(`Buy Me a Coffee: live payments not refunded, as the webhooks reported them since ${fmtDate(b.trackingSince)} (webhooks don't replay older ones); supporters = distinct BMC supporter ids. Active memberships: <b>${fmt(b.members||0)}</b>. Deliveries: <b>${fmt(ev.live||0)}</b> live${ev.lastLive?' (last '+when(ev.lastLive)+')':''}, <b>${fmt(ev.test||0)}</b> test${ev.lastTest?' (last '+when(ev.lastTest)+')':''}.`); }
+  const post=notes.map(n=>noteLine(n));
+  grid.appendChild(card({id:'money',name,color:C.substack,meta,updated:upd,pre,hint:'revenue per day, notes',
+    tileDefs:tdefs, post, series:series||[],seriesLabelFmt:v=>money(Math.round(v*100),sCur),
+    chartOpts:{baseline:'zero',area:true,unit:sCur},chartLabel:series?'Ghost Tracker revenue per day · last 30 days · '+sCur:null,top:null}));
 })();
 
 const g=DATA.github, gt=g.tiles||{};
@@ -1791,7 +1822,7 @@ if(vx.empty){
 })();
 
 document.getElementById('foot').textContent=
-  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts and referrers, Stripe, Kit, LinkedIn exports picked up from Downloads), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
+  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts and referrers, Stripe, Buy Me a Coffee, Kit, LinkedIn exports picked up from Downloads), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
 
 renderSummary();
 // Expand all / Collapse all: every panel's Details, remembered like a single toggle.

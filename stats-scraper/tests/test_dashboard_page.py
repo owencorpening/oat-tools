@@ -139,6 +139,13 @@ def make_site_fixtures(home):
     # Stripe: never had a key, so the Money tile must show the red ✗.
     (home / "oat-data" / "stats" / "stripe.json").write_text(json.dumps(
         {"fetched": "2026-12-10T15:00:00Z", "status": "no-key", "noKeySince": "2026-12-10T15:00:00Z"}))
+    # Buy Me a Coffee: the Worker's ledger, read once.
+    (home / "oat-data" / "stats" / "bmc.json").write_text(json.dumps(
+        {"fetched": "2026-12-10T15:00:00Z", "status": "ok", "currency": "USD", "trackingSince": "2026-12-10",
+         "allTime": {"supporters": 1, "amount": 500, "payments": 1},
+         "week": {"supporters": 1, "amount": 500, "payments": 1, "from": "2026-12-04"},
+         "prevWeek": {"amount": 0, "payments": 0}, "members": 0,
+         "events": {"live": 1, "test": 1, "lastLive": "2026-12-10T14:00:00Z", "lastTest": "2026-12-10T13:00:00Z"}}))
     # Referrers, with a name that tries to close the data <script> early.
     refs = [{"name": "old.reddit.com", "count": 5}, {"name": "news.ycombinator.com", "count": 3},
             {"name": EVIL_REF, "count": 1}]
@@ -215,6 +222,7 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual((data["kit"]["status"], data["kit"]["confirmed"], data["kit"]["unconfirmed"]), ("ok", 1, 1))
         self.assertIn("Newsletter (Kit)", self.page)
         self.assertEqual(data["stripe"]["status"], "no-key")
+        self.assertEqual((data["bmc"]["status"], data["bmc"]["allTime"]["amount"]), ("ok", 500))
         self.assertEqual(data["site"]["refs"]["today"]["groups"], {"reddit": 5, "hn": 3})
 
     def test_referrer_names_cannot_end_the_data_block(self):
