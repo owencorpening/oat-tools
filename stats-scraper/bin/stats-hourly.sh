@@ -5,6 +5,7 @@
 #   GoatCounter      goatcounter_recent.py (stats API, 1 request; the full
 #                    pageview export stays in oat-analytics' daily CI, because
 #                    GoatCounter allows only one export an hour)
+#   Kit              kit_stats.py (newsletter subscribers, API v4, 4 requests)
 #   LinkedIn         linkedin_exports.py import: moves LinkedIn analytics
 #                    exports Owen downloaded from ~/Downloads into
 #                    ~/oat-data/stats/linkedin/ (no network; nothing touches
@@ -29,6 +30,7 @@ rc=0
   echo "=== hourly $(date -Is) ==="
   python3 -I "$HERE/../github_traffic.py" || { echo "github traffic FAILED"; rc=1; }
   python3 -I "$HERE/../goatcounter_recent.py" || { echo "goatcounter FAILED"; rc=1; }
+  python3 -I "$HERE/../kit_stats.py" || { echo "kit FAILED"; rc=1; }
   python3 -I "$HERE/../fallacy_stats.py" worker || { echo "fallacy worker FAILED"; rc=1; }
   python3 -I "$HERE/../linkedin_exports.py" import || { echo "linkedin exports FAILED"; rc=1; }
 } >>"$LOG" 2>&1

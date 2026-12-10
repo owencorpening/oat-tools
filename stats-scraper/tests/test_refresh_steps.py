@@ -32,6 +32,7 @@ class RefreshSteps(unittest.TestCase):
             self.assertEqual(list(Path(home).iterdir()), [], "--list must not touch the state dir or logs")
         keys = [line.split("\t")[0] for line in run.stdout.splitlines()]
         self.assertIn("linkedin", keys)
+        self.assertIn("kit", keys)
         self.assertEqual(keys[-1], "rebuild")
 
     def test_server_uses_the_scripts_list(self):

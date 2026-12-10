@@ -11,6 +11,7 @@ Reads (all local, all optional — a missing source renders as an empty panel):
   ~/oat-data/stats/github-actions-clones.csv  clones made by my own workflows
   ~/oat-data/stats/vscode/history.csv     OAT Cheatsheets installs (vscode_stats.py)
   ~/oat-data/stats/fallacy/               Fallacy Detector Worker + PyPI (fallacy_stats.py)
+  ~/oat-data/stats/kit.json               Newsletter subscribers from Kit (kit_stats.py)
   ~/.local/state/stats-scraper/logs/failures.log  failed weekly pulls
 
 Writes:
@@ -37,6 +38,7 @@ ACTIONS = os.path.join(HOME, "oat-data/stats/github-actions-clones.csv")
 CWS_DIR = os.environ.get("OAT_CWS_DIR") or os.path.join(HOME, "oat-data/stats/cws")
 GC_RECENT = os.environ.get("OAT_GC_RECENT") or os.path.join(HOME, "oat-data/stats/goatcounter-recent.json")
 VSCODE_DIR = os.environ.get("OAT_VSCODE_DIR") or os.path.join(HOME, "oat-data/stats/vscode")
+KIT_FILE = os.environ.get("OAT_KIT") or os.path.join(HOME, "oat-data/stats/kit.json")
 FALLACY_DIR = os.environ.get("OAT_FALLACY_DIR") or os.path.join(HOME, "oat-data/stats/fallacy")
 FD_PAGE = "/tools/fallacy-detector/"   # the web demo's page on the site
 FAILURES = os.path.join(HOME, ".local/state/stats-scraper/logs/failures.log")
@@ -445,6 +447,15 @@ def load_live():
     except Exception:
         return None
 
+def load_kit():
+    """Newsletter subscriber counts from kit_stats.py (Kit API v4). A missing
+    file reads as no-key: the pull has never run with a key."""
+    try:
+        with open(KIT_FILE) as f:
+            return json.load(f)
+    except Exception:
+        return {"status": "no-key", "missingFile": True}
+
 # ---------- Chrome Web Store (cws_stats.py, official API) ----------
 # Romania is my own VPN testing, not real users: it comes out of every figure
 # that can be split by country. The API slices by one dimension at a time, so
@@ -647,6 +658,7 @@ DATA = {
     "work": load_work(),
     "cws": load_cws(),
     "vscode": load_vscode(),
+    "kit": load_kit(),
 }
 DATA["fallacy"] = load_fallacy(DATA["site"])
 DATA["linkedin"], DATA["substack"] = load_stats()
@@ -661,7 +673,8 @@ DASHBOARD_SERVER = os.environ.get("OAT_DASHBOARD_SERVER") or "http://127.0.0.1:8
 
 def load_refresh():
     last = [DATA["github"].get("updated"), (DATA["site"].get("live") or {}).get("fetched"), DATA["cws"].get("updated"),
-            DATA["vscode"].get("updated"), DATA["fallacy"].get("updated")]
+            DATA["vscode"].get("updated"), DATA["fallacy"].get("updated"),
+            DATA["kit"].get("fetched") if DATA["kit"].get("status") == "ok" else None]
     last = [t for t in last if t]
     out = {"last": max(last) if last else None, "next": None, "every": None, "server": DASHBOARD_SERVER}
     try:
@@ -751,6 +764,7 @@ HTML = r"""<!doctype html>
   .refresh:disabled{cursor:default;color:var(--faint)}
   .rmsg{font-size:12px;color:var(--muted);max-width:360px;text-align:right;white-space:pre-wrap}
   .rmsg.err{color:var(--p0)}
+  .xline{color:var(--p0);font-weight:600;font-size:13px;margin:6px 0}
   .steps{list-style:none;margin:0;padding:0;font-size:12px;color:var(--muted);max-width:360px}
   .steps li{display:grid;grid-template-columns:16px 1fr;gap:6px;align-items:baseline;padding:1px 0}
   .steps .st{text-align:center;font-weight:700}
@@ -1114,7 +1128,7 @@ const C={github:getComputedStyle(document.documentElement).getPropertyValue('--g
          ovsx:getComputedStyle(document.documentElement).getPropertyValue('--ovsx').trim(),
          fd:getComputedStyle(document.documentElement).getPropertyValue('--fd').trim()};
 
-document.getElementById('sub').textContent=`GitHub · LinkedIn · Substack · Site · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
+document.getElementById('sub').textContent=`GitHub · LinkedIn · Substack · Site · Newsletter · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
 const grid=document.getElementById('grid');
 
 grid.appendChild(workPanel(DATA.work||{items:[]}));
@@ -1219,6 +1233,34 @@ grid.appendChild(card({name:'OAT site (owensappliedthinking.com)',color:C.site,
   chartNote:siteAfterLine(st, lvDays),
   top:st.top,topLabel:'Pageviews per page · since the reset',
   empty:st.empty,emptyMsg:'No visits since the reset yet (your own devices are ignored).'}));
+
+// Newsletter (Kit): subscribers to the site's signup box (form 10310461).
+// A missing key is a red ✗, not a quiet gap: the hourly pull logs it too.
+(function(){
+  const k=DATA.kit||{status:'no-key'}, name='Newsletter (Kit)';
+  const meta='Kit API v4 · hourly · signup box on owensappliedthinking.com (form 10310461)';
+  const when=iso=>new Date(iso).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  const upd=[], pre=[];
+  if(k.status==='no-key'){
+    const x=document.createElement('div'); x.className='xline';
+    x.textContent='✗ No Kit API key in the keyring'+(k.noKeySince?' since '+when(k.noKeySince):'')+' — newsletter counts are not being pulled';
+    pre.push(x);
+    pre.push(noteLine('Add it with <code>secret-tool store --label="OAT stats Kit API key" service oat-stats account kit-api-key</code> (a v4 key from Kit: Settings › Developer).'));
+  } else upd.push(updatedLine(k.fetched, 'hourly', 2));
+  if(k.status==='error') pre.push(warnLine(`last Kit pull failed (${k.error})${k.confirmed!=null?' — showing the last good numbers':''}`));
+  if(k.confirmed==null){
+    grid.appendChild(card({name,color:C.site,meta,updated:upd,pre,tileDefs:[],empty:true,
+      emptyMsg:'No newsletter numbers yet — run kit_stats.py (see the stats-scraper README).'}));
+    return;
+  }
+  const daily=k.daily||[], week=daily.slice(-7).reduce((a,d)=>a+d.n,0);
+  const post=[noteLine(`Includes my own test signup, which counts as 1 confirmed.${k.form?` Form 10310461: <b>${fmt(k.form.total)}</b> signups, confirmed or not.`:''} Unconfirmed = signed up but hasn't clicked the confirmation email yet.`)];
+  grid.appendChild(card({name,color:C.site,meta,updated:upd,pre,
+    tileDefs:[{l:'Confirmed subscribers',v:fmt(k.confirmed)},{l:'New confirmed · last 7 days',v:fmt(week)},
+              {l:'Unconfirmed',v:fmt(k.unconfirmed)}],
+    post, series:daily.map(d=>({x:d.day,y:d.n})),seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true,unit:'new confirmed'},
+    chartLabel:'New confirmed subscribers per day · last 30 days · by signup day',top:null}));
+})();
 
 const cw=DATA.cws||{empty:true};
 if(cw.empty){
