@@ -74,8 +74,18 @@ const SERIES = new Map([
   ['planned', { id: 'planned', name: 'CANARY_PLANNED_SERIES', description: 'x', order: 3 }]
 ]);
 
+// A page as written, minus its Content-Security-Policy line (checked on its
+// own below), so the other tests can compare pages as before.
+const CSP_LINE = /<meta http-equiv="Content-Security-Policy" content="[^"]*">\n/;
 function read(out, rel) {
+  return fs.readFileSync(path.join(out, rel), 'utf8').replace(CSP_LINE, '');
+}
+function readWithPolicy(out, rel) {
   return fs.readFileSync(path.join(out, rel), 'utf8');
+}
+function policyOf(html) {
+  const m = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html);
+  return m ? m[1].replace(/&#39;/g, "'") : null;
 }
 
 const tests = [];
@@ -122,7 +132,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
 
     for (const f of files.filter((x) => x.endsWith('.html') && !SCRIPT_EXCEPTIONS.has(x))) {
       const html = read(out, f);
-      assert.ok(!/<script|<iframe|\son[a-z]+=/i.test(html), `${f} has no JavaScript (no GoatCounter code in this build)`);
+      assert.ok(!/<script(?! type="application\/ld\+json")|<iframe|\son[a-z]+=/i.test(html), `${f} has no JavaScript (no GoatCounter code in this build)`);
       assert.ok(!html.includes('127.0.0.1'), `${f} loads nothing from outside`);
       assert.ok(!html.includes('CANARY_'), `${f} shows nothing from an empty series`);
     }
@@ -279,7 +289,7 @@ test('a GoatCounter code adds count.js, with a no-JavaScript image fallback, to 
   assert.ok(!read(out, '404.html').includes('goatcounter'), 'not-found pages are not counted');
   for (const f of ['index.html', 'writing/water/part-01/index.html']) {
     const html = read(out, f);
-    assert.strictEqual((html.match(/<script/gi) || []).length, 1, `${f}: the counter is the only script`);
+    assert.strictEqual((html.match(/<script(?! type="application\/ld\+json")/gi) || []).length, 1, `${f}: the counter is the only script (article data aside, which never runs)`);
     assert.ok(!/<img class="count"/.test(html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '')), `${f}: image only inside <noscript>, so no double count`);
   }
   const plain = path.join(tmpDir('oat-pages-'), 'site');
@@ -348,7 +358,7 @@ test('Fallacy Detector is copied through with its Worker set, plus the tags ever
   const headEnd = page.indexOf('</head>');
   const added = page.slice(page.lastIndexOf('</style>\n', headEnd) + '</style>\n'.length, headEnd);
   for (const line of added.trim().split('\n')) {
-    assert.ok(/^<(link rel="canonical"|meta (property="og:|name="twitter:))/.test(line), `only tags every page gets were added: ${line}`);
+    assert.ok(/^<(link rel="(canonical|icon|apple-touch-icon)"|meta (property="og:|name="twitter:))/.test(line), `only tags every page gets were added: ${line}`);
   }
   assert.ok(added.includes('<link rel="canonical" href="https://owensappliedthinking.com/tools/fallacy-detector/">'));
   assert.ok(added.includes('<meta property="og:image" content="https://owensappliedthinking.com/brand/fallacy-detector-og.png">'));
@@ -375,7 +385,7 @@ test('Citation Capture bookmarklet page is copied through, plus the tags every p
   const headEnd = page.indexOf('</head>');
   const added = page.slice(page.lastIndexOf('</style>\n', headEnd) + '</style>\n'.length, headEnd);
   for (const line of added.trim().split('\n')) {
-    assert.ok(/^<(link rel="canonical"|meta (property="og:|name="twitter:))/.test(line), `only tags every page gets were added: ${line}`);
+    assert.ok(/^<(link rel="(canonical|icon|apple-touch-icon)"|meta (property="og:|name="twitter:))/.test(line), `only tags every page gets were added: ${line}`);
   }
   assert.ok(added.includes('<link rel="canonical" href="https://owensappliedthinking.com/tools/citation-capture/">'));
   assert.ok(added.includes('<meta property="og:image" content="https://owensappliedthinking.com/brand/citation-capture-og.png">'));
@@ -450,7 +460,7 @@ test('the newsletter signup: once on every generated page, at the article end on
     assert.ok(page.includes('<input id="signup-') && page.includes('type="email" name="email_address"') && page.includes(' required>'), `${rel}: email field Kit reads`);
     assert.ok(page.includes('<button type="submit">Subscribe</button>'), rel);
     assert.ok(page.includes('Join the Newsletter') && page.includes("New pieces on water, engineering history and the tools I build, when they're published."), rel);
-    assert.ok(!/convertkit|ck\.5\.js|data-sv-form|<script/i.test(page), `${rel}: none of Kit's script`);
+    assert.ok(!/convertkit|ck\.5\.js|data-sv-form|<script(?! type="application\/ld\+json")/i.test(page), `${rel}: none of Kit's script`);
     const where = page.indexOf('<section class="signup"');
     if (rel.startsWith('writing/water/part-')) {
       assert.ok(where > page.indexOf('</article>') && where < page.indexOf('<footer>'), `${rel}: after the article, not in the footer`);
@@ -563,7 +573,7 @@ test('an <img> tag written across lines renders as an image and is copied', asyn
     const body = `Opening paragraph that is long enough to describe the piece.\n\n---\n\n<img \n  src="${img.base}/logo.png" \n  alt="Natural Gas Symbol" \n  style="width: 200px; float: right;"\n>\n\n## The Premise\n\nText.`;
     await writeSite([art('vectors', 'a', { body })], out, { series: SERIES });
     const page = read(out, 'writing/vectors/a/index.html');
-    assert.ok(/<img src="\.\.\/\.\.\/\.\.\/assets\/[0-9a-f]{16}\.png" alt="Natural Gas Symbol" style="width: 200px; float: right;">/.test(page), 'one-line tag pointing at the copy');
+    assert.ok(/<img src="\.\.\/\.\.\/\.\.\/assets\/[0-9a-f]{16}\.png" alt="Natural Gas Symbol" style="width: 200px; float: right;"( width="\d+" height="\d+")?>/.test(page), 'one-line tag pointing at the copy');
     assert.ok(!page.includes('&lt;img') && !/<blockquote>\s*<\/blockquote>/.test(page), 'no tag text, no empty quote');
   } finally {
     img.close();
@@ -663,7 +673,7 @@ test('covers show on cards and above the article title; no cover gets the OAT ti
     const local = `assets/${assets[0]}`;
 
     const one = read(out, 'writing/water/part-01/index.html');
-    assert.ok(one.includes(`<figure class="cover"><img src="../../../${local}" alt=""></figure>\n<h1>`), 'cover above the title');
+    assert.ok(new RegExp(`<figure class="cover"><img src="\\.\\./\\.\\./\\.\\./${local}" alt=""( width="\\d+" height="\\d+")?></figure>\n<h1>`).test(one), 'cover above the title');
     assert.ok(one.includes(`<meta property="og:image" content="https://owencorpening.github.io/oat-web/${local}">`), 'social preview image');
     assert.ok(!one.includes('127.0.0.1'), 'cover served from the site, not the original host');
     const two = read(out, 'writing/water/part-02/index.html');
@@ -727,6 +737,70 @@ test('a series id that matches a site section fails the build', async () => {
   const series = new Map([...SERIES, ['tools', { id: 'tools', name: 'Tools', description: 'd', order: 5 }]]);
   await assert.rejects(() => writeSite([art('tools', 'a')], path.join(tmpDir('oat-pages-'), 'site'), { series }),
     (err) => err instanceof GateError && /series id "tools" is taken/.test(err.message));
+});
+
+test('every page carries a Content-Security-Policy worked out from what it loads', async () => {
+  const out = path.join(tmpDir('oat-csp-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat' });
+  const pages = [];
+  (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (e.name.endsWith('.html')) pages.push(path.relative(out, f)); } })(out);
+  for (const rel of pages) {
+    const html = readWithPolicy(out, rel);
+    const policy = policyOf(html);
+    assert.ok(policy, `${rel}: has a policy`);
+    assert.ok(/^<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy"/i.test(html), `${rel}: policy comes right after <meta charset>`);
+    for (const d of ["default-src 'self'", "object-src 'none'", "base-uri 'self'"]) assert.ok(policy.includes(d), `${rel}: ${d}`);
+    assert.ok(!/'unsafe-eval'|script-src[^;]*'unsafe-inline'/.test(policy), `${rel}: no unsafe scripts`);
+    assert.ok(!/form-action/.test(policy), `${rel}: the Kit form may still post and redirect`);
+  }
+  const article = policyOf(readWithPolicy(out, 'writing/water/part-01/index.html'));
+  assert.ok(article.includes("script-src 'self' https://gc.zgo.at;"), article);
+  assert.ok(article.includes("connect-src 'self' https://oat.goatcounter.com;"), article);
+  assert.ok(article.includes('img-src \'self\' data: https://oat.goatcounter.com;'), article);
+  assert.ok(article.includes("style-src 'self';"), 'no inline styles allowed where none are used');
+  const fd = readWithPolicy(out, 'tools/fallacy-detector/index.html');
+  const fdPolicy = policyOf(fd);
+  const inline = /<script>([\s\S]*?)<\/script>/.exec(fd)[1];
+  const hash = require('crypto').createHash('sha256').update(inline, 'utf8').digest('base64');
+  assert.ok(fdPolicy.includes(`'sha256-${hash}'`), 'its inline script by hash');
+  assert.ok(/connect-src [^;]*https:\/\/fallacy-detector\.owencorpening\.workers\.dev/.test(fdPolicy), 'its Worker');
+  assert.ok(/font-src [^;]*https:\/\/fonts\.gstatic\.com/.test(fdPolicy) && /style-src [^;]*https:\/\/fonts\.googleapis\.com/.test(fdPolicy), 'its Google Fonts');
+  assert.ok(!/ null[ ;]/.test(fdPolicy), 'no "null" source from a data: image');
+});
+
+test('article images get their width and height; articles get schema.org data', async () => {
+  const img = await startImageServer();
+  try {
+    const out = path.join(tmpDir('oat-size-'), 'site');
+    const body = `Opening paragraph that is long enough to describe the piece.\n\n![logo](${img.base}/logo.png)\n\n<img src="${img.base}/logo.png" alt="half" width="1">\n\nEnd.`;
+    await writeSite([art('vectors', 'a', { body, description: 'A short description of this piece.' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+    const page = read(out, 'writing/vectors/a/index.html');
+    const asset = fs.readdirSync(path.join(out, 'assets'))[0];
+    const { imageSize } = require('../lib/images');
+    const size = imageSize(fs.readFileSync(path.join(out, 'assets', asset)));
+    assert.ok(size && size.width > 0 && size.height > 0, 'the test image has a readable size');
+    assert.ok(page.includes(`alt="logo" width="${size.width}" height="${size.height}"`), 'markdown image gets its size');
+    assert.ok(page.includes(`alt="half" width="1" height="${Math.round(size.height / size.width)}"`), 'a width alone gets the matching height');
+    const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(page)[1]);
+    assert.strictEqual(ld['@type'], 'Article');
+    assert.strictEqual(ld.headline, 'Title a');
+    assert.strictEqual(ld.author.name, 'Owen Corpening');
+    assert.strictEqual(ld.mainEntityOfPage, 'https://owensappliedthinking.com/writing/vectors/a/');
+    assert.strictEqual(ld.description, 'A short description of this piece.');
+    assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(ld.datePublished));
+  } finally {
+    await img.close();
+  }
+});
+
+test('home, Writing, About, Free tools and series pages have search descriptions of 100 to 160 characters', async () => {
+  const out = path.join(tmpDir('oat-desc-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' }), art('vectors', 'essay')], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+  for (const rel of ['index.html', 'writing/index.html', 'about/index.html', 'tools/index.html', 'writing/water/index.html', 'writing/vectors/index.html']) {
+    const d = (/<meta name="description" content="([^"]*)">/.exec(read(out, rel)) || [])[1];
+    const text = (d || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    assert.ok(text.length >= 100 && text.length <= 160, `${rel}: ${text.length} characters: ${text}`);
+  }
 });
 
 (async () => {

@@ -24,6 +24,12 @@ const { DEFAULT_SERIES, LEGACY_SERIES } = require('./series');
 
 const SITE_NAME = "Owen's Applied Thinking";
 const TAGLINE = "Where reasoning meets the real world.";
+// Search-result descriptions (about 120-155 characters) for pages whose
+// visible text is too short to serve as one. Wording from the LinkedIn
+// headline (2026-12-10).
+const HOME_DESCRIPTION = "Essays by Owen Corpening, a civil engineer (former Texas PE) and software builder, on water, energy and infrastructure at scale, plus free tools.";
+const ABOUT_DESCRIPTION = "About Owen Corpening: civil engineer (former Texas PE) and software builder in Austin, Texas, writing about water, energy and infrastructure at scale.";
+const AUTHOR = 'Owen Corpening';
 // Sign-off from oat-standards templates/brand_block.md.
 const SIGN_OFF = 'Owen Corpening · Austin, Texas';
 // Brand files (oat-standards sop-branding.md, owencorpening/oat-assets brand/),
@@ -537,7 +543,7 @@ function socialTags({ title, description, canonical, image, imageWidth = null, i
   return tags.filter(([, , v]) => v).map(([attr, key, v]) => ({ key, html: `<meta ${attr}="${key}" content="${escapeHtml(v)}">` }));
 }
 
-function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null, footerSignup = true }) {
+function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null, footerSignup = true, jsonLd = null }) {
   const nav = NAV.map(([id, label, href]) => `<a href="${rootPrefix}${href}"${current === id ? ` aria-current="${currentIsPage ? 'page' : 'true'}"` : ''}>${escapeHtml(label)}</a>`).join('');
   const band = crumbs
     ? `<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map(([label, href]) => (href ? `<a href="${href}">${escapeHtml(label)}</a>` : `<span aria-current="page">${escapeHtml(label)}</span>`)).join('<span class="sep" aria-hidden="true">›</span>')}</nav>\n`
@@ -551,7 +557,7 @@ function page({ title, description, canonical, rootPrefix, body, footerTagline =
 ${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">\n` : ''}${socialTags({ title: ogTitle || title, description, canonical, image, imageWidth, imageHeight }).map((t) => t.html + '\n').join('')}<link rel="stylesheet" href="${rootPrefix}style.css?v=${CSS_VERSION}">
 <link rel="icon" type="image/png" sizes="32x32" href="${rootPrefix}brand/favicon-32.png">
 <link rel="apple-touch-icon" href="${rootPrefix}brand/apple-touch-icon.png">
-</head>
+${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}</head>
 <body>
 <header><a class="home" href="${rootPrefix || './'}"><span class="mark"><img src="${rootPrefix}brand/oat-mark.png" alt="OAT" width="100" height="40"></span><span class="name">${escapeHtml(SITE_NAME)}</span></a><nav aria-label="Site">${nav}</nav></header>
 ${band}<main>
@@ -561,6 +567,103 @@ ${body}
 ${pixel ? counter(pixel, title) : ''}</body>
 </html>
 `;
+}
+
+// Content-Security-Policy, as a <meta> tag because GitHub Pages can't send
+// headers (so frame-ancestors, which only works as a header, is left out).
+// Worked out from each finished page: scripts only from this site, the
+// pinned GoatCounter script and the page's own inline scripts (by hash);
+// requests only to this site, GoatCounter and the https addresses a page's
+// own inline script names (Fallacy Detector's Worker). Inline styles are
+// allowed only on pages that have them. form-action is left out on purpose:
+// the newsletter form posts to Kit, which redirects on to its own pages.
+function contentSecurityPolicy(html, counterOrigin) {
+  const origin = (u) => (/^https?:\/\//i.test(u || '') ? new URL(u).origin : null);
+  const scriptSrc = new Set(["'self'"]);
+  const connectSrc = new Set(["'self'"]);
+  const styleSrc = new Set(["'self'"]);
+  const fontSrc = new Set(["'self'"]);
+  const imgSrc = new Set(["'self'", 'data:']);
+  if (counterOrigin) { connectSrc.add(counterOrigin); imgSrc.add(counterOrigin); }
+  const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = scriptRe.exec(html)) !== null) {
+    const attrs = m[1];
+    const src = (/\bsrc="([^"]+)"/i.exec(attrs) || [])[1];
+    const type = ((/\btype="([^"]+)"/i.exec(attrs) || [])[1] || '').toLowerCase();
+    if (src) { const o = origin(src); if (o) scriptSrc.add(o); continue; }
+    if (type && !/javascript|module/.test(type)) continue; // data blocks (JSON-LD) never run
+    scriptSrc.add(`'sha256-${crypto.createHash('sha256').update(m[2], 'utf8').digest('base64')}'`);
+    for (const u of m[2].match(/https:\/\/[a-z0-9.-]+/gi) || []) connectSrc.add(u.toLowerCase());
+  }
+  for (const t of html.match(/<link\b[^>]*rel="stylesheet"[^>]*>/gi) || []) {
+    const o = origin((/\bhref="([^"]+)"/i.exec(t) || [])[1]);
+    if (o) styleSrc.add(o);
+  }
+  if (styleSrc.has('https://fonts.googleapis.com')) fontSrc.add('https://fonts.gstatic.com');
+  if (/<style\b/i.test(html) || /\sstyle="/i.test(html) || [...scriptSrc].some((x) => x.startsWith("'sha256-"))) styleSrc.add("'unsafe-inline'");
+  for (const t of html.match(/<img\b[^>]*>/gi) || []) {
+    const o = origin((/\bsrc="([^"]+)"/i.exec(t) || [])[1]);
+    if (o) imgSrc.add(o);
+  }
+  return [
+    "default-src 'self'",
+    `script-src ${[...scriptSrc].join(' ')}`,
+    `style-src ${[...styleSrc].join(' ')}`,
+    `font-src ${[...fontSrc].join(' ')}`,
+    `img-src ${[...imgSrc].join(' ')}`,
+    `connect-src ${[...connectSrc].join(' ')}`,
+    "media-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'"
+  ].join('; ');
+}
+
+// Adds the policy to every page in outDir, right after <meta charset> so it
+// covers everything the page loads.
+function addSecurityPolicy(outDir, counterOrigin) {
+  (function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { walk(full); continue; }
+      if (!e.name.endsWith('.html')) continue;
+      const html = fs.readFileSync(full, 'utf8');
+      if (/http-equiv="Content-Security-Policy"/i.test(html)) continue;
+      const tag = `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(contentSecurityPolicy(html, counterOrigin))}">`;
+      const out = html.replace(/(<meta charset="[^"]*">)/i, `$1\n${tag}`);
+      if (out === html) throw new Error(`${path.relative(outDir, full)}: no <meta charset> to put the security policy after`);
+      fs.writeFileSync(full, out);
+    }
+  })(outDir);
+}
+
+function sizeAttrs(size) {
+  return size ? ` width="${size.width}" height="${size.height}"` : '';
+}
+
+// A series page's description: the series line plus what's in it, so it
+// reads as a full sentence in search results.
+function seriesDescription(s, n) {
+  const line = s.description.replace(/\.?\s*$/, '.');
+  const base = `${s.name}: ${line} ${n} article${n === 1 ? '' : 's'} by ${AUTHOR}, a civil engineer and software builder`;
+  // Under 100 characters reads as thin in search results and link previews.
+  return base.length < 99 ? `${base}, on water, energy and infrastructure.` : `${base}.`;
+}
+
+// schema.org data for an article page, for search engines.
+function articleJsonLd(a, url, image, authorUrl) {
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: a.title,
+    datePublished: a.published,
+    author: { '@type': 'Person', name: AUTHOR, ...(authorUrl ? { url: authorUrl } : {}) },
+    publisher: { '@type': 'Person', name: AUTHOR }
+  };
+  if (url) data.mainEntityOfPage = url;
+  if (image) data.image = image;
+  if (a.description) data.description = a.description;
+  return data;
 }
 
 function redirectPage(target, canonicalUrl) {
@@ -697,7 +800,7 @@ async function writeSite(articles, outDir, options = {}) {
   ].join('\n');
   writeFile(outDir, 'index.html', sitePage({
     title: SITE_NAME,
-    description: TAGLINE,
+    description: HOME_DESCRIPTION,
     footerTagline: false,
     canonical: canonical(''),
     pixel: pixel(''),
@@ -713,7 +816,7 @@ async function writeSite(articles, outDir, options = {}) {
   }).join('\n');
   writeFile(outDir, `${WRITING}/index.html`, sitePage({
     title: `Writing · ${SITE_NAME}`,
-    description: TAGLINE,
+    description: `Every article on ${SITE_NAME}, by series: ${andList(shownSeries.map((x) => x.name))}. Essays by a civil engineer on how things actually work.`,
     canonical: canonical(`${WRITING}/`),
     pixel: pixel(`${WRITING}/`),
     rootPrefix: '../',
@@ -732,7 +835,7 @@ async function writeSite(articles, outDir, options = {}) {
     }).join('\n');
     writeFile(outDir, `${WRITING}/${s.id}/index.html`, sitePage({
       title: `${s.name} · ${SITE_NAME}`,
-      description: s.description,
+      description: seriesDescription(s, bySeries.get(s.id).length),
       canonical: canonical(`${WRITING}/${s.id}/`),
       pixel: pixel(`${WRITING}/${s.id}/`),
       rootPrefix: '../../',
@@ -775,10 +878,11 @@ async function writeSite(articles, outDir, options = {}) {
         canonical: canonical(`${WRITING}/${s.id}/${a.slug}/`),
         pixel: pixel(`${WRITING}/${s.id}/${a.slug}/`),
         image: cover && baseUrl ? baseUrl + cover : null,
+        jsonLd: articleJsonLd(a, canonical(`${WRITING}/${s.id}/${a.slug}/`), cover && baseUrl ? baseUrl + cover : null, canonical('about/')),
         rootPrefix: '../../../',
         current: 'writing',
         crumbs: [['OAT', '../../../'], ['Writing', '../../'], [s.name, '../']],
-        body: `<article>\n${coverOnTop ? `<figure class="cover"><img src="../../../${cover}" alt=""></figure>\n` : ''}<h1>${escapeHtml(a.title)}</h1>\n<p class="meta">${meta}</p>\n${topPager}${html}\n</article>\n${also.length ? `<p class="also">Also on ${also.join(' and ')}.</p>\n` : ''}${signupForm('article')}\n${pager}`,
+        body: `<article>\n${coverOnTop ? `<figure class="cover"><img src="../../../${cover}" alt=""${sizeAttrs(imageMap.sizes.get(cover))}></figure>\n` : ''}<h1>${escapeHtml(a.title)}</h1>\n<p class="meta">${meta}</p>\n${topPager}${html}\n</article>\n${also.length ? `<p class="also">Also on ${also.join(' and ')}.</p>\n` : ''}${signupForm('article')}\n${pager}`,
         footerSignup: false
       }));
     });
@@ -818,7 +922,7 @@ async function writeSite(articles, outDir, options = {}) {
   // About: fixed wording from oat-standards, no article content.
   writeFile(outDir, 'about/index.html', sitePage({
     title: `About · ${SITE_NAME}`,
-    description: TAGLINE,
+    description: ABOUT_DESCRIPTION,
     canonical: canonical('about/'),
     pixel: pixel('about/'),
     rootPrefix: '../',
@@ -830,7 +934,7 @@ async function writeSite(articles, outDir, options = {}) {
   // Free tools index.
   writeFile(outDir, 'tools/index.html', sitePage({
     title: `Free tools · ${SITE_NAME}`,
-    description: 'Free software by Owen Corpening.',
+    description: `Free software by Owen Corpening: ${andList(FREE_TOOLS.map((t) => t.short))}.`,
     canonical: canonical('tools/'),
     pixel: pixel('tools/'),
     rootPrefix: '../',
@@ -959,6 +1063,11 @@ async function writeSite(articles, outDir, options = {}) {
         .filter((t) => !new RegExp(`(property|name)="${t.key.replace(/[.:]/g, '\\$&')}"`).test(html));
       if (missing.length) html = html.replace('</head>', missing.map((t) => t.html).join('\n') + '\n</head>');
     }
+    // The site's favicon, for a static page that doesn't set its own.
+    if (!/<link\b[^>]*rel="(shortcut )?icon"/i.test(html)) {
+      const up = '../'.repeat(url.split('/').filter(Boolean).length);
+      html = html.replace('</head>', `<link rel="icon" type="image/png" sizes="32x32" href="${up}brand/favicon-32.png">\n<link rel="apple-touch-icon" href="${up}brand/apple-touch-icon.png">\n</head>`);
+    }
     const px = pixel(url);
     if (px) {
       const at = html.lastIndexOf('</body>');
@@ -983,6 +1092,8 @@ async function writeSite(articles, outDir, options = {}) {
     const host = new URL(baseUrl).hostname;
     if (!host.endsWith('.github.io')) writeFile(outDir, 'CNAME', `${host}\n`);
   }
+
+  addSecurityPolicy(outDir, code ? `https://${code}.goatcounter.com` : null);
 }
 
-module.exports = { writeSite, escapeHtml, copyStatic, SCRIPT_EXCEPTIONS, BOOKMARKLET_PAGES };
+module.exports = { writeSite, escapeHtml, copyStatic, contentSecurityPolicy, SCRIPT_EXCEPTIONS, BOOKMARKLET_PAGES };

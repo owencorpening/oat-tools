@@ -17,6 +17,42 @@ const EXT_BY_TYPE = {
   'image/avif': '.avif'
 };
 
+// Pixel size read from the file's own header, for width/height on <img> so the
+// page doesn't jump as images load. PNG, GIF, JPEG and WebP; null otherwise.
+function imageSize(b) {
+  if (b.length >= 24 && b.readUInt32BE(0) === 0x89504e47 && b.toString('ascii', 12, 16) === 'IHDR') {
+    return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+  }
+  if (b.length >= 10 && b.toString('ascii', 0, 3) === 'GIF') {
+    return { width: b.readUInt16LE(6), height: b.readUInt16LE(8) };
+  }
+  if (b.length >= 30 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') {
+    const kind = b.toString('ascii', 12, 16);
+    if (kind === 'VP8 ') return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+    if (kind === 'VP8L') {
+      const bits = b.readUInt32LE(21);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+    }
+    if (kind === 'VP8X') return { width: b.readUIntLE(24, 3) + 1, height: b.readUIntLE(27, 3) + 1 };
+    return null;
+  }
+  if (b.length >= 4 && b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) return null;
+      const marker = b[i + 1];
+      if (marker === 0xff) { i += 1; continue; }
+      const len = b.readUInt16BE(i + 2);
+      // Start-of-frame markers (C0-CF, except C4 DHT, C8 JPG, CC DAC).
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+        return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
+      }
+      i += 2 + len;
+    }
+  }
+  return null;
+}
+
 function imageSources(html) {
   const out = [];
   const re = /<img\b[^>]*\bsrc="([^"]+)"/gi;
@@ -66,34 +102,54 @@ async function downloadImage(url, fetchImpl, retryDelaysMs = DEFAULT_RETRY_DELAY
   if (!ext) throw new Error(`image ${url}: unexpected content type "${type || 'none'}"`);
   const bytes = Buffer.from(await res.arrayBuffer());
   const name = `${crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16)}${ext}`;
-  return { name, bytes };
+  return { name, bytes, size: imageSize(bytes) };
 }
 
-// pages: [{ html }]; returns a Map of original URL -> "assets/<file>".
+// pages: [{ html }]; returns a Map of original URL -> "assets/<file>". The
+// map's .sizes holds "assets/<file>" -> { width, height } where known.
 async function copyImages(pages, outDir, fetchImpl = fetch, retryDelaysMs) {
   const urls = new Set();
   for (const p of pages) for (const src of imageSources(p.html)) urls.add(src);
 
   const map = new Map();
+  map.sizes = new Map();
   for (const url of urls) {
     if (!/^https?:\/\//i.test(url)) {
       throw new Error(`image ${url}: only full http(s) image URLs are supported`);
     }
-    const { name, bytes } = await downloadImage(url, fetchImpl, retryDelaysMs);
+    const { name, bytes, size } = await downloadImage(url, fetchImpl, retryDelaysMs);
     const dest = path.join(outDir, 'assets', name);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, bytes);
     map.set(url, `assets/${name}`);
+    if (size && size.width > 0 && size.height > 0) map.sizes.set(`assets/${name}`, size);
   }
   return map;
 }
 
-// Rewrites <img src> in one page; `rootPrefix` is "../../" etc.
+// Rewrites <img src> in one page; `rootPrefix` is "../../" etc. Adds the
+// image's width and height when the tag has neither, or the height that
+// keeps the shape when it has only a width (the stylesheet's height:auto
+// still scales it to fit).
 function pointAtCopies(html, map, rootPrefix) {
-  return html.replace(/(<img\b[^>]*\bsrc=")([^"]+)(")/gi, (all, a, src, b) => {
-    const local = map.get(src.replace(/&amp;/g, '&'));
-    return local ? `${a}${rootPrefix}${local}${b}` : all;
+  return html.replace(/<img\b[^>]*>/gi, (tag) => {
+    const m = /(\bsrc=")([^"]+)(")/i.exec(tag);
+    const local = m && map.get(m[2].replace(/&amp;/g, '&'));
+    if (!local) return tag;
+    let out = tag.replace(m[0], `${m[1]}${rootPrefix}${local}${m[3]}`);
+    const size = map.sizes && map.sizes.get(local);
+    if (!size) return out;
+    const hasW = /\swidth\s*=/i.test(out);
+    const hasH = /\sheight\s*=/i.test(out);
+    const end = out.endsWith('/>') ? out.length - 2 : out.length - 1;
+    let add = '';
+    if (!hasW && !hasH) add = ` width="${size.width}" height="${size.height}"`;
+    else if (hasW && !hasH) {
+      const w = Number((/\swidth\s*=\s*"?(\d+)/i.exec(out) || [])[1]);
+      if (w > 0) add = ` height="${Math.round((w * size.height) / size.width)}"`;
+    }
+    return add ? out.slice(0, end).replace(/\s+$/, '') + add + out.slice(end) : out;
   });
 }
 
-module.exports = { copyImages, pointAtCopies, imageSources };
+module.exports = { copyImages, pointAtCopies, imageSources, imageSize };

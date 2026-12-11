@@ -63,13 +63,16 @@ function stubFetch(served, hooks = {}) {
 const quiet = { sleep: async () => {}, log: () => {} };
 const opts = (dir, wait = 0) => ({ siteDir: dir, base: BASE, wait });
 
-test('a live site that matches the build passes, with short non-product descriptions only noted', async () => {
+test('a live site that matches the build passes, with short article descriptions only noted', async () => {
   const dir = await site();
   const result = await live.run(opts(dir), { ...quiet, fetchImpl: stubFetch(dir).fetchImpl });
   assert.deepStrictEqual(result.errors, []);
   assert.ok(result.pages > 10, `checked ${result.pages} pages`);
   assert.ok(result.images >= 4, 'the default card and the product cards were fetched');
-  assert.ok(result.notes.some((n) => n.startsWith(BASE + 'about/')), 'a short non-product description is noted');
+  // Section pages have full descriptions since 2026-12-10; a short article
+  // description is still only noted.
+  assert.ok(!result.notes.some((n) => n.startsWith(BASE + 'about/')), 'About has a full description');
+  assert.ok(result.notes.some((n) => n.startsWith(BASE + 'writing/')), `a short article description is noted: ${result.notes.join(' | ')}`);
   assert.ok(!result.notes.some((n) => n.includes('/tools/cheatsheets/')), 'product pages pass the length rule');
 });
 
