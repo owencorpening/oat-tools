@@ -146,6 +146,13 @@ def make_site_fixtures(home):
          "week": {"supporters": 1, "amount": 500, "payments": 1, "from": "2026-12-04"},
          "prevWeek": {"amount": 0, "payments": 0}, "members": 0,
          "events": {"live": 1, "test": 1, "lastLive": "2026-12-10T14:00:00Z", "lastTest": "2026-12-10T13:00:00Z"}}))
+    # GitHub traffic: the last run failed after a good one.
+    (home / "oat-data" / "stats" / "github-traffic-status.json").write_text(json.dumps(
+        {"ok": False, "at": "2026-12-10T16:00:00Z", "error": "1 repo failed", "lastGood": "2026-12-10T15:00:00Z"}))
+    # A Chrome Web Store failure logged after its last pull day.
+    logs = home / ".local" / "state" / "stats-scraper" / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    (logs / "failures.log").write_text("[2099-01-01T04:01:00-06:00] cws pull FAILED rc=1 - x.log\n")
     # Referrers, with a name that tries to close the data <script> early.
     refs = [{"name": "old.reddit.com", "count": 5}, {"name": "news.ycombinator.com", "count": 3},
             {"name": EVIL_REF, "count": 1}]
@@ -293,6 +300,27 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual(len(re.findall(r"(?<!function )\bcard\(\{(?!id:)", js)), 0, "a card() call without id")
         self.assertIn("'oat-dash-open'", js)
         self.assertIn("renderSummary();", js)
+
+    def test_tile_footers_schedule_and_last_pull(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        p = data["pulls"]
+        self.assertEqual(set(p), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy"})
+        # Wording comes from the timers in systemd/.
+        self.assertEqual(p["kit"]["every"], "hourly")
+        self.assertEqual(p["vscode"]["every"], "daily at 4:15 AM")
+        self.assertEqual(p["cws"]["every"], "daily at 4 AM")
+        self.assertEqual(p["substack"]["every"], "Sundays at 3 AM")
+        self.assertEqual(p["linkedin"]["verb"], "Imports your downloaded exports")
+        # Last good pull, and a failure only when it's newer.
+        self.assertEqual((p["kit"]["last"], p["kit"]["failedAt"]), ("2026-12-10T01:53:10Z", None))
+        self.assertEqual((p["vscode"]["last"], p["vscode"]["failedAt"]), ("2026-12-03T10:15:00Z", None))
+        self.assertEqual((p["github"]["last"], p["github"]["failedAt"]), ("2026-12-10T15:00:00Z", "2026-12-10T16:00:00Z"))
+        self.assertEqual((p["money"]["last"], p["money"]["failedAt"]), (None, "2026-12-10T15:00:00Z"))  # Stripe has no key
+        self.assertEqual(p["cws"]["failedAt"], "2099-01-01T10:01:00Z")
+        self.assertEqual(p["work"]["last"][:10], "2026-12-10")
+        js = next(b for a, b, _ in self.scripts if "application/json" not in a)
+        self.assertIn("last pull failed · last good", js)
+        self.assertIn("timeZone:'America/Chicago'", js)
 
     def test_every_inline_script_parses(self):
         failures = []

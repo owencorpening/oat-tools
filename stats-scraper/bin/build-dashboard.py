@@ -640,7 +640,7 @@ def load_work():
     try:
         r = subprocess.run(
             ["gh", "project", "item-list", "2", "--owner", "owencorpening",
-             "--format", "json", "--limit", "100"],
+             "--format", "json", "--limit", "1000"],
             capture_output=True, text=True, timeout=30)
         if r.returncode == 0:
             items = json.loads(r.stdout).get("items", [])
@@ -748,6 +748,139 @@ _dates = [d for d in _dates if d]
 DATA["generated"] = max(_dates) if _dates else datetime.now().strftime("%Y-%m-%d")
 DATA["refresh"] = load_refresh()
 
+
+# ---------- Per-tile "Updates … · last pulled …" footers ----------
+# The one place that says which timer feeds each tile. The wording comes from
+# that timer's own OnCalendar line in systemd/ (the files installed as user
+# units), so the label can't drift from the schedule.
+SYSTEMD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "systemd")
+TILE_SCHEDULE = {
+    # tile id: (timer, what the timer does for it; None = "Updates")
+    "work":     ("stats-hourly.timer", None),        # the hourly rebuild reads the Project
+    "money":    ("stats-hourly.timer", None),        # stripe_stats.py, bmc_stats.py
+    "github":   ("stats-hourly.timer", None),        # github_traffic.py
+    "linkedin": ("stats-hourly.timer", "Imports your downloaded exports"),  # linkedin_exports.py import
+    "substack": ("stats-weekly-pull.timer", None),   # the weekly Claude pull
+    "site":     ("stats-hourly.timer", None),        # goatcounter_recent.py
+    "kit":      ("stats-hourly.timer", None),        # kit_stats.py
+    "cws":      ("stats-dashboard.timer", None),     # cws_stats.py (--with-cws)
+    "vscode":   ("stats-vscode.timer", None),        # vscode_stats.py pull
+    "fallacy":  ("stats-hourly.timer", None),        # fallacy_stats.py worker
+}
+_DAYS = {"Mon": "Mondays", "Tue": "Tuesdays", "Wed": "Wednesdays", "Thu": "Thursdays",
+         "Fri": "Fridays", "Sat": "Saturdays", "Sun": "Sundays"}
+
+def _clock(hh, mm):
+    h = int(hh) % 12 or 12
+    return f"{h}{'' if mm == '00' else ':' + mm} {'AM' if int(hh) < 12 else 'PM'}"
+
+def schedule_words(timer):
+    """'hourly', 'daily at 4 AM', 'Sundays at 3 AM' from the timer's OnCalendar; None if unreadable."""
+    try:
+        with open(os.path.join(SYSTEMD_DIR, timer)) as f:
+            cal = next(l.split("=", 1)[1].strip() for l in f if l.startswith("OnCalendar="))
+    except (OSError, StopIteration):
+        return None
+    if cal == "hourly":
+        return "hourly"
+    m = re.fullmatch(r"(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?\*-\*-\* (\d\d):(\d\d):00", cal)
+    if not m:
+        return None
+    when = _clock(m.group(2), m.group(3))
+    return f"{_DAYS[m.group(1)]} at {when}" if m.group(1) else f"daily at {when}"
+
+def _json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+def _failures_after(marker, after):
+    """Newest failures.log time (UTC ISO) for `marker` later than `after`, or None."""
+    newest = None
+    try:
+        with open(FAILURES) as f:
+            for line in f:
+                m = re.match(r"\[([^\]]+)\]", line)
+                if not (m and marker in line):
+                    continue
+                try:
+                    t = datetime.fromisoformat(m.group(1)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                except ValueError:
+                    continue
+                if (after is None or t > after) and (newest is None or t > newest):
+                    newest = t
+    except OSError:
+        pass
+    return newest
+
+def _fetched_file(path):
+    """(last good, failed at) from a file written by kit/stripe/bmc/goatcounter scripts:
+    status ok -> fetched; error -> fetched is the last good one, errorAt the failure;
+    no-key -> no good pull to show, fetched is the failed attempt."""
+    d = _json(path)
+    if not d:
+        return None, None
+    st = d.get("status")
+    if st == "ok":
+        return d.get("fetched"), None
+    if st == "error":
+        return d.get("fetched"), d.get("errorAt")
+    return None, d.get("fetched")
+
+def _status_file(path, ok_key="ok"):
+    """(last good, failed at) from a status.json with at / lastGood and ok or state."""
+    d = _json(path)
+    if not d:
+        return None, None
+    ok = d.get(ok_key) is True if ok_key == "ok" else d.get(ok_key) == "ok"
+    return d.get("lastGood"), (None if ok else d.get("at"))
+
+def _utc(ts):
+    """A naive local ISO time (project-items.json) or epoch seconds -> UTC ISO."""
+    if ts is None:
+        return None
+    if isinstance(ts, (int, float)):
+        return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        return datetime.fromisoformat(ts).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return None
+
+def tile_pulls():
+    """{tile: {"every": words, "verb": text, "last": UTC ISO or date, "failedAt": UTC ISO}}.
+    "last" is the last successful fetch; "failedAt" is set only when a later attempt failed."""
+    stats = os.path.join(HOME, "oat-data/stats")
+    got = {}
+    cache = _json(os.path.join(stats, "project-items.json")) or {}
+    got["work"] = (_utc(cache.get("fetched")), _utc(datetime.now().isoformat()) if DATA["work"].get("cachedAt") else None)
+    money = [_fetched_file(STRIPE_FILE), _fetched_file(BMC_FILE)]
+    lasts = [l for l, _ in money]
+    got["money"] = (None if None in lasts else min(lasts), max((f for _, f in money if f), default=None))
+    gh_status = os.path.join(stats, "github-traffic-status.json")
+    # Before github_traffic.py first writes its status file: the CSV's write time.
+    got["github"] = _status_file(gh_status) if os.path.exists(gh_status) else (DATA["github"].get("updated"), None)
+    got["linkedin"] = (DATA["linkedin"].get("updated"), None)
+    sub_last = DATA["substack"].get("updated")
+    got["substack"] = (sub_last, _failures_after("stats pull FAILED", sub_last))
+    got["site"] = _fetched_file(GC_RECENT)
+    got["kit"] = _fetched_file(KIT_FILE)
+    pulled = _json(os.path.join(CWS_DIR, "pulled.json")) or {}
+    cws_last = pulled.get("at") or pulled.get("pulled")
+    got["cws"] = (cws_last, _failures_after("cws pull FAILED", cws_last))
+    got["vscode"] = _status_file(os.path.join(VSCODE_DIR, "status.json"))
+    got["fallacy"] = _status_file(os.path.join(FALLACY_DIR, "worker-status.json"), "state")
+    out = {}
+    for tile, (timer, verb) in TILE_SCHEDULE.items():
+        last, failed = got.get(tile, (None, None))
+        if failed and last and failed <= last:
+            failed = None
+        out[tile] = {"every": schedule_words(timer), "verb": verb, "last": last, "failedAt": failed}
+    return out
+
+DATA["pulls"] = tile_pulls()
+
 HTML = r"""<!doctype html>
 <html lang="en">
 <head>
@@ -843,6 +976,8 @@ HTML = r"""<!doctype html>
   .stile .sd .wpct{font-weight:650;color:var(--text)} .stile .sd .wpct.down{color:var(--p0)}
   .stile .sw{font-size:11px;font-weight:650;line-height:1.3;margin-top:2px}
   .stile .sw.red{color:var(--p0)} .stile .sw.amber{color:var(--p1)}
+  .stile .sf{font-size:11px;color:var(--faint);padding-top:6px;font-variant-numeric:tabular-nums}
+  .stile .sf.bad{color:var(--p1)}
   .stile.red{border-color:color-mix(in srgb,var(--p0) 55%,var(--border))}
   .stile svg.spark{height:26px;margin-top:auto;padding-top:6px}
   .stile .smeter{height:6px;border-radius:3px;background:var(--grid);overflow:hidden;margin-top:auto}
@@ -1292,6 +1427,27 @@ function weekDeltaOr(w, unit){
   return null;
 }
 const BUILDING='7-day change: building';
+// Tile footer: "Updates hourly · last pulled 8:41 AM CT", in Chicago time,
+// from DATA.pulls (the timer's schedule and the last successful fetch).
+const CT_TIME=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit',hour12:true});
+const CT_DAY=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric'});
+const CT_KEY=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'numeric'});
+function ctWhen(iso){
+  if(!iso) return 'never';
+  if(/^\d{4}-\d{2}-\d{2}$/.test(iso)){   // a date with no time
+    const [y,m,d]=iso.split('-').map(Number);
+    return new Date(Date.UTC(y,m-1,d,12)).toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric'});
+  }
+  const t=new Date(iso); if(isNaN(t)) return 'unknown';
+  const same=CT_KEY.format(t)===CT_KEY.format(new Date());
+  return (same?'':CT_DAY.format(t)+', ')+CT_TIME.format(t)+' CT';
+}
+function pullFooter(p){
+  if(!p || !p.every) return '';
+  const lead=`${p.verb||'Updates'} ${p.every}`;
+  if(p.failedAt) return `<div class="sf bad" title="Last attempt failed ${ctWhen(p.failedAt)}">${lead} · last pull failed · last good ${ctWhen(p.last)}</div>`;
+  return `<div class="sf">${lead} · last pulled ${ctWhen(p.last)}</div>`;
+}
 function renderSummary(){
   const box=document.getElementById('summary'); box.innerHTML='';
   SUMMARY.forEach(s=>{
@@ -1308,6 +1464,7 @@ function renderSummary(){
     if(s.series){ const sv=spark(s.series, s.color); if(sv) a.appendChild(sv); }
     if(s.meter){ const m=document.createElement('div'); m.className='smeter';
       m.innerHTML=`<i class="${s.meter.level||''}" style="width:${Math.max(0,Math.min(100,s.meter.pct))}%"></i>`; a.appendChild(m); }
+    const pf=pullFooter((DATA.pulls||{})[s.id]); if(pf) a.insertAdjacentHTML('beforeend',pf);
     a.addEventListener('click',e=>{
       const p=document.getElementById('p-'+s.id); if(!p) return;
       e.preventDefault();
