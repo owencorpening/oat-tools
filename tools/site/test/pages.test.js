@@ -115,15 +115,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
       }
     })(out);
     const htmlFiles = files.filter((f) => f.endsWith('.html')).sort();
-    assert.deepStrictEqual(htmlFiles, [
-      '404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html',
-      'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html',
-      'tools/offprint/index.html',
-      'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html',
-      'vectors/essay/index.html', 'vectors/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html',
-      'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html',
-      'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html'
-    ]);
+    assert.deepStrictEqual(htmlFiles, ['404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html', 'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/offprint/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html', 'tools/sectionmark/index.html', 'vectors/essay/index.html', 'vectors/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html', 'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html', 'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html']);
     assert.strictEqual(files.filter((f) => f.startsWith('assets/')).length, 1, 'one image, copied once');
     assert.strictEqual(img.hits.length, 1, 'image downloaded once');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/')).sort(),
@@ -375,24 +367,24 @@ test('Fallacy Detector is copied through with its Worker set, plus the tags ever
 });
 
 test('Citation Capture bookmarklet page is copied through, plus the tags every page gets, and stays off the Free tools list', async () => {
-  const original = fs.readFileSync(path.join(__dirname, '..', 'static', 'tools', 'citation-capture', 'index.html'), 'utf8');
+  const original = fs.readFileSync(path.join(__dirname, '..', 'static', 'tools', 'sectionmark', 'index.html'), 'utf8');
   assert.ok(/<a id="cc-bookmarklet" href="javascript:[^"]+"/.test(original), 'has the bookmarklet button');
   assert.ok(!/<script/i.test(original), 'no script tag: the only JavaScript is the bookmarklet link');
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat' });
 
-  const page = read(out, 'tools/citation-capture/index.html');
+  const page = read(out, 'tools/sectionmark/index.html');
   const headEnd = page.indexOf('</head>');
   const added = page.slice(page.lastIndexOf('</style>\n', headEnd) + '</style>\n'.length, headEnd);
   for (const line of added.trim().split('\n')) {
     assert.ok(/^<(link rel="(canonical|icon|apple-touch-icon)"|meta (property="og:|name="twitter:))/.test(line), `only tags every page gets were added: ${line}`);
   }
-  assert.ok(added.includes('<link rel="canonical" href="https://owensappliedthinking.com/tools/citation-capture/">'));
+  assert.ok(added.includes('<link rel="canonical" href="https://owensappliedthinking.com/tools/sectionmark/">'));
   assert.ok(added.includes('<meta property="og:image" content="https://owensappliedthinking.com/brand/citation-capture-og.png">'));
   const counter = page.slice(page.indexOf('<script data-goatcounter='), page.lastIndexOf('</body>'));
-  assert.ok(counter.includes('p=/tools/citation-capture/'), 'counted at its own path');
+  assert.ok(counter.includes('p=/tools/sectionmark/'), 'counted at its own path');
   assert.strictEqual(page.replace(added, '').replace(counter, ''), original, 'nothing else changed');
-  assert.ok(read(out, 'sitemap.xml').includes('<loc>https://owensappliedthinking.com/tools/citation-capture/</loc>'));
+  assert.ok(read(out, 'sitemap.xml').includes('<loc>https://owensappliedthinking.com/tools/sectionmark/</loc>'));
 
   // Step 2's try-it links go only to CourtListener, the one source checked on live pages,
   // and open in a new tab so the install page stays open.
@@ -410,12 +402,25 @@ test('Citation Capture bookmarklet page is copied through, plus the tags every p
   assert.ok(!/autoplay|<iframe|youtube/i.test(original), 'no autoplay, no embed');
   assert.ok(original.includes('<figcaption>One click on a case page copies the Bluebook citation.</figcaption>'));
   for (const f of ['demo.mp4', 'demo-poster.jpg']) {
-    assert.ok(fs.readFileSync(path.join(out, 'tools/citation-capture', f)).equals(fs.readFileSync(path.join(__dirname, '..', 'static', 'tools', 'citation-capture', f))), `${f} copied through`);
+    assert.ok(fs.readFileSync(path.join(out, 'tools/sectionmark', f)).equals(fs.readFileSync(path.join(__dirname, '..', 'static', 'tools', 'sectionmark', f))), `${f} copied through`);
   }
 
   // Not listed until Owen says so.
-  assert.ok(!read(out, 'tools/index.html').includes('citation-capture'), 'not on Free tools');
-  assert.ok(!read(out, 'about/index.html').includes('citation-capture'), 'not on About');
+  assert.ok(!read(out, 'tools/index.html').includes('sectionmark'), 'not on Free tools');
+  assert.ok(!read(out, 'about/index.html').includes('sectionmark'), 'not on About');
+});
+
+test('the old Citation Capture address redirects to /tools/sectionmark/, with no script, and stays out of the sitemap', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+  const page = read(out, 'tools/citation-capture/index.html');
+  assert.ok(page.includes('<meta http-equiv="refresh" content="0; url=../../tools/sectionmark/">'), page);
+  assert.ok(page.includes('<link rel="canonical" href="https://owensappliedthinking.com/tools/sectionmark/">'));
+  assert.ok(page.includes('<meta name="robots" content="noindex">'));
+  assert.ok(!/<script/i.test(page), 'no script');
+  const sitemap = read(out, 'sitemap.xml');
+  assert.ok(sitemap.includes('<loc>https://owensappliedthinking.com/tools/sectionmark/</loc>'));
+  assert.ok(!sitemap.includes('tools/citation-capture/'), 'old address not in the sitemap');
 });
 
 test('each tool page and the Free tools list carry the Buy Me a Coffee line, once', async () => {
@@ -427,7 +432,7 @@ test('each tool page and the Free tools list carry the Buy Me a Coffee line, onc
     'tools/cheatsheets/index.html': 'Cheatsheets',
     'tools/offprint/index.html': 'offprint',
     'tools/fallacy-detector/index.html': 'Fallacy Detector',
-    'tools/citation-capture/index.html': 'Sectionmark',
+    'tools/sectionmark/index.html': 'Sectionmark',
   };
   for (const [rel, what] of Object.entries(pages)) {
     const page = read(out, rel);
@@ -472,13 +477,13 @@ test('the newsletter signup: once on every generated page, at the article end on
   }
   assert.ok(generated.includes('writing/water/part-01/index.html') && generated.includes('index.html'), 'articles and home covered');
   // The static tool pages keep their own footers, untouched.
-  for (const rel of ['tools/offprint/index.html', 'tools/fallacy-detector/index.html', 'tools/citation-capture/index.html']) {
+  for (const rel of ['tools/offprint/index.html', 'tools/fallacy-detector/index.html', 'tools/sectionmark/index.html']) {
     assert.ok(!read(out, rel).includes('app.kit.com'), `${rel}: no signup`);
   }
 });
 
 test('only the bookmarklet page may carry a javascript: link', () => {
-  assert.deepStrictEqual([...BOOKMARKLET_PAGES], ['tools/citation-capture/index.html']);
+  assert.deepStrictEqual([...BOOKMARKLET_PAGES], ['tools/sectionmark/index.html']);
   const page = '<!doctype html><html><head><title>x</title></head><body><a href="javascript:alert(1)">x</a></body></html>';
   for (const rel of ['tools/other/index.html', 'tools/offprint/index.html']) {
     const src = tmpDir('oat-static-');
@@ -487,11 +492,11 @@ test('only the bookmarklet page may carry a javascript: link', () => {
     assert.throws(() => copyStatic(src, tmpDir('oat-out-'), (r, h) => h), /has a javascript: link/, rel);
   }
   const src = tmpDir('oat-static-');
-  fs.mkdirSync(path.join(src, 'tools/citation-capture'), { recursive: true });
-  fs.writeFileSync(path.join(src, 'tools/citation-capture/index.html'), page);
+  fs.mkdirSync(path.join(src, 'tools/sectionmark'), { recursive: true });
+  fs.writeFileSync(path.join(src, 'tools/sectionmark/index.html'), page);
   const out = tmpDir('oat-out-');
   copyStatic(src, out, (r, h) => h);
-  assert.strictEqual(read(out, 'tools/citation-capture/index.html'), page);
+  assert.strictEqual(read(out, 'tools/sectionmark/index.html'), page);
 });
 
 test('every page has link-preview tags; pages without their own image get the default', async () => {
@@ -524,7 +529,7 @@ test('product pages show the product\'s own preview card', async () => {
     'tools/search-grid/privacy/index.html': 'search-grid-og.png',
     'tools/cheatsheets/index.html': 'cheatsheets-og.png',
     'tools/fallacy-detector/index.html': 'fallacy-detector-og.png',
-    'tools/citation-capture/index.html': 'citation-capture-og.png',
+    'tools/sectionmark/index.html': 'citation-capture-og.png',
     'tools/offprint/index.html': 'offprint-og.png',
     'tools/draftsman/index.html': 'og-default.png',
     'tools/index.html': 'og-default.png',
@@ -540,7 +545,7 @@ test('product pages show the product\'s own preview card', async () => {
 test('product pages have share descriptions LinkedIn accepts (100 to 160 characters)', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
-  for (const p of ['search-grid', 'search-grid/privacy', 'oat-stats', 'oat-stats/privacy', 'draftsman', 'draftsman/privacy', 'cheatsheets', 'fallacy-detector', 'citation-capture', 'offprint']) {
+  for (const p of ['search-grid', 'search-grid/privacy', 'oat-stats', 'oat-stats/privacy', 'draftsman', 'draftsman/privacy', 'cheatsheets', 'fallacy-detector', 'sectionmark', 'offprint']) {
     const html = read(out, `tools/${p}/index.html`);
     const m = /<meta property="og:description" content="([^"]*)">/.exec(html);
     assert.ok(m, `tools/${p}/ has og:description`);

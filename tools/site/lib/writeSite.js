@@ -53,7 +53,7 @@ const OG_PAGES = {
   'tools/search-grid/privacy/': OG_PRODUCT('search-grid'),
   'tools/cheatsheets/': OG_PRODUCT('cheatsheets'),
   'tools/fallacy-detector/': OG_PRODUCT('fallacy-detector'),
-  'tools/citation-capture/': OG_PRODUCT('citation-capture'),
+  'tools/sectionmark/': OG_PRODUCT('citation-capture'),
 };
 // Hand-made pages and their files, copied to the same paths in the output
 // byte for byte (static/tools/offprint/ -> tools/offprint/). The build only
@@ -64,7 +64,10 @@ const STATIC_SRC = path.join(__dirname, '..', 'static');
 const SCRIPT_EXCEPTIONS = new Set(['tools/offprint/index.html', 'tools/fallacy-detector/index.html']);
 // The only page allowed a javascript: link: the Citation Capture bookmarklet
 // button, which a visitor drags to their bookmarks bar (see README.md).
-const BOOKMARKLET_PAGES = new Set(['tools/citation-capture/index.html']);
+const BOOKMARKLET_PAGES = new Set(['tools/sectionmark/index.html']);
+// Static pages that moved: old address -> new one. The old address gets a
+// plain HTML redirect page (no JavaScript), so links shared before keep working.
+const MOVED_STATIC = [['tools/citation-capture/', 'tools/sectionmark/']]; // renamed product, 2026-12-11
 // Writing lives under this folder. Old /<series>/... addresses redirect here.
 const WRITING = 'writing';
 // Top-level folders a series id must not take, since old /<series>/ addresses
@@ -1075,6 +1078,10 @@ async function writeSite(articles, outDir, options = {}) {
     }
     return html;
   });
+  for (const [from, to] of MOVED_STATIC) {
+    const depth = from.split('/').filter(Boolean).length;
+    writeFile(outDir, `${from}index.html`, redirectPage('../'.repeat(depth) + to, canonical(to)));
+  }
 
   // Sitemap: the site's own pages at their canonical addresses (https, no
   // www, trailing slash), so search engines don't have to find them through
@@ -1096,4 +1103,4 @@ async function writeSite(articles, outDir, options = {}) {
   addSecurityPolicy(outDir, code ? `https://${code}.goatcounter.com` : null);
 }
 
-module.exports = { writeSite, escapeHtml, copyStatic, contentSecurityPolicy, SCRIPT_EXCEPTIONS, BOOKMARKLET_PAGES };
+module.exports = { writeSite, escapeHtml, copyStatic, contentSecurityPolicy, SCRIPT_EXCEPTIONS, BOOKMARKLET_PAGES, MOVED_STATIC };
