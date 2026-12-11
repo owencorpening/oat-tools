@@ -74,8 +74,8 @@ The site is OAT with three parts under it (2026-11-22):
   the fallacy-detector repo (`worker/`, `docs/demo-worker.md`). The page's
   one setting is `WORKER_URL` near the top of its script. Its Free tools icon
   is `brand/fallacy-detector-icon.png`, the icon embedded in the page.
-- Citation Capture bookmarklet (`/tools/citation-capture/`): a hand-made
-  static page, kept in `static/tools/citation-capture/index.html` and copied
+- Sectionmark (formerly Citation Capture) bookmarklet (`/tools/sectionmark/`, formerly `/tools/citation-capture/`, which now redirects): a hand-made
+  static page, kept in `static/tools/sectionmark/index.html` and copied
   through the same way. It is citation-capture's `docs/bookmarklet.html` plus
   three head lines (the share description, the OAT favicon and touch icon)
   and a link from the footer to the OAT home page, the footer's support line
@@ -209,8 +209,8 @@ build.
   nothing but spending totals and hashed visitor counts. The Worker answers
   only pages from `https://owensappliedthinking.com`.
 
-One more exception, of a different kind: **the Citation Capture bookmarklet
-page** (`/tools/citation-capture/`, 2026-12-07, for citation-capture issue #9)
+One more exception, of a different kind: **the Sectionmark bookmarklet
+page** (`/tools/sectionmark/`, first at `/tools/citation-capture/` 2026-12-07, for citation-capture issue #9)
 has no script, but its install button is a `javascript:` link, which is the
 bookmarklet itself. Nothing runs when the page loads; the code runs only on a
 page where a visitor clicks the bookmark (or on this page, if they click the
