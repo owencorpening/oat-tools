@@ -118,6 +118,29 @@ Subscribe). The two
 exceptions are the offprint and Fallacy Detector pages (see the rule below). Every image a published article uses is downloaded into
 `assets/` and the page points at the copy. Links between published
 articles become site links; Substack `?r=` referral codes are removed.
+Each copied image gets its own `width` and `height` (read from the file),
+so the page doesn't jump while images load; a tag with only a width gets
+the matching height.
+
+Content-Security-Policy: every page carries one, as a `<meta>` tag right
+after `<meta charset>` (GitHub Pages can't send headers, so
+`frame-ancestors`, which only works as a header, is left out). The build
+works it out from each finished page (`contentSecurityPolicy` in
+`lib/writeSite.js`): scripts only from the site, the pinned GoatCounter
+script and the page's own inline scripts by SHA-256 hash; requests only to
+the site, GoatCounter and the https addresses a page's inline script names
+(Fallacy Detector's Worker); Google Fonts where a page links them; inline
+styles only on pages that have some; no plugins (`object-src 'none'`).
+`form-action` is left out on purpose: the newsletter form posts to Kit,
+which redirects on to its own pages. A new outside source in a static page
+is picked up automatically if it's an inline script's https address, a
+stylesheet or an image; anything else needs adding to the function.
+
+Search data: article pages carry schema.org `Article` data (headline,
+date, author, cover, description) as JSON-LD, which never runs. The home,
+Writing, About, Free tools and series pages have their own 100-160
+character search descriptions (oat-tools#61); article descriptions come
+from front matter.
 
 Branding (oat-standards `visual-identity.md`, `sop-branding.md`): every page
 has the OAT plaque logo and site name in the header, an OAT favicon, and the
