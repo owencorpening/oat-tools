@@ -427,7 +427,7 @@ test('each tool page and the Free tools list carry the Buy Me a Coffee line, onc
     'tools/cheatsheets/index.html': 'Cheatsheets',
     'tools/offprint/index.html': 'offprint',
     'tools/fallacy-detector/index.html': 'Fallacy Detector',
-    'tools/citation-capture/index.html': 'Citation Capture',
+    'tools/citation-capture/index.html': 'Sectionmark',
   };
   for (const [rel, what] of Object.entries(pages)) {
     const page = read(out, rel);
