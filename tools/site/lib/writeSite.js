@@ -38,13 +38,18 @@ const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
 // image-attribution-logger-icon.png from image-capture's extension/icons/icon128.png,
 // fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png'];
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'product-row-light.png', 'product-row-dark.png'];
 // Link-preview images (og:image). Every page gets the default unless it has
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
 // are 1200x627 as LinkedIn wants; the product cards are oat-assets'
 // brand/<product>/exports/og-image-1200x630.png (Fallacy Detector's web-demo
 // card is og-image-site-1200x630.png), copied as they are.
+// Product row at the top of /tools/: brand/product-row-{light,dark}.png, 2200 x 470.
+const PRODUCT_ROW = '<figure class="banner"><picture>'
+  + '<source media="(prefers-color-scheme: dark)" srcset="../brand/product-row-dark.png" width="2200" height="470">'
+  + '<img src="../brand/product-row-light.png" alt="OAT products. Available now: Search Grid, Fallacy Detector, Sectionmark, Cheatsheets. Coming soon: CreditLine, Draftsman (Jan 12), riffkit." width="2200" height="470" loading="eager">'
+  + '</picture></figure>';
 const OG_DEFAULT = { file: 'brand/og-default.png', width: 1200, height: 627 };
 const OG_PRODUCT = (name) => ({ file: `brand/${name}-og.png`, width: 1200, height: 630 });
 const OG_PAGES = {
@@ -424,6 +429,7 @@ main>*:nth-child(3){animation-delay:.16s}
 @media (max-width:24rem){.thumb{width:56px;height:56px}.list li.has-thumb{gap:.7rem}}
 @media (orientation:landscape) and (max-height:500px){.cover img,.hero img{max-height:55vh}}
 .also{font:.95rem/1.4 system-ui,sans-serif}
+.banner{margin:1rem 0 0}.banner img{display:block;width:100%;height:auto}
 .hero{margin:1.25rem 0 0;border-radius:4px;overflow:hidden}
 .hero img{display:block;width:100%;aspect-ratio:2.15/1;object-fit:cover;object-position:center 45%}
 .sig{display:block;color:var(--ink);font-style:italic;font-family:Georgia,"Times New Roman",serif}
@@ -944,7 +950,7 @@ async function writeSite(articles, outDir, options = {}) {
     current: 'tools',
     currentIsPage: true,
     crumbs: [['OAT', '../'], ['Free tools', null]],
-    body: `<h1>Free tools</h1>\n${toolsList('../', true)}\n${supportLine('one of these tools')}`
+    body: `${PRODUCT_ROW}\n<h1>Free tools</h1>\n${toolsList('../', true)}\n${supportLine('one of these tools')}`
   }));
 
   // Products: nothing for sale yet.
