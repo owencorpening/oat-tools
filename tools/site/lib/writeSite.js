@@ -45,10 +45,10 @@ const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', '
 // are 1200x627 as LinkedIn wants; the product cards are oat-assets'
 // brand/<product>/exports/og-image-1200x630.png (Fallacy Detector's web-demo
 // card is og-image-site-1200x630.png), copied as they are.
-// Product row at the top of /tools/: brand/product-row-{light,dark}.png, 2200 x 470.
+// Product row at the top of /tools/: brand/product-row-{light,dark}.png, 2490 x 470.
 const PRODUCT_ROW = '<figure class="banner"><picture>'
-  + '<source media="(prefers-color-scheme: dark)" srcset="../brand/product-row-dark.png" width="2200" height="470">'
-  + '<img src="../brand/product-row-light.png" alt="OAT products. Available now: Search Grid, Fallacy Detector, Sectionmark, Cheatsheets. Coming soon: CreditLine, Draftsman (Jan 12), riffkit." width="2200" height="470" loading="eager">'
+  + '<source media="(prefers-color-scheme: dark)" srcset="../brand/product-row-dark.png" width="2490" height="470">'
+  + '<img src="../brand/product-row-light.png" alt="OAT products. Available now: Search Grid, Fallacy Detector, Sectionmark, Cheatsheets, offprint. Coming soon: CreditLine, Draftsman (Jan 12), riffkit." width="2490" height="470" loading="eager">'
   + '</picture></figure>';
 const OG_DEFAULT = { file: 'brand/og-default.png', width: 1200, height: 627 };
 const OG_PRODUCT = (name) => ({ file: `brand/${name}-og.png`, width: 1200, height: 630 });
