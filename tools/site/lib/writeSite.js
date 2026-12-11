@@ -121,8 +121,10 @@ const FREE_TOOLS = [
     note: 'Free Chrome extension · Shows YouTube search results as a grid and hides videos older than a number of days you choose.' },
   { name: 'riffkit', short: 'riffkit', href: 'https://github.com/owencorpening/riffkit', icon: 'brand/riffkit-icon.png',
     note: 'Free, install from GitHub · Turn any song into a practice project: stems you can mute, lyrics on your TV, your phone as the remote. Also splits live concerts into songs.' },
-  { name: 'Image Attribution Logger', short: 'Image Attribution Logger', href: 'https://github.com/owencorpening/image-capture', icon: 'brand/image-attribution-logger-icon.png',
-    note: 'Free, install from GitHub · The Image Attribution Logger is a seamless, zero-friction tool that automates image compliance for content creation.' },
+  // Renamed from Image Attribution Logger (2026-12-11); repo, icon file and links unchanged.
+  { name: 'CreditLine', short: 'CreditLine', href: 'https://github.com/owencorpening/image-capture', icon: 'brand/image-attribution-logger-icon.png',
+    note: 'Free, install from GitHub · CreditLine is a seamless, zero-friction tool that automates image compliance for content creation.',
+    formerly: 'Image Attribution Logger' },
   // Wording: oat-standards product-inventory.md (added 2026-11-22 at Owen's request).
   { name: 'Cheatsheets', short: 'Cheatsheets', href: 'tools/cheatsheets/', local: true, icon: 'brand/cheatsheets-icon.png',
     note: 'Free VS Code extension, on the VS Code Marketplace and Open VSX · Shows your own Markdown and HTML cheatsheets in the secondary sidebar.' },
@@ -138,7 +140,7 @@ const FREE_TOOLS = [
 function toolsList(rootPrefix, thumbs) {
   const items = FREE_TOOLS.map((t) => {
     const href = t.local ? rootPrefix + t.href : t.href;
-    const link = `<a href="${href}">${t.name}</a><p>${t.note}</p>`;
+    const link = `<a href="${href}">${t.name}</a><p>${t.note}</p>${t.formerly ? `<p class="meta">Formerly ${t.formerly}.</p>` : ''}`;
     if (!thumbs) return `<li>${link}</li>`;
     const img = t.icon
       ? `<img class="thumb" src="${rootPrefix}${t.icon}" alt="" width="72" height="72" loading="lazy">`
