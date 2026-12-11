@@ -292,10 +292,45 @@ def main():
         write_csv(path, fields, kept + new)
 
     if failed:
-        print(failure_line(failed))
+        line = failure_line(failed)
+        print(line)
+        write_status(args.out, False, line)
         return 1
+    write_status(args.out, True, None)
     return 0
 
 
+STATUS_FILE = "github-traffic-status.json"
+
+
+def write_status(out, ok, error):
+    """github-traffic-status.json: {"ok", "at", "error", "lastGood"} for the
+    dashboard's "last pulled" line. lastGood moves only on a clean run."""
+    path = Path(out) / STATUS_FILE
+    try:
+        prev = json.loads(path.read_text())
+    except (OSError, ValueError):
+        prev = {}
+    at = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    status = {"ok": ok, "at": at, "error": error, "lastGood": at if ok else prev.get("lastGood")}
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(status) + "\n")
+    os.replace(tmp, path)
+
+
+def run():
+    """main(), recording a crash (e.g. gh not signed in) as a failed pull too."""
+    try:
+        return main()
+    except SystemExit:
+        raise
+    except Exception as e:
+        try:
+            write_status(DEFAULT_OUT, False, f"{type(e).__name__}: {e}")
+        except OSError:
+            pass
+        raise
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())

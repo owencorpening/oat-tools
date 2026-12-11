@@ -20,7 +20,7 @@ Sunday 03:00 pull) writes, under
   country.csv     date, country, installs, uninstalls, users, users_7d
   utm-source.csv  date, utm_source, page_views, impressions
   utm-medium.csv  date, utm_medium, page_views, impressions
-  pulled.json     {"pulled": "YYYY-MM-DD"}, the day of the last pull
+  pulled.json     {"pulled": "YYYY-MM-DD", "at": "<UTC ISO>"}, the day and time of the last pull
 (Page views and impressions can't be split by country; see COUNTRY_METRICS.)
 Each pull merges into these files: rows for a day (and country, source or
 medium) the pull returns replace the old ones, since the store revises recent
@@ -335,14 +335,16 @@ def pull(cfg, out, today):
         path = out / f"{suffix}.csv"
         n = merge_csv(path, fields, records)
         written.append((path, len(records), n))
-    write_pulled(out, today)
+    write_pulled(out, today, dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     return written
 
 
-def write_pulled(out, today):
+def write_pulled(out, today, at=None):
+    """pulled.json: the day of the last pull and, for a real pull, when it
+    finished (UTC), for the dashboard's "last pulled" line."""
     out.mkdir(parents=True, exist_ok=True)
     tmp = out / "pulled.json.tmp"
-    tmp.write_text(json.dumps({"pulled": today}) + "\n")
+    tmp.write_text(json.dumps({"pulled": today, **({"at": at} if at else {})}) + "\n")
     os.replace(tmp, out / "pulled.json")
 
 
