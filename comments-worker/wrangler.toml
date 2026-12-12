@@ -1,0 +1,25 @@
+# OAT comments Worker: comments on the site's article pages, held for Owen's
+# approval. Secrets (never put them here): TURNSTILE_SECRET, ADMIN_TOKEN,
+# IP_SALT. See README.md for setup.
+name = "oat-comments"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Workers Logs stay off: nothing about requests is kept.
+[observability]
+enabled = false
+
+[vars]
+ALLOWED_ORIGINS = "https://owensappliedthinking.com"
+# The hostname a Turnstile answer must come from.
+TURNSTILE_HOSTNAME = "owensappliedthinking.com"
+# Comments one visitor (one IP address) can post.
+POSTS_PER_HOUR = "5"
+POSTS_PER_DAY = "20"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "oat-comments"
+# Filled in from `wrangler d1 create oat-comments` (see README.md).
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
