@@ -26,7 +26,7 @@ const GOATCOUNTER_CODE = 'owensappliedthinking';
 // of the Turnstile widget for owensappliedthinking.com (site keys are public).
 // --comments-api and --comments-sitekey override them, for a local preview.
 const COMMENTS_API = 'https://oat-comments.owencorpening.workers.dev';
-const TURNSTILE_SITEKEY = '';
+const TURNSTILE_SITEKEY = '0x4AAAAAAGrt7d2Yak8QVS57';
 
 function parseArgs(argv) {
   const args = {};
