@@ -21,5 +21,5 @@ POSTS_PER_DAY = "20"
 binding = "DB"
 database_name = "oat-comments"
 # Filled in from `wrangler d1 create oat-comments` (see README.md).
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "410d2e9c-ec08-4884-a4cf-eab405dc8a80"
 migrations_dir = "migrations"
