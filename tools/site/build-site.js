@@ -21,6 +21,12 @@ const { sourcesProblem } = require('./lib/sopChecks');
 const DEFAULT_BASE_URL = 'https://owensappliedthinking.com/';
 // GoatCounter site code (CODE.goatcounter.com), Owen's account. null = no visitor counter.
 const GOATCOUNTER_CODE = 'owensappliedthinking';
+// Comments on article pages (comments-worker/ in this repo). Both must be set
+// for the comments section to appear: the Worker's address, and the site key
+// of the Turnstile widget for owensappliedthinking.com (site keys are public).
+// --comments-api and --comments-sitekey override them, for a local preview.
+const COMMENTS_API = 'https://oat-comments.owencorpening.workers.dev';
+const TURNSTILE_SITEKEY = '';
 
 function parseArgs(argv) {
   const args = {};
@@ -33,7 +39,7 @@ function parseArgs(argv) {
     args[key.slice(2)] = value;
   }
   if (!args.content || !args.out) {
-    throw new Error('usage: build-site.js --content <oat-content> --out <dir> [--base-url <url>] [--main main] [--goatcounter <code>]');
+    throw new Error('usage: build-site.js --content <oat-content> --out <dir> [--base-url <url>] [--main main] [--goatcounter <code>] [--comments-api <url>] [--comments-sitekey <key>]');
   }
   return args;
 }
@@ -47,7 +53,8 @@ async function main() {
   try {
     const articles = selectPublished(content, { mainRef });
     const series = readSeries(content, mainRef);
-    await writeSite(articles, out, { series, baseUrl: args['base-url'] || DEFAULT_BASE_URL, goatcounter: args.goatcounter || GOATCOUNTER_CODE });
+    await writeSite(articles, out, { series, baseUrl: args['base-url'] || DEFAULT_BASE_URL, goatcounter: args.goatcounter || GOATCOUNTER_CODE,
+      comments: { api: args['comments-api'] || COMMENTS_API, sitekey: args['comments-sitekey'] || TURNSTILE_SITEKEY } });
     console.log(`Built ${articles.length} published article(s) into ${args.out}`);
     for (const a of articles) console.log(`  ${a.series}/${a.slug}  (${a.tag})`);
     // Warning only for now; whether it should fail the build is Owen's call.

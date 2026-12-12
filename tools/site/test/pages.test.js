@@ -216,6 +216,40 @@ test('builds home, series, article and not-found pages with no JavaScript when n
   }
 });
 
+test('comments: on article pages only, after the newsletter box, with the Worker and Turnstile in the policy', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  const comments = { api: 'https://oat-comments.example.workers.dev', sitekey: '1x00000000000000000000AA' };
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat', comments });
+  const page = read(out, 'writing/water/part-01/index.html');
+  const sec = page.indexOf('<section class="comments" id="comments"');
+  assert.ok(sec > page.indexOf('<section class="signup"'), 'after the newsletter box');
+  assert.ok(page.includes('data-slug="writing/water/part-01"') && page.includes(`data-api="${comments.api}"`) && page.includes(`data-sitekey="${comments.sitekey}"`));
+  assert.ok(page.includes('<h2 id="comments-h">Comments</h2>'));
+  assert.ok(/<form class="comments-form" hidden/.test(page), 'the form waits for the script');
+  assert.ok(/<script src="\.\.\/\.\.\/\.\.\/comments\.js\?v=[0-9a-f]{10}" defer><\/script>/.test(page));
+  assert.ok(!page.includes('challenges.cloudflare.com/turnstile'), 'Turnstile is loaded by comments.js only when the form is used');
+  const csp = policyOf(readWithPolicy(out, 'writing/water/part-01/index.html'));
+  assert.ok(/connect-src [^;]*https:\/\/oat-comments\.example\.workers\.dev/.test(csp), csp);
+  assert.ok(/script-src [^;]*https:\/\/challenges\.cloudflare\.com/.test(csp), csp);
+  assert.ok(/frame-src https:\/\/challenges\.cloudflare\.com/.test(csp), csp);
+  assert.ok(fs.existsSync(path.join(out, 'comments.js')));
+  for (const f of ['index.html', 'writing/water/index.html', 'about/index.html', 'tools/index.html', '404.html']) {
+    const html = read(out, f);
+    assert.ok(!html.includes('id="comments"') && !html.includes('comments.js') && !html.includes('challenges.cloudflare.com'), `${f}: no comments`);
+  }
+  // The script never puts comment text into the page as HTML.
+  const js = fs.readFileSync(path.join(out, 'comments.js'), 'utf8');
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(js));
+  assert.ok(js.includes('Thanks, your comment will appear once Owen approves it.'));
+  // Off unless both are set; a bad address or key fails the build.
+  const off = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], off, { series: SERIES, comments: { api: comments.api, sitekey: '' } });
+  assert.ok(!read(off, 'writing/water/part-01/index.html').includes('id="comments"'));
+  assert.ok(!fs.existsSync(path.join(off, 'comments.js')));
+  await assert.rejects(() => writeSite([], path.join(tmpDir('oat-pages-'), 'site'), { series: SERIES, comments: { api: 'http://x.example', sitekey: comments.sitekey } }), /bad comments Worker address/);
+  await assert.rejects(() => writeSite([], path.join(tmpDir('oat-pages-'), 'site'), { series: SERIES, comments: { api: comments.api, sitekey: '"><script>' } }), /bad Turnstile site key/);
+});
+
 test('a custom domain writes CNAME and serves from the root', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });

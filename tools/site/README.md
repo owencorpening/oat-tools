@@ -194,7 +194,7 @@ event handler fails the build (`lib/render.js`), and the tests check that the
 counter is the only script on a page. Adding any other script means changing
 this rule here first.
 
-Two approved exceptions, each for that page only. `SCRIPT_EXCEPTIONS` in
+Three approved exceptions: two pages, and article pages' comments. `SCRIPT_EXCEPTIONS` in
 `lib/writeSite.js` names them; any other static page with a script fails the
 build.
 
@@ -209,6 +209,18 @@ build.
   nothing but spending totals and hashed visitor counts. The Worker answers
   only pages from `https://owensappliedthinking.com`.
 
+- **Comments on article pages** (Owen, 2026-12-12). When `COMMENTS_API` and
+  `TURNSTILE_SITEKEY` in `build-site.js` are both set, every article page gets
+  a Comments section after the newsletter box and loads the site's own
+  `/comments.js` (source: `client/comments.js`). It reads approved comments
+  from the comments Worker (`comments-worker/` in this repo), posts new ones
+  there for Owen's approval, and puts all comment text on the page with
+  `textContent`, never as HTML. It loads Cloudflare Turnstile
+  (`challenges.cloudflare.com`, a bot check that runs in a frame) only once a
+  visitor starts filling in the form. The page's policy adds the Worker to
+  `connect-src` and Turnstile to `script-src` and `frame-src`. With either
+  setting empty, article pages have no comments and no extra script.
+
 One more exception, of a different kind: **the Sectionmark bookmarklet
 page** (`/tools/sectionmark/`, first at `/tools/citation-capture/` 2026-12-07, for citation-capture issue #9)
 has no script, but its install button is a `javascript:` link, which is the
@@ -218,7 +230,8 @@ button instead of dragging it). It reads that page and sends nothing anywhere.
 `BOOKMARKLET_PAGES` in `lib/writeSite.js` names it; a `javascript:` link on any
 other static page fails the build.
 
-Google Fonts and that Worker are the site's only outside requests besides the
+Google Fonts, that Worker, and (on article pages, when comments are on) the
+comments Worker and Turnstile are the site's only outside requests besides the
 counter. The Search Grid privacy page says the same.
 
 Series names, descriptions and order come from `site/series.json` in

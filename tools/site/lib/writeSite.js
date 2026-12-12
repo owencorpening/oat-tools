@@ -13,6 +13,10 @@
 // 2026-12-03). Each runs its own inline script and loads its fonts from
 // Google Fonts; the Fallacy Detector also sends the text a visitor submits to
 // its Cloudflare Worker. Article bodies may not carry scripts (render.js).
+// A third exception, for article pages (Owen, 2026-12-12): when comments are
+// configured, each article page loads the site's own comments.js, which reads
+// and posts comments through the comments Worker and loads Cloudflare
+// Turnstile only once a visitor starts filling in the comment form.
 
 const fs = require('fs');
 const path = require('path');
@@ -70,6 +74,29 @@ const SCRIPT_EXCEPTIONS = new Set(['tools/offprint/index.html', 'tools/fallacy-d
 // The only page allowed a javascript: link: the Citation Capture bookmarklet
 // button, which a visitor drags to their bookmarks bar (see README.md).
 const BOOKMARKLET_PAGES = new Set(['tools/sectionmark/index.html']);
+// Comments on article pages (see the rule in README.md): the site's own
+// script, written to /comments.js, and Cloudflare Turnstile, which it loads.
+const COMMENTS_JS = fs.readFileSync(path.join(__dirname, '..', 'client', 'comments.js'), 'utf8');
+const COMMENTS_JS_VERSION = crypto.createHash('sha256').update(COMMENTS_JS).digest('hex').slice(0, 10);
+const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+function commentsSection(comments, slugPath) {
+  return `<section class="comments" id="comments" aria-labelledby="comments-h" data-api="${escapeHtml(comments.api)}" data-slug="${escapeHtml(slugPath)}" data-sitekey="${escapeHtml(comments.sitekey)}">
+<h2 id="comments-h">Comments</h2>
+<div class="comments-list" aria-live="polite"><p class="comments-empty">Loading comments…</p></div>
+<noscript><p class="comments-empty">Comments need JavaScript.</p></noscript>
+<form class="comments-form" hidden novalidate>
+<label for="comments-name">Name</label>
+<input id="comments-name" name="name" maxlength="60" autocomplete="name" required>
+<label for="comments-email">Email <span class="opt">(optional, never shown)</span></label>
+<input id="comments-email" name="email" type="email" maxlength="254" autocomplete="email">
+<label for="comments-body">Comment</label>
+<textarea id="comments-body" name="body" maxlength="2000" rows="5" required></textarea>
+<div class="comments-check"></div>
+<button type="submit">Post</button>
+<p class="comments-msg" role="status"></p>
+</form>
+</section>`;
+}
 // Static pages that moved: old address -> new one. The old address gets a
 // plain HTML redirect page (no JavaScript), so links shared before keep working.
 const MOVED_STATIC = [['tools/citation-capture/', 'tools/sectionmark/']]; // renamed product, 2026-12-11
@@ -262,7 +289,7 @@ const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <li>Nothing is sold or shared with anyone.</li>
 </ul>
 <h2>This website</h2>
-<p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it. The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
+<p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it.COMMENTS_PRIVACY The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
 <h2>Permissions</h2>
 <p><strong>Storage</strong>, to save the two settings. <strong>Access to youtube.com</strong>, to change how YouTube lists videos.</p>
 <h2>Changes</h2>
@@ -456,6 +483,26 @@ main>*:nth-child(3){animation-delay:.16s}
 .signup button:active{transform:translateY(3px);box-shadow:0 0 0 var(--edge)}
 .signup input:focus-visible,.signup button:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
 footer .signup{margin:0 0 1rem}
+.comments{margin:2.5rem 0 0;font:.95rem/1.55 system-ui,sans-serif;color:var(--ink)}
+.comments h2{margin:0 0 .75rem;font:600 1.15rem/1.3 system-ui,sans-serif;color:var(--granite)}
+.comments-empty{color:var(--quiet);margin:0 0 1rem}
+.comments-items{list-style:none;margin:0 0 1.5rem;padding:0}
+.comments-items li{padding:.75rem 0;border-top:1px solid var(--line)}
+.comments-by{margin:0 0 .25rem;color:var(--quiet);font-size:.85rem}
+.comments-by b{color:var(--ink)}
+.comments-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.comments-form{display:grid;gap:.35rem;padding:1rem 1.1rem;border:1px solid var(--line);border-radius:4px;background:var(--band)}
+.comments-form label{font-weight:600;color:var(--granite);margin-top:.35rem}
+.comments-form .opt{font-weight:400;color:var(--quiet)}
+.comments-form input,.comments-form textarea{min-height:44px;padding:.5rem .75rem;border:1px solid var(--edge);border-radius:6px;background:var(--bg);color:var(--ink);font:1rem/1.45 system-ui,sans-serif}
+.comments-form textarea{resize:vertical}
+.comments-check{min-height:0;margin-top:.5rem}
+.comments-form button{justify-self:start;margin-top:.5rem;min-height:44px;padding:0 1.25rem;border:2px solid var(--brass);border-radius:6px;background:var(--band);color:var(--granite);font:600 1rem/1 system-ui,sans-serif;box-shadow:0 3px 0 var(--edge);cursor:pointer}
+.comments-form button:hover{background:var(--press)}
+.comments-form button:disabled{opacity:.6;cursor:default}
+.comments-form input:focus-visible,.comments-form textarea:focus-visible,.comments-form button:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+.comments-msg{margin:.25rem 0 0;min-height:1.2em;color:var(--granite)}
+.comments-msg.bad{color:#b42318}
 footer .links{display:block;margin-top:.5rem}
 footer .links a{color:var(--quiet)}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -554,7 +601,7 @@ function socialTags({ title, description, canonical, image, imageWidth = null, i
   return tags.filter(([, , v]) => v).map(([attr, key, v]) => ({ key, html: `<meta ${attr}="${key}" content="${escapeHtml(v)}">` }));
 }
 
-function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null, footerSignup = true, jsonLd = null }) {
+function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null, footerSignup = true, jsonLd = null, scripts = '' }) {
   const nav = NAV.map(([id, label, href]) => `<a href="${rootPrefix}${href}"${current === id ? ` aria-current="${currentIsPage ? 'page' : 'true'}"` : ''}>${escapeHtml(label)}</a>`).join('');
   const band = crumbs
     ? `<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map(([label, href]) => (href ? `<a href="${href}">${escapeHtml(label)}</a>` : `<span aria-current="page">${escapeHtml(label)}</span>`)).join('<span class="sep" aria-hidden="true">›</span>')}</nav>\n`
@@ -575,7 +622,7 @@ ${band}<main>
 ${body}
 </main>
 <footer>${footerSignup ? signupForm('footer') + '\n' : ''}${footerTagline ? escapeHtml(TAGLINE) : ''}<span class="sig">${escapeHtml(SIGN_OFF)}</span><span class="links"><a href="${rootPrefix}about/">About</a> · <a href="${SUBSTACK_URL}">Substack</a> · <a href="${LINKEDIN_URL}">LinkedIn</a></span></footer>
-${pixel ? counter(pixel, title) : ''}</body>
+${scripts}${pixel ? counter(pixel, title) : ''}</body>
 </html>
 `;
 }
@@ -607,6 +654,15 @@ function contentSecurityPolicy(html, counterOrigin) {
     scriptSrc.add(`'sha256-${crypto.createHash('sha256').update(m[2], 'utf8').digest('base64')}'`);
     for (const u of m[2].match(/https:\/\/[a-z0-9.-]+/gi) || []) connectSrc.add(u.toLowerCase());
   }
+  // The comments section names its Worker (data-api); comments.js loads Turnstile, which runs in a frame.
+  let frameSrc = null;
+  const commentsTag = (/<section\b[^>]*\bid="comments"[^>]*>/i.exec(html) || [])[0];
+  if (commentsTag) {
+    const api = origin((/\bdata-api="([^"]+)"/i.exec(commentsTag) || [])[1]);
+    if (api) connectSrc.add(api);
+    scriptSrc.add(TURNSTILE_ORIGIN);
+    frameSrc = TURNSTILE_ORIGIN;
+  }
   for (const t of html.match(/<link\b[^>]*rel="stylesheet"[^>]*>/gi) || []) {
     const o = origin((/\bhref="([^"]+)"/i.exec(t) || [])[1]);
     if (o) styleSrc.add(o);
@@ -624,6 +680,7 @@ function contentSecurityPolicy(html, counterOrigin) {
     `font-src ${[...fontSrc].join(' ')}`,
     `img-src ${[...imgSrc].join(' ')}`,
     `connect-src ${[...connectSrc].join(' ')}`,
+    ...(frameSrc ? [`frame-src ${frameSrc}`] : []),
     "media-src 'self'",
     "object-src 'none'",
     "base-uri 'self'"
@@ -751,6 +808,12 @@ async function writeSite(articles, outDir, options = {}) {
   const code = options.goatcounter || null;
   if (code && !/^[a-z0-9-]+$/.test(code)) throw new Error(`bad GoatCounter code: ${code}`);
   const pixel = (rel) => (code ? `https://${code}.goatcounter.com/count?p=${encodeURI('/' + rel)}` : null);
+  // Comments on article pages: on only when both the Worker address and the Turnstile site key are set.
+  const comments = options.comments && options.comments.api && options.comments.sitekey ? options.comments : null;
+  if (comments) {
+    if (!/^https:\/\/[a-z0-9.-]+$/i.test(comments.api)) throw new Error(`bad comments Worker address: ${comments.api}`);
+    if (!/^[0-9A-Za-z_-]{10,100}$/.test(comments.sitekey)) throw new Error(`bad Turnstile site key: ${comments.sitekey}`);
+  }
 
   const problems = [];
   for (const a of articles) {
@@ -798,6 +861,7 @@ async function writeSite(articles, outDir, options = {}) {
     : '<span class="thumb none" aria-hidden="true">OAT</span>');
 
   writeFile(outDir, 'style.css', CSS);
+  if (comments) writeFile(outDir, 'comments.js', COMMENTS_JS);
   fs.mkdirSync(path.join(outDir, 'brand'), { recursive: true });
   for (const f of BRAND_FILES) fs.copyFileSync(path.join(BRAND_SRC, f), path.join(outDir, 'brand', f));
 
@@ -893,7 +957,8 @@ async function writeSite(articles, outDir, options = {}) {
         rootPrefix: '../../../',
         current: 'writing',
         crumbs: [['OAT', '../../../'], ['Writing', '../../'], [s.name, '../']],
-        body: `<article>\n${coverOnTop ? `<figure class="cover"><img src="../../../${cover}" alt=""${sizeAttrs(imageMap.sizes.get(cover))}></figure>\n` : ''}<h1>${escapeHtml(a.title)}</h1>\n<p class="meta">${meta}</p>\n${topPager}${html}\n</article>\n${also.length ? `<p class="also">Also on ${also.join(' and ')}.</p>\n` : ''}${signupForm('article')}\n${pager}`,
+        body: `<article>\n${coverOnTop ? `<figure class="cover"><img src="../../../${cover}" alt=""${sizeAttrs(imageMap.sizes.get(cover))}></figure>\n` : ''}<h1>${escapeHtml(a.title)}</h1>\n<p class="meta">${meta}</p>\n${topPager}${html}\n</article>\n${also.length ? `<p class="also">Also on ${also.join(' and ')}.</p>\n` : ''}${signupForm('article')}\n${comments ? commentsSection(comments, `${WRITING}/${s.id}/${a.slug}`) + '\n' : ''}${pager}`,
+        scripts: comments ? `<script src="../../../comments.js?v=${COMMENTS_JS_VERSION}" defer></script>\n` : '',
         footerSignup: false
       }));
     });
@@ -987,7 +1052,9 @@ async function writeSite(articles, outDir, options = {}) {
     rootPrefix: '../../../',
     current: 'tools',
     crumbs: [['OAT', '../../../'], ['Free tools', '../../'], ['Search Grid', '../'], ['Privacy', null]],
-    body: SEARCH_GRID_PRIVACY_BODY
+    body: SEARCH_GRID_PRIVACY_BODY.replace('COMMENTS_PRIVACY', comments
+      ? ' Article pages also run the site\'s own comments script, which shows approved comments and sends a comment you post (your name, the email address if you give one, and the text) to the site\'s comments service, where it waits for approval. The email address is never shown. It loads Cloudflare Turnstile, a check that you\'re not a bot, only once you start filling in the comment form.'
+      : '')
   }));
 
   // OAT stats OAuth app: home page and privacy policy (fixed URLs, linked from
