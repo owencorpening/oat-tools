@@ -310,7 +310,9 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual(p["vscode"]["every"], "daily at 4:15 AM")
         self.assertEqual(p["cws"]["every"], "daily at 4 AM")
         self.assertEqual(p["substack"]["every"], "Sundays at 3 AM")
-        self.assertEqual(p["linkedin"]["verb"], "Imports your downloaded exports")
+        # LinkedIn: from exports downloaded by hand, so the footer gives the download date.
+        self.assertTrue(p["linkedin"]["export"])
+        self.assertIn("downloaded", p["linkedin"])
         # Last good pull, and a failure only when it's newer.
         self.assertEqual((p["kit"]["last"], p["kit"]["failedAt"]), ("2026-12-10T01:53:10Z", None))
         self.assertEqual((p["vscode"]["last"], p["vscode"]["failedAt"]), ("2026-12-03T10:15:00Z", None))
@@ -320,6 +322,9 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual(p["work"]["last"][:10], "2026-12-10")
         js = next(b for a, b, _ in self.scripts if "application/json" not in a)
         self.assertIn("last pull failed · last good", js)
+        self.assertIn("From your LinkedIn export · last downloaded", js)
+        self.assertIn("Get new export", js)
+        self.assertIn("Pick Past 365 days, click Export, leave the file in Downloads.", js)
         self.assertIn("timeZone:'America/Chicago'", js)
 
     def test_every_inline_script_parses(self):
