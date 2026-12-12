@@ -305,7 +305,11 @@ def load_stats():
         "staleDays": lx.STALE_DAYS,
         "unreadable": [n for n, _ in bad],
         "partial": sum(e.get("partial") or 0 for e in exports if e.get("captured") == newest),
+        # The day the newest-downloaded export was downloaded (local date).
+        "downloaded": max((e["downloaded"] for e in exports if e.get("downloaded")), default=None),
     }
+    if li["exports"]["downloaded"]:
+        li["exports"]["downloaded"] = li["exports"]["downloaded"].isoformat()
     li["updated"] = updated_at(*[os.path.join(LINKEDIN_DIR, e["file"]) for e in exports]) if exports else li.get("updated")
     daily = lx.daily_impressions(exports)
     cover = lx.daily_coverage(exports)
@@ -877,6 +881,10 @@ def tile_pulls():
         if failed and last and failed <= last:
             failed = None
         out[tile] = {"every": schedule_words(timer), "verb": verb, "last": last, "failedAt": failed}
+    # LinkedIn comes from exports Owen downloads by hand: the footer says when.
+    if "linkedin" in out:
+        out["linkedin"] = {"export": True,
+                           "downloaded": ((DATA["linkedin"] or {}).get("exports") or {}).get("downloaded")}
     return out
 
 DATA["pulls"] = tile_pulls()
@@ -936,6 +944,10 @@ HTML = r"""<!doctype html>
   .refresh:disabled{cursor:default;color:var(--faint)}
   .rmsg{font-size:12px;color:var(--muted);max-width:360px;text-align:right;white-space:pre-wrap}
   .rmsg.err{color:var(--p0)}
+  .lxget{margin:8px 0 12px}
+  .lxget .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .lxget .rmsg{text-align:left;max-width:none}
+  .lxget .lxsteps{font-size:12px;color:var(--muted);margin-top:4px}
   .xline{color:var(--p0);font-weight:600;font-size:13px;margin:6px 0}
   .steps{list-style:none;margin:0;padding:0;font-size:12px;color:var(--muted);max-width:360px}
   .steps li{display:grid;grid-template-columns:16px 1fr;gap:6px;align-items:baseline;padding:1px 0}
@@ -1443,6 +1455,7 @@ function ctWhen(iso){
   return (same?'':CT_DAY.format(t)+', ')+CT_TIME.format(t)+' CT';
 }
 function pullFooter(p){
+  if(p && p.export) return `<div class="sf">From your LinkedIn export · last downloaded ${p.downloaded?fmtDate(p.downloaded):'never'}</div>`;
   if(!p || !p.every) return '';
   const lead=`${p.verb||'Updates'} ${p.every}`;
   if(p.failedAt) return `<div class="sf bad" title="Last attempt failed ${ctWhen(p.failedAt)}">${lead} · last pull failed · last good ${ctWhen(p.last)}</div>`;
@@ -2101,6 +2114,54 @@ document.getElementById('closeall').onclick=()=>setAll(false);
       if(res.status===429&&body.retryAfter){ cooldown(body.retryAfter); return; }
       say(body.error||('HTTP '+res.status), true);
     }catch(e){ busy(false); say('The dashboard server didn’t answer: '+e.message, true); }
+  };
+})();
+
+// LinkedIn "Get new export": only when served by the dashboard server. The server opens
+// LinkedIn's content analytics page in the browser and watches ~/Downloads for 10 minutes;
+// you pick Past 365 days and click Export there yourself. Nothing here touches LinkedIn.
+// When the export has been imported and the dashboard rebuilt, the page says so (it has
+// no live update, so: reload).
+(function(){
+  if(!/^https?:$/.test(location.protocol)) return;
+  const panel=document.getElementById('p-linkedin'); if(!panel) return;
+  const box=document.createElement('div'); box.className='lxget'; box.hidden=true;
+  box.innerHTML='<div class="row"><button class="refresh" type="button">Get new export</button><span class="rmsg" aria-live="polite"></span></div>'
+    +'<div class="lxsteps">Pick Past 365 days, click Export, leave the file in Downloads.</div>';
+  const meta=panel.querySelector('.meta'); (meta||panel.querySelector('h2')).after(box);
+  const b=box.querySelector('button'), msg=box.querySelector('.rmsg');
+  const say=(h,err)=>{ msg.innerHTML=h||''; msg.className='rmsg'+(err?' err':''); };
+  const clock=iso=>new Date(iso).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
+  let timer=null;
+  function show(st){
+    if(st.state==='watching'){ b.disabled=false; say('Watching Downloads for the export until '+clock(st.until)+'.'); return true; }
+    if(st.state==='importing'){ b.disabled=true; say('Importing '+(st.file||'the export')+'…'); return true; }
+    b.disabled=false;
+    if(st.state==='imported') say('Imported, <a href="">reload</a>');
+    else if(st.state==='timeout') say('No export arrived in 10 minutes. Press again when you’re ready.',true);
+    else if(st.state==='failed') say(st.message||'The import failed.',true);
+    return false;
+  }
+  async function poll(){
+    clearTimeout(timer);
+    let st=null;
+    try{ const r=await fetch('/linkedin/status',{cache:'no-store'}); if(r.ok) st=await r.json(); }catch(e){}
+    if(!st){ say('Lost touch with the dashboard server.',true); b.disabled=false; return; }
+    if(show(st)) timer=setTimeout(poll,3000);
+  }
+  fetch('/linkedin/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(st=>{
+    if(!st) return;
+    box.hidden=false;
+    if(st.state==='watching'||st.state==='importing') poll();
+  }).catch(()=>{});
+  b.onclick=async()=>{
+    b.disabled=true; say('Opening LinkedIn…');
+    try{
+      const res=await fetch('/linkedin/export',{method:'POST',headers:{'X-OAT-Refresh':'1'},cache:'no-store'});
+      const body=await res.json().catch(()=>({error:'HTTP '+res.status}));
+      if(!res.ok){ b.disabled=false; say(body.error||('HTTP '+res.status),true); return; }
+      poll();
+    }catch(e){ b.disabled=false; say('The dashboard server didn’t answer: '+e.message,true); }
   };
 })();
 
