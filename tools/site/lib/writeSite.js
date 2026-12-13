@@ -57,7 +57,7 @@ const PRODUCT_ROW = '<figure class="banner"><picture>'
 const OG_DEFAULT = { file: 'brand/og-default.png', width: 1200, height: 627 };
 const OG_PRODUCT = (name) => ({ file: `brand/${name}-og.png`, width: 1200, height: 630 });
 const OG_PAGES = {
-  'tools/offprint/': { file: 'brand/offprint-og.png', width: 1200, height: 627 },
+  'tools/offprint/': { file: 'brand/offprint-og.png?v=2', width: 1200, height: 627 },
   'tools/search-grid/': OG_PRODUCT('search-grid'),
   'tools/search-grid/privacy/': OG_PRODUCT('search-grid'),
   'tools/cheatsheets/': OG_PRODUCT('cheatsheets'),
