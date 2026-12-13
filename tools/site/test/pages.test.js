@@ -360,8 +360,8 @@ test('offprint is copied through unchanged, plus a canonical link, link-preview 
 
   // Listed on Free tools and About, with its own icon.
   const tools = read(out, 'tools/index.html');
-  assert.ok(tools.includes('<img class="thumb" src="../tools/offprint/icon/offprint-icon-light.svg"') && tools.includes('<a href="../tools/offprint/">offprint</a>'));
-  assert.ok(read(out, 'about/index.html').includes('<a href="../tools/offprint/">offprint</a>'));
+  assert.ok(tools.includes('<img class="thumb" src="../tools/offprint/icon/offprint-icon-light.svg"') && tools.includes('<a href="../tools/offprint/">Offprint</a>'));
+  assert.ok(read(out, 'about/index.html').includes('<a href="../tools/offprint/">Offprint</a>'));
 
   // Without a counter code the page is the original plus its canonical link.
   const plain = path.join(tmpDir('oat-pages-'), 'site');
@@ -464,7 +464,7 @@ test('each tool page and the Free tools list carry the Buy Me a Coffee line, onc
     'tools/index.html': 'one of these tools',
     'tools/search-grid/index.html': 'Search Grid',
     'tools/cheatsheets/index.html': 'Cheatsheets',
-    'tools/offprint/index.html': 'offprint',
+    'tools/offprint/index.html': 'Offprint',
     'tools/fallacy-detector/index.html': 'Fallacy Detector',
     'tools/sectionmark/index.html': 'Sectionmark',
   };
@@ -740,7 +740,7 @@ test('OAT home has three doors; every page has the menu; sections get breadcrumb
   const doors = home.split('<div class="doors">')[1];
   assert.ok(doors, 'home has the doors list');
   assert.ok(doors.includes('<a href="writing/">Writing</a><p>Water Resilience and Vectors · 3 articles</p>'), doors);
-  assert.ok(doors.includes('<a href="tools/">Free tools</a><p>Search Grid, riffkit, CreditLine, Cheatsheets, offprint and Fallacy Detector · 6 tools</p>'));
+  assert.ok(doors.includes('<a href="tools/">Free tools</a><p>Search Grid, Riffkit, CreditLine, Cheatsheets, Offprint and Fallacy Detector · 6 tools</p>'));
   assert.ok(doors.includes('<a href="products/">Products</a><p>Coming soon</p>'));
   assert.ok(!home.includes('class="crumbs"'), 'no breadcrumbs on the OAT home');
   assert.ok(home.includes('<a class="home" href="./">'), 'logo links to the OAT home');
