@@ -286,7 +286,7 @@ class ImagePanelProvider {
       const target = placementTargetFromEditor(editor);
       this._log('[OAT] Placement target: ' + target);
       if (!target) {
-        vscode.window.showWarningMessage('OAT: Open a Substack draft under substack-unpublished/ (or a carousel draft ending in carousel.md) before placing.');
+        vscode.window.showWarningMessage('OAT: Open a Substack draft under drafts/ (or a carousel draft ending in carousel.md) before placing.');
         return null;
       }
 
@@ -1322,7 +1322,7 @@ function placementTargetFromEditor(editor) {
   return placementTargetFromDraftPath(editor?.document?.uri?.fsPath);
 }
 
-const DRAFT_ROOT_DIRS = ['substack-unpublished', 'substack-published', 'substack-ideas'];
+const DRAFT_ROOT_DIRS = ['drafts', 'published', 'substack-unpublished', 'substack-published', 'substack-ideas'];
 
 function extractSeriesAndPartDir(editor) {
   const filePath = editor?.document?.uri?.fsPath || '';

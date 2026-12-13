@@ -301,7 +301,7 @@ async function testD1PlaceStartsFigureNumbersAtOne() {
 async function testD1PlaceWarnsWhenTargetCannotBeInferred() {
   warningMessages.length = 0;
   inputBoxValues.length = 0;
-  fakeVscode.window.activeTextEditor = fakeEditor('/repo/drafts/part-09.md');
+  fakeVscode.window.activeTextEditor = fakeEditor('/repo/notes/part-09.md');
 
   const provider = new ImagePanelProvider({ subscriptions: [] }, {
     ledgerWriter: {
@@ -318,7 +318,7 @@ async function testD1PlaceWarnsWhenTargetCannotBeInferred() {
   });
 
   assert.strictEqual(result, null);
-  assert.match(warningMessages.at(-1), /substack-ideas|carousel\.md/);
+  assert.match(warningMessages.at(-1), /drafts\/|carousel\.md/);
 
   fakeVscode.window.activeTextEditor = null;
 }
@@ -326,7 +326,13 @@ async function testD1PlaceWarnsWhenTargetCannotBeInferred() {
 function testPlacementTargetFromDraftPath() {
   assert.strictEqual(placementTargetFromDraftPath('/repo/substack-ideas/draft.md'), 'substack');
   assert.strictEqual(placementTargetFromDraftPath('/repo/decks/part-carousel.md'), 'carousel');
-  assert.strictEqual(placementTargetFromDraftPath('/repo/drafts/part-09.md'), null);
+  assert.strictEqual(placementTargetFromDraftPath('/repo/notes/part-09.md'), null);
+  // New folder names
+  assert.strictEqual(placementTargetFromDraftPath('/repo/drafts/water-series/part-09-title/part-09.md'), 'substack');
+  assert.strictEqual(placementTargetFromDraftPath('/repo/published/water-series/part-09-title/part-09.md'), 'substack');
+  // Old folder names still work
+  assert.strictEqual(placementTargetFromDraftPath('/repo/substack-unpublished/water-series/part-09-title/part-09.md'), 'substack');
+  assert.strictEqual(placementTargetFromDraftPath('/repo/substack-published/water-series/part-09-title/part-09.md'), 'substack');
 }
 
 async function testD1DiscardMarksAssetDiscarded() {
