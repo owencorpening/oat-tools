@@ -114,8 +114,19 @@ async function testRunPlacementIsInjectable() {
   assert.deepStrictEqual(capturedOptions, { db: {}, sagaId: 'saga_x' });
 }
 
+function testBuildDraftsmanPlacementNewFolderNames() {
+  const asset = { id: 'asset-123' };
+  for (const root of ['drafts', 'published', 'substack-unpublished', 'substack-published']) {
+    const editor = fakeEditor({ path: `/repo/oat-content/${root}/water-series/part-09-title/part-09.md` });
+    const { placement } = buildDraftsmanPlacement({ vscode: fakeVscode, editor, asset });
+    assert.strictEqual(placement.series, 'water-series', root);
+    assert.strictEqual(placement.partDir, 'part-09', root);
+  }
+}
+
 (async () => {
   testBuildDraftsmanPlacementSetsTargetAndSnippetFormat();
+  testBuildDraftsmanPlacementNewFolderNames();
   testBuildDraftsmanPlacementIdsAreDeterministic();
   await testResolvePlaceholderLineReplacesExactLineNotWholeDoc();
   await testResolvePlaceholderLineThrowsWhenEditRejected();

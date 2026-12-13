@@ -12,13 +12,13 @@ benefit most from pullquotes, before reprocessing everything.
 ## Usage
 
 ```bash
-npm run report:blockiness -- ~/dev/oat-content/substack-published
+npm run report:blockiness -- ~/dev/oat-content/drafts
 ```
 
 JSON output:
 
 ```bash
-npm run report:blockiness -- ~/dev/oat-content/substack-published --json
+npm run report:blockiness -- ~/dev/oat-content/drafts --json
 ```
 
 Custom pullquote marker (default `>>`):
