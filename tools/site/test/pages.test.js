@@ -343,7 +343,7 @@ test('offprint is copied through unchanged, plus a canonical link, link-preview 
   const social = [
     `<meta property="og:site_name" content="Owen's Applied Thinking">`,
     '<meta property="og:url" content="https://owensappliedthinking.com/tools/offprint/">',
-    '<meta property="og:image" content="https://owensappliedthinking.com/brand/offprint-og.png">',
+    '<meta property="og:image" content="https://owensappliedthinking.com/brand/offprint-og.png?v=2">',
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="627">',
     '<meta name="twitter:card" content="summary_large_image">',
@@ -564,7 +564,7 @@ test('product pages show the product\'s own preview card', async () => {
     'tools/cheatsheets/index.html': 'cheatsheets-og.png',
     'tools/fallacy-detector/index.html': 'fallacy-detector-og.png',
     'tools/sectionmark/index.html': 'citation-capture-og.png',
-    'tools/offprint/index.html': 'offprint-og.png',
+    'tools/offprint/index.html': 'offprint-og.png?v=2',
     'tools/draftsman/index.html': 'og-default.png',
     'tools/index.html': 'og-default.png',
   };
@@ -572,7 +572,7 @@ test('product pages show the product\'s own preview card', async () => {
     const html = read(out, f);
     assert.ok(html.includes(`<meta property="og:image" content="https://owensappliedthinking.com/brand/${img}">`), `${f} shows ${img}`);
     assert.strictEqual((html.match(/property="og:image"/g) || []).length, 1, `${f} has one og:image`);
-    assert.ok(fs.existsSync(path.join(out, 'brand', img)), `${img} is published`);
+    assert.ok(fs.existsSync(path.join(out, 'brand', img.split('?')[0])), `${img} is published`);
   }
 });
 
