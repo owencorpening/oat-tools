@@ -52,7 +52,7 @@ const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', '
 // Product row at the top of /tools/: brand/product-row-{light,dark}.png, 2490 x 470.
 const PRODUCT_ROW = '<figure class="banner"><picture>'
   + '<source media="(prefers-color-scheme: dark)" srcset="../brand/product-row-dark.png" width="2490" height="470">'
-  + '<img src="../brand/product-row-light.png" alt="OAT products. Available now: Search Grid, Fallacy Detector, Sectionmark, Cheatsheets, offprint. Coming soon: CreditLine, Draftsman (Jan 12), riffkit." width="2490" height="470" loading="eager">'
+  + '<img src="../brand/product-row-light.png" alt="OAT products. Available now: Search Grid, Fallacy Detector, Sectionmark, Cheatsheets, Offprint. Coming soon: CreditLine, Draftsman (Jan 12), Riffkit." width="2490" height="470" loading="eager">'
   + '</picture></figure>';
 const OG_DEFAULT = { file: 'brand/og-default.png', width: 1200, height: 627 };
 const OG_PRODUCT = (name) => ({ file: `brand/${name}-og.png`, width: 1200, height: 630 });
@@ -146,7 +146,7 @@ ${heading}
 const FREE_TOOLS = [
   { name: 'Search Grid &amp; Recency Filter for YouTube™', short: 'Search Grid', href: 'tools/search-grid/', local: true, icon: 'brand/search-grid-icon.png',
     note: 'Free Chrome extension · Shows YouTube search results as a grid and hides videos older than a number of days you choose.' },
-  { name: 'riffkit', short: 'riffkit', href: 'https://github.com/owencorpening/riffkit', icon: 'brand/riffkit-icon.png',
+  { name: 'Riffkit', short: 'Riffkit', href: 'https://github.com/owencorpening/riffkit', icon: 'brand/riffkit-icon.png',
     note: 'Free, install from GitHub · Turn any song into a practice project: stems you can mute, lyrics on your TV, your phone as the remote. Also splits live concerts into songs.' },
   // Renamed from Image Attribution Logger (2026-12-11); repo, icon file and links unchanged.
   { name: 'CreditLine', short: 'CreditLine', href: 'https://github.com/owencorpening/image-capture', icon: 'brand/image-attribution-logger-icon.png',
@@ -156,7 +156,7 @@ const FREE_TOOLS = [
   { name: 'Cheatsheets', short: 'Cheatsheets', href: 'tools/cheatsheets/', local: true, icon: 'brand/cheatsheets-icon.png',
     note: 'Free VS Code extension, on the VS Code Marketplace and Open VSX · Shows your own Markdown and HTML cheatsheets in the secondary sidebar.' },
   // Wording: oat-standards product-inventory.md (added 2026-11-29). A static page (static/tools/offprint/).
-  { name: 'offprint', short: 'offprint', href: 'tools/offprint/', local: true, icon: 'tools/offprint/icon/offprint-icon-light.svg',
+  { name: 'Offprint', short: 'Offprint', href: 'tools/offprint/', local: true, icon: 'tools/offprint/icon/offprint-icon-light.svg',
     note: 'Free, in your browser · An index of the Bell System Technical Journal, 1970–1989: 2,075 articles searchable by author, subject and issue.' },
   // Wording: the page's own description (added 2026-12-03). A static page
   // (static/tools/fallacy-detector/); its checks run on a Cloudflare Worker
@@ -289,7 +289,7 @@ const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <li>Nothing is sold or shared with anyone.</li>
 </ul>
 <h2>This website</h2>
-<p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it.COMMENTS_PRIVACY The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
+<p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the Offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it.COMMENTS_PRIVACY The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
 <h2>Permissions</h2>
 <p><strong>Storage</strong>, to save the two settings. <strong>Access to youtube.com</strong>, to change how YouTube lists videos.</p>
 <h2>Changes</h2>

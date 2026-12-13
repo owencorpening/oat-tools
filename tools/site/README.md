@@ -60,13 +60,13 @@ The site is OAT with three parts under it (2026-11-22):
   policy of Draftsman's Google OAuth client (`drive.file`), needed for Google's
   brand verification; fixed URLs, not in the Free tools list until the first
   release.
-- offprint (`/tools/offprint/`): a hand-made static page, the Bell System
+- Offprint (`/tools/offprint/`): a hand-made static page, the Bell System
   Technical Journal index 1970–1989, kept in `static/tools/offprint/` and
   copied through unchanged (its `index.html`, `data.json`, icons and
   favicons). The build only adds what every page gets: a canonical link, the
   visitor counter, and a sitemap entry. Anything under `static/` is copied to
   the same path; a static file may never replace a generated page. To update
-  it, replace the folder with a new export from the offprint build.
+  it, replace the folder with a new export from the Offprint build.
 - Fallacy Detector (`/tools/fallacy-detector/`): a hand-made static page,
   kept in `static/tools/fallacy-detector/index.html` and copied through the
   same way. Visitors paste a transcript and Claude flags the fallacies in it;
@@ -94,7 +94,7 @@ Support line (Owen, 2026-12-08): each tool page, and the Free tools list,
 ends with "If <tool> is useful to you, you can buy me a coffee", linking to
 buymeacoffee.com/owencorpening, the same wording as the line at the end of
 his articles. The generated pages get it from `supportLine()` in
-`lib/writeSite.js`; the three static pages (offprint, Fallacy Detector,
+`lib/writeSite.js`; the three static pages (Offprint, Fallacy Detector,
 Citation Capture) carry it in their own footers, so put it back when one of
 them is replaced with a new export or copy. Privacy pages, Draftsman and
 OAT stats don't carry it.
@@ -115,7 +115,7 @@ analytics script (GoatCounter, the visitor counter below) and no other
 JavaScript; the counter's requests are the only outside ones a page makes
 on its own (the newsletter box sends to Kit only when a visitor presses
 Subscribe). The two
-exceptions are the offprint and Fallacy Detector pages (see the rule below). Every image a published article uses is downloaded into
+exceptions are the Offprint and Fallacy Detector pages (see the rule below). Every image a published article uses is downloaded into
 `assets/` and the page points at the copy. Links between published
 articles become site links; Substack `?r=` referral codes are removed.
 Each copied image gets its own `width` and `height` (read from the file),
@@ -155,7 +155,7 @@ on product pages, which show the product's own card: Search Grid (and its
 privacy page), Cheatsheets and Fallacy Detector use oat-assets'
 `brand/<product>/exports/og-image-1200x630.png`, copied in as
 `brand/<product>-og.png` (Fallacy Detector's is its web-demo card,
-`og-image-site-1200x630.png`); offprint has `brand/offprint-og.png`. The list is
+`og-image-site-1200x630.png`); Offprint has `brand/offprint-og.png`. The list is
 `OG_PAGES` in `lib/writeSite.js`. When a card changes in oat-assets, copy it
 in again.
 
@@ -198,7 +198,7 @@ Three approved exceptions: two pages, and article pages' comments. `SCRIPT_EXCEP
 `lib/writeSite.js` names them; any other static page with a script fails the
 build.
 
-- **offprint** (`/tools/offprint/`, Owen, 2026-11-29), the Bell System
+- **Offprint** (`/tools/offprint/`, Owen, 2026-11-29), the Bell System
   Technical Journal index. It runs its own inline script (search, filters,
   chart), loads `data.json` from beside itself, and loads its fonts (Source
   Serif 4, Inter) from Google Fonts.
