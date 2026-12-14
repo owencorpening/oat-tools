@@ -223,7 +223,9 @@ def summarize(rows, tz=LOCAL_TZ):
     pts = sorted(((_ts(r["timestamp_utc"]), r) for r in rows if r.get("timestamp_utc")), key=lambda p: p[0])
     if not pts:
         return None
-    keys = {"marketplace": "marketplace_installs", "openvsx": "openvsx_downloads"}
+    # Downloads from both stores, so the two lines and changes compare like
+    # with like; Marketplace installs (a separate, smaller count) ride along.
+    keys = {"marketplace": "marketplace_downloads", "openvsx": "openvsx_downloads"}
     t_last, last = pts[-1]
 
     def change(hours, slack):
@@ -243,7 +245,7 @@ def summarize(rows, tz=LOCAL_TZ):
         daily[t.astimezone(tz).date().isoformat()] = r
     return {
         "latest": {k: _int(last.get(col)) for k, col in keys.items()},
-        "marketplaceDownloads": _int(last.get("marketplace_downloads")),
+        "marketplaceInstalls": _int(last.get("marketplace_installs")),
         "marketplaceUpdates": _int(last.get("marketplace_updates")),
         "version": last.get("version") or "",
         "at": t_last.strftime("%Y-%m-%dT%H:%M:%SZ"),

@@ -548,7 +548,9 @@ logs `vscode pull FAILED` to `failures.log`.
 `history.csv`, one row per pull (`timestamp_utc, marketplace_installs,
 marketplace_updates, openvsx_downloads, version, marketplace_downloads`,
 cumulative totals), and `status.json` (last attempt, last good pull). The
-panel shows each store's total, the change over about 24 hours and 7 days
+panel compares downloads in both stores (Marketplace installs, a separate,
+smaller count, are mentioned in its notes). It shows each store's download
+total, the change over about 24 hours and 7 days
 (against the pull nearest that far back, within 3 or 12 hours), and a daily
 chart from the first row with a line at the 0.2.0 release, Dec 1, 2026.
 
@@ -675,7 +677,7 @@ after 0.0.40. Since this runs a globally installed binary rather than
 | `cws_stats.py` | Daily Chrome Web Store stats through the official API (see [Chrome Web Store](#chrome-web-store)) |
 | `goatcounter_recent.py` | Hourly OAT site visitor counts from GoatCounter's stats API (see [Live site counts](#live-site-counts)) |
 | `kit_stats.py` | Hourly newsletter subscriber counts from Kit's API v4 (see [Newsletter (Kit)](#newsletter-kit)) |
-| `vscode_stats.py` | Daily OAT Cheatsheets installs from the VS Code Marketplace and Open VSX (see [VS Code extension](#vs-code-extension-oat-cheatsheets)) |
+| `vscode_stats.py` | Daily OAT Cheatsheets downloads (and Marketplace installs) from the VS Code Marketplace and Open VSX (see [VS Code extension](#vs-code-extension-oat-cheatsheets)) |
 | `fallacy_stats.py` | Fallacy Detector: the demo Worker's `/stats` hourly and PyPI daily (see [Fallacy Detector](#fallacy-detector)) |
 | `linkedin_exports.py` | Moves LinkedIn exports from Downloads into `~/oat-data/stats/linkedin/` and reads them for the dashboard (see [LinkedIn exports](#linkedin-exports)) |
 | `testdata/` | Saved store answers the tests parse |

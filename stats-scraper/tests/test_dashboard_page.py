@@ -218,7 +218,8 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertIn("json", kinds)
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         self.assertFalse(data["vscode"]["empty"], "Cheatsheets fixture rows didn't reach the page")
-        self.assertEqual(data["vscode"]["latest"], {"marketplace": 1, "openvsx": 145})
+        self.assertEqual(data["vscode"]["latest"], {"marketplace": 40, "openvsx": 145})
+        self.assertEqual(data["vscode"]["marketplaceInstalls"], 1)
         fd = data["fallacy"]
         self.assertEqual((fd["worker"]["weekRuns"], fd["worker"]["monthRuns"]), (6, 6))
         self.assertEqual(fd["workerStatus"]["state"], "error")
