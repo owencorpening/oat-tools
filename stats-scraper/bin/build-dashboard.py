@@ -9,7 +9,7 @@ Reads (all local, all optional — a missing source renders as an empty panel):
   ~/dev/oat-analytics/data/pageviews.csv  GoatCounter site pageviews
   ~/dev/oat-analytics/data/state.json     when that export last ran
   ~/oat-data/stats/github-actions-clones.csv  clones made by my own workflows
-  ~/oat-data/stats/vscode/history.csv     OAT Cheatsheets installs (vscode_stats.py)
+  ~/oat-data/stats/vscode/history.csv     OAT Cheatsheets downloads (vscode_stats.py)
   ~/oat-data/stats/fallacy/               Fallacy Detector Worker + PyPI (fallacy_stats.py)
   ~/oat-data/stats/kit.json               Newsletter subscribers from Kit (kit_stats.py)
   ~/.local/state/stats-scraper/logs/failures.log  failed weekly pulls
@@ -1882,32 +1882,32 @@ if(vx.empty){
   if(vx.failedSince && vx.failedSince.length) vPre.push(warnLine(`daily pull failed on ${vx.failedSince.map(fmtDate).join(', ')}; see ~/.local/state/stats-scraper/logs/failures.log`));
   const sign=n=>n==null?'—':(n>0?'+':'')+fmt(n);
   const chg=(label,c,need)=>{ const d=document.createElement('div'); d.className='chg';
-    d.innerHTML=c?`${label}: Marketplace <b>${sign(c.marketplace)}</b> installs · Open VSX <b>${sign(c.openvsx)}</b> downloads <span class="wmuted">(since ${fmtDate(c.since.slice(0,10))})</span>`
+    d.innerHTML=c?`${label}: Marketplace <b>${sign(c.marketplace)}</b> downloads · Open VSX <b>${sign(c.openvsx)}</b> downloads <span class="wmuted">(since ${fmtDate(c.since.slice(0,10))})</span>`
                  :`${label}: <span class="wmuted">${need}</span>`; return d; };
   const box=document.createElement('div'); box.className='weekly';
   box.innerHTML='<div class="wlabel">Change in the totals</div>';
   box.appendChild(chg('Last 24 hours', vx.change24h, 'needs a pull from about a day before the latest'));
   box.appendChild(chg('Last 7 days', vx.change7d, 'needs a pull from about a week before the latest'));
-  const lines=[{key:'marketplace',label:'Marketplace installs',color:C.mkt},{key:'openvsx',label:'Open VSX downloads',color:C.ovsx}];
+  const lines=[{key:'marketplace',label:'Marketplace downloads',color:C.mkt},{key:'openvsx',label:'Open VSX downloads',color:C.ovsx}];
   const lg=document.createElement('div'); lg.className='legend';
   lg.innerHTML=lines.map(l=>`<span><i style="background:${l.color}"></i>${l.label}</span>`).join('');
   box.appendChild(lg);
   box.appendChild(storeChart(vx.daily||[], lines, vx.release));
   const n=document.createElement('div'); n.className='wnote';
-  n.textContent=`Running totals (installs, downloads) as of each day's last pull, one point per day, since the first pull (${fmtDate(vx.first.slice(0,10))}).`; box.appendChild(n);
-  const vPost=[noteLine(`Marketplace <b>installs</b> is the figure its listing shows; it also reports <b>${fmt(vx.marketplaceDownloads||0)}</b> downloads, a separate count. Open VSX reports downloads only.`)];
+  n.textContent=`Running download totals as of each day's last pull, one point per day, since the first pull (${fmtDate(vx.first.slice(0,10))}).`; box.appendChild(n);
+  const vPost=[noteLine(`Both stores are counted in <b>downloads</b>. Marketplace also reports <b>installs</b>, a separate, smaller count: <b>${fmt(vx.marketplaceInstalls??0)}</b> to date. That is the figure its listing shows. Open VSX reports downloads only.`)];
   const c7=vx.change7d;
   sumTile({id:'vscode',name:'Cheatsheets',color:C.mkt,big:c7?sign(c7.openvsx):null,
     label:c7?'Open VSX downloads · 7 days':BUILDING,
-    second:`<b>${fmt(L.openvsx??0)}</b> downloads · <b>${fmt(L.marketplace??0)}</b> Marketplace installs to date${vx.version?' · v'+vx.version:''}`,
-    delta:c7?`Marketplace <b>${sign(c7.marketplace)}</b> installs in 7 days`:null,
+    second:`<b>${fmt(L.marketplace??0)}</b> Marketplace · <b>${fmt(L.openvsx??0)}</b> Open VSX downloads to date${vx.version?' · v'+vx.version:''}`,
+    delta:c7?`Marketplace <b>${sign(c7.marketplace)}</b> downloads in 7 days`:null,
     series:(vx.daily||[]).filter(d=>d.openvsx!=null).map(d=>({x:d.x,y:d.openvsx})),
     warn:(vs&&!vs.ok)?{level:'red',text:'last pull failed'}:(vx.failedSince&&vx.failedSince.length)?{level:'red',text:'daily pull failed'}:null});
   grid.appendChild(card({id:'vscode',name:'Cheatsheets (VS Code stores)',color:C.mkt,
     hint:'change in the totals, store chart, notes',
     meta:`${vxMeta} · ${vx.rows} pull${vx.rows===1?'':'s'}`,
     updated:[updatedLine(vx.updated, 'daily, 4:15am', 30)], pre:vPre,
-    tileDefs:[{l:'Marketplace installs · total to date',v:fmt(L.marketplace??0)},{l:'Open VSX downloads · total to date',v:fmt(L.openvsx??0)},
+    tileDefs:[{l:'Marketplace downloads · total to date',v:fmt(L.marketplace??0)},{l:'Open VSX downloads · total to date',v:fmt(L.openvsx??0)},
               {l:'Version',v:vx.version?'v'+vx.version:null}],
     post:vPost, extra:box, top:null}));
 }

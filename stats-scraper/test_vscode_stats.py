@@ -24,9 +24,10 @@ OPENVSX = json.loads((HERE / "testdata/vscode-openvsx.json").read_text())
 UTC = dt.timezone.utc
 
 
-def row(ts, mp, ov, version="0.2.1"):
-    return {"timestamp_utc": ts, "marketplace_installs": str(mp), "marketplace_updates": "0",
-            "openvsx_downloads": str(ov), "version": version, "marketplace_downloads": "0"}
+def row(ts, mp, ov, version="0.2.1", installs=1):
+    """mp is Marketplace downloads; installs is the separate, smaller count."""
+    return {"timestamp_utc": ts, "marketplace_installs": str(installs), "marketplace_updates": "0",
+            "openvsx_downloads": str(ov), "version": version, "marketplace_downloads": str(mp)}
 
 
 class ParseMarketplace(unittest.TestCase):
@@ -134,6 +135,19 @@ class Summary(unittest.TestCase):
         self.assertIsNone(s["change24h"])
         self.assertIsNone(s["change7d"])
         self.assertEqual(s["daily"], [{"x": "2026-12-03", "marketplace": 1, "openvsx": 145}])
+        self.assertEqual(s["marketplaceInstalls"], 1)
+
+    def test_marketplace_means_downloads_not_installs(self):
+        rows = [row("2026-11-26T10:20:00Z", 40, 100, installs=1),
+                row("2026-12-02T10:15:00Z", 84, 330, installs=1),
+                row("2026-12-03T10:15:00Z", 88, 337, installs=1)]
+        s = vs.summarize(rows)
+        self.assertEqual(s["latest"], {"marketplace": 88, "openvsx": 337})
+        self.assertEqual(s["marketplaceInstalls"], 1)
+        self.assertEqual(s["change24h"]["marketplace"], 4)
+        self.assertEqual(s["change7d"]["marketplace"], 48)
+        self.assertEqual([d["marketplace"] for d in s["daily"]], [40, 84, 88])
+        self.assertNotIn("marketplaceDownloads", s)
 
     def test_changes_pair_with_nearby_pulls(self):
         rows = [row("2026-11-26T10:20:00Z", 0, 100),   # ~7 days before the last
