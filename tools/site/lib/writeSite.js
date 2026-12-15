@@ -111,7 +111,7 @@ const NAV = [['writing', 'Writing', 'writing/'], ['tools', 'Free tools', 'tools/
 // disclaimer) and sops/actions/sop-pre-publish-review.md (bio footer).
 // "35+ years" replaces brand_block's "five decades" (Owen, 2026-11-22).
 // "Things I've built" lines are the GitHub repo descriptions (Search Grid:
-// the one-line description proposed for yt-grid-extension, 2026-11-22).
+// the one-line description proposed for Search Grid, 2026-11-22).
 // Never add new wording here; change oat-standards first.
 const SUBSTACK_URL = 'https://owencorpening.substack.com/';
 const LINKEDIN_URL = 'https://www.linkedin.com/in/owencorpening/';
@@ -246,11 +246,11 @@ const OAT_STATS_PRIVACY_BODY = `<div class="about">
 <p><a href="${OAT_STATS_ISSUES}">Open an issue on GitHub</a>.</p>
 </div>`;
 // Product pages for the Search Grid Chrome extension
-// (owencorpening/yt-grid-extension). The Chrome Web Store links to these as
+// (owencorpening/oat-searchgrid). The Chrome Web Store links to these as
 // the extension's support page and privacy policy, so their URLs must not
 // change. Wording matches that repo's store/listing.md.
 const SEARCH_GRID_NAME = 'Search Grid &amp; Recency Filter for YouTube™';
-const SEARCH_GRID_REPO = 'https://github.com/owencorpening/yt-grid-extension';
+const SEARCH_GRID_REPO = 'https://github.com/owencorpening/oat-searchgrid';
 const SEARCH_GRID_STORE = 'https://chromewebstore.google.com/detail/search-grid-recency-filte/ljghjhddjnnnjmaakpimcbidjckddgdf';
 const SEARCH_GRID_BODY = `<div class="about">
 <h1>${SEARCH_GRID_NAME}</h1>
