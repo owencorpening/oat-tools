@@ -261,6 +261,7 @@ const SEARCH_GRID_BODY = `<div class="about">
 <ul>
 <li><strong>Grid view for search results.</strong> Pick a card width; the number of columns follows your window size.</li>
 <li><strong>Recency filter.</strong> Hide videos older than a number of days you choose, on search results and on the home page. Off until you turn it on.</li>
+<li><strong>Hide a video.</strong> Click Hide on any video card to stop seeing that video. The popup shows how many you've hidden, and "Unhide all" brings them back.</li>
 </ul>
 <p>Click the toolbar icon, set the card width and the number of days, and press Save. Changes apply right away.</p>
 <h2>Install</h2>
@@ -275,10 +276,11 @@ ${supportLine('Search Grid')}
 </div>`;
 const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <h1>Privacy policy</h1>
-<p class="meta">${SEARCH_GRID_NAME} · Effective November 22, 2026</p>
+<p class="meta">${SEARCH_GRID_NAME} · Effective December 14, 2026</p>
 <p class="lede">This extension collects no personal information and sends nothing anywhere.</p>
 <h2>What it stores</h2>
 <p>Two settings you choose in its popup: the card width and the maximum video age in days. They are saved with Chrome's own settings storage (<code>chrome.storage.sync</code>). If you have Chrome sync turned on, Chrome copies them to your other computers through your Google account, the same way it syncs your other Chrome settings. The extension's author never receives them.</p>
+<p>The list of videos you hid with the Hide button: only each video's YouTube ID, such as <code>dQw4w9WgXcQ</code>. It is saved on this computer only (<code>chrome.storage.local</code>), is not synced, and the author never receives it. "Unhide all" in the popup clears it, and removing the extension deletes it.</p>
 <h2>What it reads</h2>
 <p>It runs only on youtube.com. To apply the recency filter it reads the date text shown on each video card, such as "3 days ago", in your browser. That text is used only to decide whether to hide the card. It is not saved or sent anywhere.</p>
 <h2>What it doesn't do</h2>
@@ -291,7 +293,7 @@ const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <h2>This website</h2>
 <p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the Offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it.COMMENTS_PRIVACY The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
 <h2>Permissions</h2>
-<p><strong>Storage</strong>, to save the two settings. <strong>Access to youtube.com</strong>, to change how YouTube lists videos.</p>
+<p><strong>Storage</strong>, to save the two settings and the list of hidden videos. <strong>Access to youtube.com</strong>, to change how YouTube lists videos.</p>
 <h2>Changes</h2>
 <p>If this ever changes, this page will be updated before the extension does, with a new effective date.</p>
 <h2>Contact</h2>
