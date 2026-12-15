@@ -757,7 +757,7 @@ test('OAT home has three doors; every page has the menu; sections get breadcrumb
   const tools = read(out, 'tools/index.html');
   assert.ok(nav(tools).includes('<a href="../tools/" aria-current="page">Free tools</a>'));
   assert.ok(tools.includes('<a href="../tools/search-grid/">Search Grid') && tools.includes('src="../brand/search-grid-icon.png"'));
-  assert.ok(tools.includes('href="https://github.com/owencorpening/riffkit"') && tools.includes('href="https://github.com/owencorpening/image-capture"') && tools.includes('<a href="../tools/cheatsheets/">Cheatsheets</a>') && tools.includes('src="../brand/cheatsheets-icon.png"'));
+  assert.ok(tools.includes('href="https://github.com/owencorpening/riffkit"') && tools.includes('href="https://github.com/owencorpening/oat-creditline"') && tools.includes('<a href="../tools/cheatsheets/">Cheatsheets</a>') && tools.includes('src="../brand/cheatsheets-icon.png"'));
   const sheets = read(out, 'tools/cheatsheets/index.html');
   assert.ok(sheets.includes('<a href="../">Free tools</a><span class="sep" aria-hidden="true">›</span><span aria-current="page">Cheatsheets</span>'));
   assert.ok(sheets.includes('<link rel="canonical" href="https://owensappliedthinking.com/tools/cheatsheets/">'), 'extension homepage URL fixed');
