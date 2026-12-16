@@ -88,10 +88,15 @@ def fit(text, font, size, maxw):
     return gen.fit(text, font, size, maxw)
 
 
-def card(key, root, W, H):
+def card(key, root, W, H, line=None, url=None):
     """Ink card: 3D hero on the left, name, accent rule, line, endorsement.
-    One layout for every banner size."""
-    p = PRODUCTS[key]
+    One layout for every banner size. line and url replace the product's
+    own (for a card that previews a different page)."""
+    p = dict(PRODUCTS[key])
+    if line:
+        p['line'] = line
+    if url:
+        p['url'] = url
     hero = heroes._hero_inner(key, root, True)
     wide = W / H >= 2.6
     bx0, by0, bx1, by1 = layers.bbox(key, root)       # the object, without its shadow
@@ -171,6 +176,9 @@ def plan(key):
         rows.append((group, use, fname, src, w, h))
     add('Banner (hero card)', 'GitHub social preview', 'github-social-1280x640.png', 'card-1280x640.svg', 1280, 640)
     add('Banner (hero card)', 'Link preview (Open Graph); LinkedIn and X shares', 'og-image-1200x630.png', 'card-1200x630.svg', 1200, 630)
+    site = PRODUCTS[key].get('site_card')
+    if site:
+        add('Banner (hero card)', site['use'], 'og-image-site-1200x630.png', 'card-site-1200x630.svg', 1200, 630)
     if 'email' in P:
         add('Banner (hero card)', 'Email header', 'email-header-600x200.png', 'card-600x200.svg', 600, 200)
     if 'web-favicons' in P:
@@ -212,13 +220,16 @@ def sources(key, root):
     p = PRODUCTS[key]
     s = {
         'card-1280x640.svg': card(key, root, 1280, 640),
-        'card-1200x630.svg': card(key, root, 1200, 630),
+        'card-1200x630.svg': card(key, root, 1200, 630, url=p.get('og_url')),
         'card-600x200.svg': card(key, root, 600, 200),
         'icon.svg': icon_svg(key),
         'icon-maskable.svg': maskable(key),
         'favicon.svg': favicon_svg(key),
         'wordmark.svg': gen.wordmark(p, 'light'),
     }
+    if p.get('site_card'):
+        sc = p['site_card']
+        s['card-site-1200x630.svg'] = card(key, root, 1200, 630, line=sc['line'], url=sc['url'])
     if 'view_icon' in p:
         s['vscode-view-icon.svg'] = vscode_view_icon(key)
     if p.get('store') == 'cws':
@@ -397,14 +408,14 @@ RULES
 
 HOW IT WAS MADE
 ---------------
-Drawn in code by the brand kit:
+Drawn in code by the {'OAT brand-kit generator' if p['endorsed'] else 'brand-kit generator'}:
     python3 gen.py    BRANDDIR {key}       icon/, wordmark/, banner/, brand sheet
     python3 heroes.py BRANDDIR {key}       icon-hero/ (3D hero)
     python3 assets.py BRANDDIR BRANDDIR {key}   master/, exports/, notes, matrix, script, licence
     python3 motion.py BRANDDIR BRANDDIR {key}   motion/ (needs numpy, scipy, Pillow, ffmpeg)
 Lettering is Source Serif 4 SemiBold and Inter, converted to outlines.
 Made {TODAY}.
-"""
+""" + (f"\n{p['notes_extra']}\n" if p.get('notes_extra') else '')
 
 
 def script(key):
