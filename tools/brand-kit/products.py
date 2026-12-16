@@ -307,7 +307,7 @@ _MUL = ('#7A2F5B', '#57213F', '#41182F', '#E3A6C8')
 PRODUCTS.update({
     'skillsinator': dict(
         name='Skillsinator',
-        line='Browse, review and install Claude Code skills, without typing commands.',
+        line='Browse, review and install agent skills, without typing commands.',
         endorsed=True, url='github.com/owencorpening/oat-skillsinator',
         face=_MUL[0], lip=_MUL[1], outline_light=_MUL[2], outline_dark=_MUL[3],
         accent_on_dark=_MUL[3], accent_on_light=_MUL[0], glyph=skillsinator_glyph,
