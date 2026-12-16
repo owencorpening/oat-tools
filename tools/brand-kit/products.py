@@ -1,0 +1,308 @@
+"""Product definitions for the brand family. One entry per product."""
+from brandlib import INK, LIMESTONE, BRASS_LIGHT, WATER
+
+
+def search_grid_glyph(face):
+    # A 2 x 2 grid of results; the newest one is brass.
+    cells = []
+    for i, (x, y) in enumerate([(28, 21), (68, 21), (28, 61), (68, 61)]):
+        fill = BRASS_LIGHT if i == 0 else LIMESTONE
+        cells.append(f'<rect x="{x}" y="{y}" width="32" height="32" rx="6" fill="{fill}"/>')
+    return ''.join(cells)
+
+
+PRODUCTS = {
+    'search-grid': dict(
+        name='Search Grid',
+        full_name='Search Grid & Recency Filter for YouTube™',
+        line='YouTube™ search results in a grid you can size, with old videos hidden.',
+        endorsed=True,
+        store='cws',
+        url='owensappliedthinking.com/tools/search-grid',
+        rules=['Write YouTube\u2122 with the \u2122. Never use YouTube\u2019s logo, play button or red.'],
+        face=WATER,
+        lip='#00404D',
+        outline_light='#003945',
+        outline_dark='#94D2BD',
+        accent_on_dark='#94D2BD',
+        accent_on_light=WATER,
+        glyph=search_grid_glyph,
+        swatches=[('Water', WATER, 'Icon face; accent on light'),
+                  ('Water deep', '#00404D', 'Icon lip'),
+                  ('Water light', '#94D2BD', 'Accent on dark; dark-mode outline'),
+                  ('Brass light', BRASS_LIGHT, 'The newest result; one spot only'),
+                  ('Ink', INK, 'Text on light; dark backgrounds'),
+                  ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],
+    ),
+}
+
+
+# --- second batch (Nov 27) -------------------------------------------------
+from brandlib import GRANITE as _GRANITE, STONE as _STONE
+
+
+def riffkit_glyph(face):
+    # A three-channel mixer: each stem has its own fader; yours is brass.
+    out = []
+    for x, ky, fill in ((38, 56, LIMESTONE), (64, 32, BRASS_LIGHT), (90, 68, LIMESTONE)):
+        out.append(f'<rect x="{x - 3}" y="22" width="6" height="74" rx="3" fill="{LIMESTONE}" fill-opacity="0.55"/>')
+        out.append(f'<rect x="{x - 12}" y="{ky}" width="24" height="16" rx="4" fill="{fill}" stroke="{face}" stroke-width="3"/>')
+    return ''.join(out)
+
+
+def image_logger_glyph(face):
+    # A photo with a credit tag pinned to its corner.
+    return (f'<rect x="22" y="24" width="76" height="60" rx="6" fill="{LIMESTONE}"/>'
+            f'<polygon points="28,78 50,50 64,66 74,56 92,78" fill="{face}"/>'
+            f'<circle cx="80" cy="40" r="7" fill="{face}"/>'
+            f'<g transform="rotate(-20 92 82)">'
+            f'<path d="M78,70 H104 Q108,70 108,74 V90 Q108,94 104,94 H78 L70,82 Z" fill="{face}"/>'
+            f'<path d="M81,74 H101 Q103,74 103,76 V88 Q103,90 101,90 H81 L75,82 Z" fill="{BRASS_LIGHT}"/>'
+            f'<circle cx="82" cy="82" r="2.6" fill="{face}"/></g>')
+
+
+
+def creditline_glyph(face):
+    # A big C (credit) over a brass underline (the line).
+    return (f'<path d="M79.5,30 A25,25 0 1 0 79.5,70" fill="none" stroke="{LIMESTONE}" '
+            f'stroke-width="14" stroke-linecap="round"/>'
+            f'<rect x="28" y="86" width="72" height="8" rx="4" fill="{BRASS_LIGHT}"/>')
+
+def cheatsheets_glyph(face):
+    # A card with a folded corner (brass) and three lines.
+    return (f'<path d="M30,20 H80 L98,38 V90 Q98,94 94,94 H34 Q30,94 30,90 Z" fill="{LIMESTONE}"/>'
+            f'<path d="M80,20 V34 Q80,38 84,38 H98 Z" fill="{BRASS_LIGHT}"/>'
+            f'<rect x="40" y="50" width="48" height="7" rx="3.5" fill="{face}"/>'
+            f'<rect x="40" y="64" width="40" height="7" rx="3.5" fill="{face}"/>'
+            f'<rect x="40" y="78" width="44" height="7" rx="3.5" fill="{face}"/>')
+
+
+PRODUCTS.update({
+    'riffkit': dict(
+        name='riffkit',
+        line='Turn any song into a practice project: stems you can mute, lyrics timed to the music.',
+        endorsed=True, url='github.com/owencorpening/riffkit',
+        face='#8B2E2A', lip='#64201D', outline_light='#4E1916', outline_dark='#E8A39A',
+        accent_on_dark='#E8A39A', accent_on_light='#8B2E2A',
+        glyph=riffkit_glyph,
+        rules=['The name is always lower case: riffkit.'],
+        swatches=[('Amp red', '#8B2E2A', 'Icon face; accent on light'),
+                  ('Amp deep', '#64201D', 'Icon lip'),
+                  ('Amp light', '#E8A39A', 'Accent on dark; dark-mode outline'),
+                  ('Brass light', BRASS_LIGHT, 'Your fader; one spot only'),
+                  ('Ink', INK, 'Text on light; dark backgrounds'),
+                  ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],
+    ),
+    'image-attribution-logger': dict(
+        name='Image Attribution Logger',
+        line="Log an image's source and credit to your own Google Sheet in one click.",
+        endorsed=True, url='github.com/owencorpening/image-capture',
+        face='#3F6B4A', lip='#2D4E36', outline_light='#233D2A', outline_dark='#A9CDB2',
+        accent_on_dark='#A9CDB2', accent_on_light='#3F6B4A',
+        glyph=image_logger_glyph,
+        rules=['Repo name is image-capture; the product name is Image Attribution Logger.'],
+        swatches=[('Sage', '#3F6B4A', 'Icon face; accent on light'),
+                  ('Sage deep', '#2D4E36', 'Icon lip'),
+                  ('Sage light', '#A9CDB2', 'Accent on dark; dark-mode outline'),
+                  ('Brass light', BRASS_LIGHT, 'The credit tag; one spot only'),
+                  ('Ink', INK, 'Text on light; dark backgrounds'),
+                  ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],
+    ),
+    'creditline': dict(
+        name='CreditLine', store='cws',
+        line="Log any image's credit line to your own Google Sheet in one click.",
+        endorsed=True, url='github.com/owencorpening/image-capture',
+        face='#3F6B4A', lip='#2D4E36', outline_light='#233D2A', outline_dark='#A9CDB2',
+        accent_on_dark='#A9CDB2', accent_on_light='#3F6B4A',
+        glyph=creditline_glyph,
+        rules=['Repo name is image-capture; the product name is CreditLine (formerly Image Attribution Logger). One word, capital C and L.'],
+        swatches=[('Sage', '#3F6B4A', 'Icon face; accent on light'),
+                  ('Sage deep', '#2D4E36', 'Icon lip'),
+                  ('Sage light', '#A9CDB2', 'Accent on dark; dark-mode outline'),
+                  ('Brass light', BRASS_LIGHT, 'The line; one spot only'),
+                  ('Ink', INK, 'Text on light; dark backgrounds'),
+                  ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],
+    ),
+    'creditline-neon': dict(
+        name='CreditLine', store='cws',
+        line="Log any image's credit line to your own Google Sheet in one click.",
+        endorsed=True, url='github.com/owencorpening/image-capture',
+        face='#2BDB82', lip='#16A353', outline_light='#6EF3A6', outline_dark='#6EF3A6',
+        accent_on_dark='#6EF3A6', accent_on_light='#16A353',
+        glyph=creditline_glyph,
+        rules=['Repo name is image-capture; the product name is CreditLine (formerly Image Attribution Logger). One word, capital C and L.'],
+        swatches=[('Sage', '#3F6B4A', 'Icon face; accent on light'),
+                  ('Sage deep', '#2D4E36', 'Icon lip'),
+                  ('Sage light', '#A9CDB2', 'Accent on dark; dark-mode outline'),
+                  ('Brass light', BRASS_LIGHT, 'The line; one spot only'),
+                  ('Ink', INK, 'Text on light; dark backgrounds'),
+                  ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],
+    ),
+    'cheatsheets': dict(
+        name='Cheatsheets',
+        line="Your own Markdown and HTML cheatsheets, in VS Code's sidebar.",
+        endorsed=True, url='github.com/owencorpening/cheatsheets-vscode',
+        face=_GRANITE, lip='#33383D', outline_light='#26292D', outline_dark=_STONE,
+        accent_on_dark=_STONE, accent_on_light=_GRANITE,
+        glyph=cheatsheets_glyph,
+        view_icon=('<path d="M5 2.5h9.5l4.5 4.5v13a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 20V4a1.5 1.5 0 0 1 1-1.5z" '
+                   'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>'
+                   '<path d="M14.5 2.5V7H19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>'
+                   '<path d="M7.5 11h8M7.5 14.5h6.5M7.5 18h7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'),
+        rules=['Granite is shared with the OAT neutrals; the brass fold is what marks it.'],
+        swatches=[('Granite', _GRANITE, 'Icon face; accent on light'),
+                  ('Granite deep', '#33383D', 'Icon lip'),
+                  ('Stone', _STONE, 'Accent on dark; dark-mode outline'),
+                  ('Brass light', BRASS_LIGHT, 'The fold; one spot only'),
+                  ('Ink', INK, 'Text on light; dark backgrounds'),
+                  ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],
+    ),
+})
+
+
+# --- third batch (Nov 27): smaller tools -----------------------------------
+from brandlib import text_path as _text_path
+
+
+def citation_glyph(face):
+    # A section mark, with a brass bookmark ribbon: the citation captured.
+    sec, _ = _text_path('§', 'serif-600', 104, 60, 94, LIMESTONE, anchor='middle')
+    return (sec + f'<path d="M86,12 H104 V46 L95,38 L86,46 Z" fill="{BRASS_LIGHT}" '
+            f'stroke="{face}" stroke-width="3" stroke-linejoin="round"/>')
+
+
+def fallacy_glyph(face):
+    # A speech bubble cracked through, with a brass flag on it: a fallacy flagged.
+    bubble = ('M28,26 H92 Q100,26 100,34 V70 Q100,78 92,78 H54 L38,92 L40,78 '
+              'H28 Q20,78 20,70 V34 Q20,26 28,26 Z')
+    return (f'<path d="{bubble}" fill="{LIMESTONE}"/>'
+            f'<polyline points="58,26 52,44 64,52 54,78" fill="none" stroke="{face}" '
+            f'stroke-width="5" stroke-linejoin="round"/>'
+            f'<rect x="88" y="8" width="8" height="36" rx="2" fill="{LIMESTONE}" stroke="{face}" stroke-width="3"/>'
+            f'<path d="M96,9 L118,19 L96,29 Z" fill="{BRASS_LIGHT}" stroke="{face}" '
+            f'stroke-width="3" stroke-linejoin="round"/>')
+
+
+def reaper_bridge_glyph(face):
+    # A bridge arch; the keystone is brass.
+    # A two-span stone bridge (one span each side); the deck that joins them is brass.
+    arch = ('M12,44 H116 V94 H104 V80 Q104,60 86,60 Q68,60 68,80 V94 H60 V80 '
+            'Q60,60 42,60 Q24,60 24,80 V94 H12 Z')
+    return (f'<path d="{arch}" fill="{LIMESTONE}"/>'
+            f'<rect x="10" y="32" width="108" height="14" rx="3" fill="{BRASS_LIGHT}" '
+            f'stroke="{face}" stroke-width="3"/>')
+
+
+def reaper_lyrics_glyph(face):
+    # Waveform bars with a brass insert cursor.
+    hs = [18, 34, 50, 28, 0, 40, 24, 46, 16]
+    out = []
+    for i, h in enumerate(hs):
+        x = 22 + i * 10
+        if h:
+            out.append(f'<rect x="{x}" y="{57 - h / 2}" width="6" height="{h}" rx="3" fill="{LIMESTONE}"/>')
+    cx = 22 + 4 * 10 + 3
+    out.append(f'<rect x="{cx - 3}" y="20" width="6" height="74" rx="2" fill="{BRASS_LIGHT}"/>'
+               f'<rect x="{cx - 11}" y="18" width="22" height="6" rx="2" fill="{BRASS_LIGHT}"/>'
+               f'<rect x="{cx - 11}" y="90" width="22" height="6" rx="2" fill="{BRASS_LIGHT}"/>')
+    return ''.join(out)
+
+
+def _sw(nm, face, lip, light, brass_role):
+    return [(nm, face, 'Icon face; accent on light'), (nm + ' deep', lip, 'Icon lip'),
+            (nm + ' light', light, 'Accent on dark; dark-mode outline'),
+            ('Brass light', BRASS_LIGHT, brass_role + '; one spot only'),
+            ('Ink', INK, 'Text on light; dark backgrounds'),
+            ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')]
+
+
+_REAPER_RULE = 'REAPER is a Cockos trademark: write it in capitals and never use its logo.'
+_WAL = ('#6B4A2E', '#4D3520', '#3B2918', '#D8B994')
+
+PRODUCTS.update({
+    'citation-capture': dict(
+        name='Citation Capture',
+        line='One-click citation logging for legal research.',
+        endorsed=True, url='github.com/owencorpening/citation-capture',
+        face='#6E2A35', lip='#511E27', outline_light='#3E161D', outline_dark='#E0A9B2',
+        accent_on_dark='#E0A9B2', accent_on_light='#6E2A35', glyph=citation_glyph,
+        rules=['Oxblood is darker and cooler than riffkit’s amp red; keep them apart.'],
+        swatches=_sw('Oxblood', '#6E2A35', '#511E27', '#E0A9B2', 'The bookmark'),
+    ),
+    'sectionmark': dict(
+        name='Sectionmark', store='cws',
+        line='One-click citation logging for legal research.',
+        endorsed=True, url='github.com/owencorpening/citation-capture',
+        face='#6E2A35', lip='#511E27', outline_light='#3E161D', outline_dark='#E0A9B2',
+        accent_on_dark='#E0A9B2', accent_on_light='#6E2A35', glyph=citation_glyph,
+        rules=['Formerly Citation Capture; repo name stays citation-capture. One word, capital S. ','Oxblood is darker and cooler than riffkit’s amp red; keep them apart.'],
+        swatches=_sw('Oxblood', '#6E2A35', '#511E27', '#E0A9B2', 'The bookmark'),
+    ),
+    'fallacy-detector': dict(
+        name='Fallacy Detector',
+        line='Listens to live audio and flags logical fallacies as they happen.',
+        endorsed=True, url='github.com/owencorpening/fallacy-detector',
+        face='#3B5B8C', lip='#2B4367', outline_light='#203352', outline_dark='#A9BEE0',
+        accent_on_dark='#A9BEE0', accent_on_light='#3B5B8C', glyph=fallacy_glyph,
+        swatches=_sw('Steel', '#3B5B8C', '#2B4367', '#A9BEE0', 'The flag'),
+    ),
+    'reaper-react-bridge': dict(
+        name='REAPER React Bridge',
+        line='React UIs for REAPER JSFX effects, through a Python bridge.',
+        endorsed=True, url='github.com/owencorpening/reaper-react-bridge',
+        face=_WAL[0], lip=_WAL[1], outline_light=_WAL[2], outline_dark=_WAL[3],
+        accent_on_dark=_WAL[3], accent_on_light=_WAL[0], glyph=reaper_bridge_glyph,
+        rules=[_REAPER_RULE, 'Walnut marks the REAPER tools; they share it.'],
+        swatches=_sw('Walnut', _WAL[0], _WAL[1], _WAL[3], 'The deck'),
+    ),
+    'reaper-insert-lyrics': dict(
+        name='REAPER Insert Lyrics',
+        line='Inserts Whisper-timed lyrics as items on a REAPER track.',
+        endorsed=True, url='github.com/owencorpening/Reaper_InsertLyrics',
+        face=_WAL[0], lip=_WAL[1], outline_light=_WAL[2], outline_dark=_WAL[3],
+        accent_on_dark=_WAL[3], accent_on_light=_WAL[0], glyph=reaper_lyrics_glyph,
+        rules=[_REAPER_RULE, 'Walnut marks the REAPER tools; they share it.'],
+        swatches=_sw('Walnut', _WAL[0], _WAL[1], _WAL[3], 'The insert cursor'),
+    ),
+})
+
+
+# --- Dec 15: Skillsinator ---------------------------------------------------
+
+def skillsinator_glyph(face):
+    # An open book (the skills) with a brass sparkle rising from its spine.
+    return (f'<path d="M60,48 C50,42 38,40 24,42 V90 C38,88 50,90 60,96 Z" fill="{LIMESTONE}"/>'
+            f'<path d="M68,48 C78,42 90,40 104,42 V90 C90,88 78,90 68,96 Z" fill="{LIMESTONE}"/>'
+            f'<path d="M64,14 L67.5,25.5 L79,29 L67.5,32.5 L64,44 L60.5,32.5 L49,29 L60.5,25.5 Z" '
+            f'fill="{BRASS_LIGHT}"/>')
+
+
+_MUL = ('#7A2F5B', '#57213F', '#41182F', '#E3A6C8')
+
+PRODUCTS.update({
+    'skillsinator': dict(
+        name='Skillsinator',
+        line='Browse, review and install Claude Code skills, without typing commands.',
+        endorsed=True, url='github.com/owencorpening/oat-skillsinator',
+        face=_MUL[0], lip=_MUL[1], outline_light=_MUL[2], outline_dark=_MUL[3],
+        accent_on_dark=_MUL[3], accent_on_light=_MUL[0], glyph=skillsinator_glyph,
+        # The same open book and sparkle as the flat icon, as a 24 px line icon.
+        view_icon=('<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" '
+                   'stroke-linejoin="round">'
+                   '<path d="M3 5.5C5.5 4.5 8.5 4.5 12 6.5c3.5-2 6.5-2 9-1V19c-2.5-1-5.5-1-9 1-3.5-2-6.5-2-9-1V5.5z"/>'
+                   '<path d="M12 6.5V20"/>'
+                   '<path d="M17 1.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" fill="currentColor" '
+                   'stroke-width="1"/></g>'),
+        rules=['Claude and Claude Code are Anthropic trademarks: name them in plain text and never use '
+               'Anthropic\u2019s logo or the Claude mark.',
+               'Mulberry is pinker and cooler than Citation Capture\u2019s oxblood; keep them apart.'],
+        swatches=_sw('Mulberry', _MUL[0], _MUL[1], _MUL[3], 'The sparkle'),
+    ),
+})
+
+
+# --- standalone products, kept outside this repo (see brandlib.private) ------
+from brandlib import private as _private
+
+if _private():
+    PRODUCTS = {**_private().PRODUCTS, **PRODUCTS}
