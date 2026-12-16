@@ -145,6 +145,15 @@ PRODUCTS.update({
         face=_GRANITE, lip='#33383D', outline_light='#26292D', outline_dark=_STONE,
         accent_on_dark=_STONE, accent_on_light=_GRANITE,
         glyph=cheatsheets_glyph,
+        # The link-preview card is shown for the site's Cheatsheets page.
+        og_url='owensappliedthinking.com/tools/cheatsheets',
+        notes_extra=('CHANGED 2026-12-03\n'
+                     '------------------\n'
+                     'exports/svg/card-1200x630.svg (and og-image-1200x630.png): the address line now reads\n'
+                     'owensappliedthinking.com/tools/cheatsheets, the page this card previews on the site, '
+                     'instead of the GitHub address.\n'
+                     'Redrawn in the same lettering (Inter Regular, kerned, outlined) at the same position. '
+                     'The GitHub social card is unchanged.\n'),
         view_icon=('<path d="M5 2.5h9.5l4.5 4.5v13a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 20V4a1.5 1.5 0 0 1 1-1.5z" '
                    'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>'
                    '<path d="M14.5 2.5V7H19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>'
@@ -244,6 +253,22 @@ PRODUCTS.update({
         endorsed=True, url='github.com/owencorpening/fallacy-detector',
         face='#3B5B8C', lip='#2B4367', outline_light='#203352', outline_dark='#A9BEE0',
         accent_on_dark='#A9BEE0', accent_on_light='#3B5B8C', glyph=fallacy_glyph,
+        # An extra link-preview card for the site's web demo page.
+        site_card=dict(
+            line='Paste a transcript and Claude flags the logical fallacies in it.',
+            url='owensappliedthinking.com/tools/fallacy-detector',
+            use="Link preview for the site's web demo page (owensappliedthinking.com/tools/fallacy-detector/)"),
+        notes_extra=('SITE CARD (2026-12-03)\n'
+                     '----------------------\n'
+                     'exports/svg/card-site-1200x630.svg -> exports/og-image-site-1200x630.png is the link '
+                     'preview for the web demo page,\n'
+                     'owensappliedthinking.com/tools/fallacy-detector/ (copied into oat-tools tools/site as '
+                     'brand/fallacy-detector-og.png).\n'
+                     'It is card-1200x630.svg with the description and address redrawn for the page: "Paste a '
+                     'transcript and Claude flags\n'
+                     'the logical fallacies in it." and the site address. Same lettering (Inter Regular, kerned, '
+                     'outlined), same positions.\n'
+                     'The other cards still describe the command-line tool, which is what the GitHub repo is.\n'),
         swatches=_sw('Steel', '#3B5B8C', '#2B4367', '#A9BEE0', 'The flag'),
     ),
     'reaper-react-bridge': dict(
