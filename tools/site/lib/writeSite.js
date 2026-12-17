@@ -17,8 +17,6 @@
 // configured, each article page loads the site's own comments.js, which reads
 // and posts comments through the comments Worker and loads Cloudflare
 // Turnstile only once a visitor starts filling in the comment form.
-// A fourth, for carousel short links (Owen, 2026-12-17): each /wN/ page runs
-// one inline location.replace() to forward to water series Part N (forwardPage).
 
 const fs = require('fs');
 const path = require('path');
@@ -758,9 +756,8 @@ ${canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">\n` :
 `;
 }
 
-// A carousel short link's page: forwards at once with location.replace (so
-// the short address stays out of the back button), with a meta refresh and a
-// plain link for browsers without JavaScript. No counter.
+// A carousel short link's page: a plain HTML meta refresh (no JavaScript)
+// plus a Continue link. No counter.
 function forwardPage(target, title) {
   const t = escapeHtml(target);
   return `<!doctype html>
@@ -770,7 +767,6 @@ function forwardPage(target, title) {
 <title>${escapeHtml(title)} · ${escapeHtml(SITE_NAME)}</title>
 <meta name="robots" content="noindex">
 <meta http-equiv="refresh" content="0; url=${t}">
-<script>location.replace(${JSON.stringify(target).replace(/</g, '\\u003c')});</script>
 </head>
 <body>
 <p><a href="${t}">Continue to ${escapeHtml(title)}</a></p>

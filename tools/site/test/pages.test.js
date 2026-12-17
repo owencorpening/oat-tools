@@ -126,15 +126,15 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     for (const [w, slug, title] of [['w1', 'part-01', 'Title part-01'], ['w2', 'part-02', 'Title part-02']]) {
       const fwd = read(out, `${w}/index.html`);
       const target = `../writing/water/${slug}/?utm_campaign=linkedin-carousel`;
-      assert.ok(fwd.includes(`<script>location.replace("${target}");</script>`), `${w} forwards with location.replace`);
+      assert.ok(!/<script/i.test(fwd), `${w} has no script`);
       assert.ok(fwd.includes(`<meta http-equiv="refresh" content="0; url=${target}">`), `${w} has a meta refresh fallback`);
       assert.ok(fwd.includes('<meta name="robots" content="noindex">'), `${w} is noindex`);
       assert.ok(fwd.includes(`<a href="${target}">Continue to ${title}</a>`), `${w} has a plain Continue link`);
       assert.ok(!/goatcounter/i.test(fwd), `${w} has no counter`);
-      assert.ok(/script-src 'self' 'sha256-/.test(readWithPolicy(out, `${w}/index.html`)), `${w} policy allows its script by hash`);
+      assert.ok(!/'sha256-/.test(readWithPolicy(out, `${w}/index.html`)), `${w} policy allows no inline script`);
     }
     assert.ok(!files.some((f) => /^w\d+\/./.test(f) && !f.endsWith('index.html')), 'short links are single pages');
-    for (const f of files.filter((x) => x.endsWith('.html') && !SCRIPT_EXCEPTIONS.has(x) && !/^w\d+\//.test(x))) {
+    for (const f of files.filter((x) => x.endsWith('.html') && !SCRIPT_EXCEPTIONS.has(x))) {
       const html = read(out, f);
       assert.ok(!/<script(?! type="application\/ld\+json")|<iframe|\son[a-z]+=/i.test(html), `${f} has no JavaScript (no GoatCounter code in this build)`);
       assert.ok(!html.includes('127.0.0.1'), `${f} loads nothing from outside`);
