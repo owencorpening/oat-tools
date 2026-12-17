@@ -115,13 +115,25 @@ test('builds home, series, article and not-found pages with no JavaScript when n
       }
     })(out);
     const htmlFiles = files.filter((f) => f.endsWith('.html')).sort();
-    assert.deepStrictEqual(htmlFiles, ['404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html', 'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/offprint/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html', 'tools/sectionmark/index.html', 'vectors/essay/index.html', 'vectors/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html', 'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html', 'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html']);
+    assert.deepStrictEqual(htmlFiles, ['404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html', 'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/offprint/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html', 'tools/sectionmark/index.html', 'vectors/essay/index.html', 'vectors/index.html', 'w1/index.html', 'w2/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html', 'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html', 'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html']);
     assert.strictEqual(files.filter((f) => f.startsWith('assets/')).length, 1, 'one image, copied once');
     assert.strictEqual(img.hits.length, 1, 'image downloaded once');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/')).sort(),
       ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cheatsheets-og.png', 'brand/citation-capture-og.png', 'brand/cornerstone.jpg', 'brand/fallacy-detector-icon.png', 'brand/fallacy-detector-og.png', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/product-row-dark.png', 'brand/product-row-light.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png', 'brand/search-grid-og.png'],
       'brand files copied from the repo, not downloaded');
 
+    // Carousel short links: /wN/ forwards to water Part N with the campaign tag, no counter, not in the sitemap.
+    for (const [w, slug, title] of [['w1', 'part-01', 'Title part-01'], ['w2', 'part-02', 'Title part-02']]) {
+      const fwd = read(out, `${w}/index.html`);
+      const target = `../writing/water/${slug}/?utm_campaign=linkedin-carousel`;
+      assert.ok(!/<script/i.test(fwd), `${w} has no script`);
+      assert.ok(fwd.includes(`<meta http-equiv="refresh" content="0; url=${target}">`), `${w} has a meta refresh fallback`);
+      assert.ok(fwd.includes('<meta name="robots" content="noindex">'), `${w} is noindex`);
+      assert.ok(fwd.includes(`<a href="${target}">Continue to ${title}</a>`), `${w} has a plain Continue link`);
+      assert.ok(!/goatcounter/i.test(fwd), `${w} has no counter`);
+      assert.ok(!/'sha256-/.test(readWithPolicy(out, `${w}/index.html`)), `${w} policy allows no inline script`);
+    }
+    assert.ok(!files.some((f) => /^w\d+\/./.test(f) && !f.endsWith('index.html')), 'short links are single pages');
     for (const f of files.filter((x) => x.endsWith('.html') && !SCRIPT_EXCEPTIONS.has(x))) {
       const html = read(out, f);
       assert.ok(!/<script(?! type="application\/ld\+json")|<iframe|\son[a-z]+=/i.test(html), `${f} has no JavaScript (no GoatCounter code in this build)`);

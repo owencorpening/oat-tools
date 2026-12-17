@@ -100,6 +100,9 @@ function commentsSection(comments, slugPath) {
 // Static pages that moved: old address -> new one. The old address gets a
 // plain HTML redirect page (no JavaScript), so links shared before keep working.
 const MOVED_STATIC = [['tools/citation-capture/', 'tools/sectionmark/']]; // renamed product, 2026-12-11
+// Carousel short links: /wN/ forwards to Part N of this series, tagged with this campaign.
+const CAROUSEL_SERIES = 'water';
+const CAROUSEL_CAMPAIGN = 'linkedin-carousel';
 // Writing lives under this folder. Old /<series>/... addresses redirect here.
 const WRITING = 'writing';
 // Top-level folders a series id must not take, since old /<series>/ addresses
@@ -753,6 +756,25 @@ ${canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">\n` :
 `;
 }
 
+// A carousel short link's page: a plain HTML meta refresh (no JavaScript)
+// plus a Continue link. No counter.
+function forwardPage(target, title) {
+  const t = escapeHtml(target);
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${escapeHtml(title)} · ${escapeHtml(SITE_NAME)}</title>
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0; url=${t}">
+</head>
+<body>
+<p><a href="${t}">Continue to ${escapeHtml(title)}</a></p>
+</body>
+</html>
+`;
+}
+
 // Copies every file under src to the same path in outDir. Each .html file goes
 // through addToPage(relPath, html) first; everything else is copied as is.
 // Fails if a file is already there, so a static file can't replace a page.
@@ -821,6 +843,7 @@ async function writeSite(articles, outDir, options = {}) {
   for (const a of articles) {
     if (!series.has(a.series)) problems.push(`${a.tag}: series "${a.series}" is not in site/series.json`);
     else if (RESERVED_IDS.has(a.series)) problems.push(`${a.tag}: series id "${a.series}" is taken by a site section; pick another`);
+    else if (/^w\d+$/.test(a.series)) problems.push(`${a.tag}: series id "${a.series}" looks like a carousel short link (/wN/); pick another`);
   }
   if (problems.length) throw new GateError(problems);
 
@@ -995,6 +1018,22 @@ async function writeSite(articles, outDir, options = {}) {
       if (!fs.existsSync(path.join(outDir, oldId, 'index.html'))) redirect(`${oldId}/`, '', 1);
       redirect(`${oldId}/${a.slug}/`, `${a.series}/${a.slug}/`, 2);
     }
+  }
+
+  // Carousel short links (Owen, 2026-12-17): /wN/ forwards to water series
+  // Part N with ?utm_campaign=linkedin-carousel, so a reader typing the
+  // address from a LinkedIn carousel lands on the part and GoatCounter counts
+  // the visit as a campaign. Only published parts get one. The page has no
+  // counter (only the article visit counts), is noindex, and stays out of
+  // sitemap.xml.
+  const shortLinks = new Map();
+  for (const a of bySeries.get(CAROUSEL_SERIES) || []) {
+    const m = /^part-0*(\d+)(?:-|$)/.exec(a.slug);
+    if (!m) continue;
+    const from = `w${m[1]}/`;
+    if (shortLinks.has(from)) throw new GateError([`${a.tag}: ${from} is already ${shortLinks.get(from).slug}`]);
+    shortLinks.set(from, a);
+    writeFile(outDir, `${from}index.html`, forwardPage(`../${WRITING}/${CAROUSEL_SERIES}/${a.slug}/?utm_campaign=${CAROUSEL_CAMPAIGN}`, a.title));
   }
 
   // About: fixed wording from oat-standards, no article content.
