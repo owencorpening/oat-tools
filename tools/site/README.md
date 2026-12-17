@@ -194,7 +194,7 @@ event handler fails the build (`lib/render.js`), and the tests check that the
 counter is the only script on a page. Adding any other script means changing
 this rule here first.
 
-Three approved exceptions: two pages, and article pages' comments. `SCRIPT_EXCEPTIONS` in
+Four approved exceptions: two pages, article pages' comments, and the carousel short links. `SCRIPT_EXCEPTIONS` in
 `lib/writeSite.js` names them; any other static page with a script fails the
 build.
 
@@ -220,6 +220,17 @@ build.
   visitor starts filling in the form. The page's policy adds the Worker to
   `connect-src` and Turnstile to `script-src` and `frame-src`. With either
   setting empty, article pages have no comments and no extra script.
+
+- **Carousel short links** (`/w1/`, `/w2/`, …, Owen, 2026-12-17). For LinkedIn
+  carousels: `/wN/` forwards to water series Part N with
+  `?utm_campaign=linkedin-carousel`, so GoatCounter counts the visit as a
+  campaign. One is written for each published part (slug `part-NN-...`), none
+  for drafts. Each page runs one inline `location.replace()`, with a
+  `<meta http-equiv="refresh">` fallback and a plain "Continue to <title>"
+  link; it is `noindex`, has no GoatCounter counter (only the article visit
+  counts) and is left out of `sitemap.xml`. The policy allows its script by
+  hash like any inline script. Change the series or campaign with
+  `CAROUSEL_SERIES` and `CAROUSEL_CAMPAIGN` in `lib/writeSite.js`.
 
 One more exception, of a different kind: **the Sectionmark bookmarklet
 page** (`/tools/sectionmark/`, first at `/tools/citation-capture/` 2026-12-07, for citation-capture issue #9)
