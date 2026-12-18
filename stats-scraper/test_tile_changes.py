@@ -34,20 +34,20 @@ class ChangeTest(unittest.TestCase):
         c = tc.change("site", 103, 100, NOW - timedelta(minutes=5), NOW)
         self.assertEqual(c["rate"], 3.0)
 
-    def test_up_is_bad_for_spend_and_open_work(self):
+    def test_up_is_bad_for_spend(self):
         up = tc.change("fallacy", 0.03, 0.02, NOW - timedelta(hours=2), NOW)
         self.assertEqual((up["direction"], up["good"]), ("up", False))
         self.assertEqual(up["deltaText"], "+$0.010")
         down = tc.change("fallacy", 0.0, 0.02, NOW - timedelta(hours=2), NOW)
         self.assertTrue(down["good"])
-        self.assertFalse(tc.change("work", 5, 3, NOW - timedelta(hours=2), NOW)["good"])
+        self.assertTrue(tc.change("work", 5, 3, NOW - timedelta(hours=2), NOW)["good"], "more open work is good")
 
     def test_every_tile_declares_up_good_or_bad(self):
         for tile, (label, unit, up) in tc.METRICS.items():
             self.assertIn(up, ("good", "bad"), tile)
             self.assertIn(unit, ("count", "cents", "usd"), tile)
         bad = {t for t, m in tc.METRICS.items() if m[2] == "bad"}
-        self.assertEqual(bad, {"fallacy", "work"})
+        self.assertEqual(bad, {"fallacy"})
 
     def test_money_in_cents(self):
         c = tc.change("money", 1550, 1000, NOW - timedelta(hours=2), NOW)
