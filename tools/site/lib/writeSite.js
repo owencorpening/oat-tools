@@ -756,25 +756,6 @@ ${canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">\n` :
 `;
 }
 
-// A carousel short link's page: a plain HTML meta refresh (no JavaScript)
-// plus a Continue link. No counter.
-function forwardPage(target, title) {
-  const t = escapeHtml(target);
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>${escapeHtml(title)} · ${escapeHtml(SITE_NAME)}</title>
-<meta name="robots" content="noindex">
-<meta http-equiv="refresh" content="0; url=${t}">
-</head>
-<body>
-<p><a href="${t}">Continue to ${escapeHtml(title)}</a></p>
-</body>
-</html>
-`;
-}
-
 // The link-preview tags a short link copies from its target page.
 const COPIED_PREVIEW_TAGS = ['og:title', 'og:description', 'og:image', 'og:image:width', 'og:image:height', 'twitter:card'];
 function previewTags(html) {
@@ -1062,7 +1043,8 @@ async function writeSite(articles, outDir, options = {}) {
   // address from a LinkedIn carousel lands on the part and GoatCounter counts
   // the visit as a campaign. Only published parts get one. The page has no
   // counter (only the article visit counts), is noindex, and stays out of
-  // sitemap.xml.
+  // sitemap.xml. It carries the part's link-preview tags with its own og:url
+  // and no canonical, like the SHORT_LINKS pages.
   const shortLinks = new Map();
   for (const a of bySeries.get(CAROUSEL_SERIES) || []) {
     const m = /^part-0*(\d+)(?:-|$)/.exec(a.slug);
@@ -1070,7 +1052,13 @@ async function writeSite(articles, outDir, options = {}) {
     const from = `w${m[1]}/`;
     if (shortLinks.has(from)) throw new GateError([`${a.tag}: ${from} is already ${shortLinks.get(from).slug}`]);
     shortLinks.set(from, a);
-    writeFile(outDir, `${from}index.html`, forwardPage(`../${WRITING}/${CAROUSEL_SERIES}/${a.slug}/?utm_campaign=${CAROUSEL_CAMPAIGN}`, a.title));
+    // Same page as a SHORT_LINKS entry: the part's preview tags with this
+    // page's own og:url, so a pasted /wN/ keeps its address (and tag) in a
+    // LinkedIn preview instead of following through to the part's canonical.
+    const rel = `${WRITING}/${CAROUSEL_SERIES}/${a.slug}/`;
+    const tags = previewTags(fs.readFileSync(path.join(outDir, rel, 'index.html'), 'utf8'));
+    if (!tags['og:title']) tags['og:title'] = escapeHtml(a.title);
+    writeFile(outDir, `${from}index.html`, shortLinkPage(`../${rel}?utm_campaign=${CAROUSEL_CAMPAIGN}`, tags, canonical(from)));
   }
 
   // About: fixed wording from oat-standards, no article content.
