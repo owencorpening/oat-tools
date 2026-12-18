@@ -775,6 +775,43 @@ function forwardPage(target, title) {
 `;
 }
 
+// The link-preview tags a short link copies from its target page.
+const COPIED_PREVIEW_TAGS = ['og:title', 'og:description', 'og:image', 'og:image:width', 'og:image:height', 'twitter:card'];
+function previewTags(html) {
+  const tags = {};
+  for (const key of COPIED_PREVIEW_TAGS) {
+    const re = new RegExp(`<meta (?:property|name)="${key.replace(/[.:]/g, '\\$&')}" content="([^"]*)">`);
+    const m = re.exec(html);
+    if (m) tags[key] = m[1]; // still HTML-escaped, as in the target page
+  }
+  return tags;
+}
+
+// A short link's page: a plain meta refresh (no JavaScript) and a Continue
+// link, the target's preview tags with this page's own og:url, no canonical
+// (so a preview fetcher keeps the short address), noindex and no counter.
+function shortLinkPage(target, tags, ownUrl) {
+  const t = escapeHtml(target);
+  const title = tags['og:title'];
+  const meta = COPIED_PREVIEW_TAGS.filter((k) => tags[k] !== undefined)
+    .map((k) => `<meta ${k.startsWith('twitter:') ? 'name' : 'property'}="${k}" content="${tags[k]}">`);
+  if (ownUrl) meta.push(`<meta property="og:url" content="${escapeHtml(ownUrl)}">`);
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${title} · ${escapeHtml(SITE_NAME)}</title>
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0; url=${t}">
+${meta.join('\n')}
+</head>
+<body>
+<p><a href="${t}">Continue to ${title}</a></p>
+</body>
+</html>
+`;
+}
+
 // Copies every file under src to the same path in outDir. Each .html file goes
 // through addToPage(relPath, html) first; everything else is copied as is.
 // Fails if a file is already there, so a static file can't replace a page.
@@ -1197,6 +1234,22 @@ async function writeSite(articles, outDir, options = {}) {
   for (const [from, to] of MOVED_STATIC) {
     const depth = from.split('/').filter(Boolean).length;
     writeFile(outDir, `${from}index.html`, redirectPage('../'.repeat(depth) + to, canonical(to)));
+  }
+
+  // Short links (options.shortLinks, set in build-site.js): /<name>/ forwards
+  // to a page this build wrote, tagged with a campaign. Written after every
+  // other page, so the target's link-preview tags can be copied from it.
+  for (const link of options.shortLinks || []) {
+    const { name, target, campaign } = link;
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(name || '')) throw new Error(`short link: bad name ${JSON.stringify(name)}`);
+    if (!/^[a-z0-9_-]+$/i.test(campaign || '')) throw new Error(`short link /${name}/: bad campaign ${JSON.stringify(campaign)}`);
+    if (!/^([a-z0-9-]+\/)+$/.test(target || '')) throw new Error(`short link /${name}/: target must be a site path like tools/offprint/, not ${JSON.stringify(target)}`);
+    if (fs.existsSync(path.join(outDir, name))) throw new Error(`short link /${name}/: that address is already a page or folder`);
+    const targetFile = path.join(outDir, target, 'index.html');
+    if (!fs.existsSync(targetFile)) throw new Error(`short link /${name}/: target /${target} is not a page in this build`);
+    const tags = previewTags(fs.readFileSync(targetFile, 'utf8'));
+    if (!tags['og:title']) throw new Error(`short link /${name}/: target /${target} has no og:title to copy`);
+    writeFile(outDir, `${name}/index.html`, shortLinkPage(`../${target}?utm_campaign=${campaign}`, tags, canonical(`${name}/`)));
   }
 
   // Sitemap: the site's own pages at their canonical addresses (https, no

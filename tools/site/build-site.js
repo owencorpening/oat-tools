@@ -27,6 +27,14 @@ const GOATCOUNTER_CODE = 'owensappliedthinking';
 // --comments-api and --comments-sitekey override them, for a local preview.
 const COMMENTS_API = 'https://oat-comments.owencorpening.workers.dev';
 const TURNSTILE_SITEKEY = '0x4AAAAAAGrt7d2Yak8QVS57';
+// Short links pasted into LinkedIn and elsewhere: /<name>/ forwards to the
+// target page with ?utm_campaign=<campaign>, so GoatCounter counts the visit
+// as a campaign. Each is a plain meta refresh (no script) that carries the
+// target's og:title, og:description and og:image but its own og:url and no
+// canonical, so a link preview keeps the short address. Add a line per link.
+const SHORT_LINKS = [
+  { name: 'offprint-li', target: 'tools/offprint/', campaign: 'linkedin-featured-offprint' }
+];
 
 function parseArgs(argv) {
   const args = {};
@@ -54,7 +62,7 @@ async function main() {
     const articles = selectPublished(content, { mainRef });
     const series = readSeries(content, mainRef);
     await writeSite(articles, out, { series, baseUrl: args['base-url'] || DEFAULT_BASE_URL, goatcounter: args.goatcounter || GOATCOUNTER_CODE,
-      comments: { api: args['comments-api'] || COMMENTS_API, sitekey: args['comments-sitekey'] || TURNSTILE_SITEKEY } });
+      comments: { api: args['comments-api'] || COMMENTS_API, sitekey: args['comments-sitekey'] || TURNSTILE_SITEKEY }, shortLinks: SHORT_LINKS });
     console.log(`Built ${articles.length} published article(s) into ${args.out}`);
     for (const a of articles) console.log(`  ${a.series}/${a.slug}  (${a.tag})`);
     // Warning only for now; whether it should fail the build is Owen's call.

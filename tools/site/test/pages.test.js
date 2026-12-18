@@ -469,6 +469,35 @@ test('the old Citation Capture address redirects to /tools/sectionmark/, with no
   assert.ok(!sitemap.includes('tools/citation-capture/'), 'old address not in the sitemap');
 });
 
+test('a short link forwards with a meta refresh and a campaign tag, keeps its own og:url, and stays out of the sitemap', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat',
+    shortLinks: [{ name: 'offprint-li', target: 'tools/offprint/', campaign: 'linkedin-featured-offprint' }] });
+  const page = readWithPolicy(out, 'offprint-li/index.html');
+  const offprint = read(out, 'tools/offprint/index.html');
+  const tag = (html, key) => (new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)">`).exec(html) || [])[1];
+  const target = '../tools/offprint/?utm_campaign=linkedin-featured-offprint';
+  assert.ok(page.includes(`<meta http-equiv="refresh" content="0; url=${target}">`), page);
+  assert.ok(page.includes(`<a href="${target}">Continue to `), 'plain Continue link');
+  assert.ok(page.includes('<meta name="robots" content="noindex">'), 'noindex');
+  assert.ok(!/<script/i.test(page), 'no script');
+  assert.ok(!/'sha256-/.test(page), 'policy allows no inline script');
+  assert.ok(!/rel="canonical"/.test(page), 'no canonical');
+  assert.ok(!/goatcounter\.com\/count|count\.js/.test(page), 'no counter');
+  assert.strictEqual(tag(page, 'og:url'), 'https://owensappliedthinking.com/offprint-li/', 'own og:url');
+  for (const k of ['og:title', 'og:description', 'og:image']) {
+    assert.ok(tag(offprint, k), `Offprint has ${k}`);
+    assert.strictEqual(tag(page, k), tag(offprint, k), `${k} copied from Offprint`);
+  }
+  assert.ok(!read(out, 'sitemap.xml').includes('offprint-li'), 'not in the sitemap');
+});
+
+test('a short link to a page the build did not write fails the build', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await assert.rejects(writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com',
+    shortLinks: [{ name: 'gone', target: 'tools/nothing-here/', campaign: 'x' }] }), /target \/tools\/nothing-here\/ is not a page/);
+});
+
 test('each tool page and the Free tools list carry the Buy Me a Coffee line, once', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
