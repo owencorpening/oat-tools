@@ -454,6 +454,27 @@ Project items whose issue is closed or whose PR is merged ("maybe done"), or
 which haven't changed in 14 days ("stale"), using `work_flags.py`. It never
 changes the Project.
 
+## Changes since "Mark seen"
+
+Above the tiles: "Changes since <time>" and a **Mark seen** button. Each tile
+tracks one running number (`METRICS` in `tile_changes.py`: views to date,
+installs, downloads, subscribers, money received, open Work items, Fallacy
+Detector spend this month). Every build saves the current numbers to
+`~/oat-data/stats/tile-values.json`; Mark seen (`POST /baseline` on the
+dashboard server) copies them to `~/oat-data/stats/baseline.json` with the
+time and rebuilds. Until the first Mark seen, tiles compare with their value
+24 hours ago, from the tiles' own history (daily series and the pull logs).
+
+A changed tile shows the change, an arrow and a rate (per day when the
+baseline is over 24 h old, per hour otherwise), and glows: green when it
+moved the good way, magenta the bad way. `METRICS` says which way is good
+for each tile; up is bad only for Fallacy Detector spend and open Work items.
+The glow is small, medium or large by the change relative to the baseline
+(under 5%, under 25%, 25% or more; `BUCKETS`). Changed tiles pulse three
+times on load, not at all under reduced motion; when anything changed, the
+others dim a little. `test_tile_changes.py` and
+`tests/test_mark_seen_server.py` cover it.
+
 ## GitHub traffic
 
 `github_traffic.py` records views, clones, referrers and popular paths for

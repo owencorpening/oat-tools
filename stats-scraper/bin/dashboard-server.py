@@ -37,6 +37,12 @@ free pulls on request, so the page's "Refresh now" button works.
   GET  /linkedin/status        {"state": idle|watching|importing|imported|
                                timeout|failed, "until", "file", "message", "at"}
 
+  POST /baseline               "Mark seen": copies the tile numbers the last
+                               build saved (tile-values.json) to baseline.json
+                               with the time, then runs the rebuild step, so
+                               the page shows changes from now on (see
+                               tile_changes.py). 409 while a refresh runs.
+
 Bound to 127.0.0.1 only (stdlib, no dependencies). One refresh at a time, and
 at most one every COOLDOWN seconds, remembered across restarts, so the APIs
 aren't hammered. A web page in the browser can also send requests to
@@ -54,11 +60,15 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import tile_changes  # noqa: E402  (stats-scraper/tile_changes.py)
 
 HOME = Path.home()
 HERE = Path(__file__).resolve().parent
@@ -379,6 +389,23 @@ class Handler(BaseHTTPRequestHandler):
         return (self._host_ok() and self.headers.get("X-OAT-Refresh") == "1"
                 and not (origin and origin not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")))
 
+    def _mark_seen(self):
+        if not self._from_page():
+            return self._send(403, {"error": "only from the dashboard page itself"})
+        if not _lock.acquire(blocking=False):
+            return self._send(409, {"error": "A refresh is running; mark seen once it's done."})
+        try:
+            try:
+                base = tile_changes.mark_seen()
+            except ValueError as e:
+                return self._send(409, {"error": str(e)})
+            rc, err = _rebuild()
+            if rc:
+                return self._send(500, {"error": f"saved the baseline, but the rebuild failed: {err}", "at": base["at"]})
+            return self._send(200, {"ok": True, "at": base["at"]})
+        finally:
+            _lock.release()
+
     def do_POST(self):
         global _running, _job
         path = self.path.split("?", 1)[0]
@@ -390,6 +417,8 @@ class Handler(BaseHTTPRequestHandler):
             except OSError as e:
                 return self._send(500, {"error": f"couldn't open the browser: {e}"})
             return self._send(202, {"ok": True, "until": until})
+        if path == "/baseline":
+            return self._mark_seen()
         if path != "/refresh":
             return self._send(404, {"error": "not found"})
         if not self._from_page():
@@ -417,6 +446,12 @@ class Handler(BaseHTTPRequestHandler):
             _lock.release()
             raise
         return self._send(202, {"ok": True, "started": job["started"]})
+
+
+def _rebuild():
+    """The refresh job's rebuild step on its own (it takes the stats lock itself)."""
+    r = subprocess.run([str(REFRESH_SCRIPT), "--step", "rebuild"], capture_output=True, text=True, timeout=STEP_TIMEOUT)
+    return r.returncode, _step_error(r.stdout + r.stderr, r.returncode) if r.returncode else None
 
 
 def main():
