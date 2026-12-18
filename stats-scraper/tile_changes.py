@@ -26,7 +26,7 @@ TILE_VALUES = os.environ.get("OAT_TILE_VALUES") or os.path.join(HOME, "oat-data/
 # Edit here: tile id -> (what it counts, unit, "good" or "bad" when it goes up).
 # Units: count, cents (money in cents), usd (dollars, may be fractions of a cent).
 METRICS = {
-    "work":     ("open items (in progress and next)", "count", "bad"),
+    "work":     ("open items (in progress and next)", "count", "good"),
     "money":    ("received, all time", "cents", "good"),
     "github":   ("repo page views, all days", "count", "good"),
     "linkedin": ("impressions to date", "count", "good"),

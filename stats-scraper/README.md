@@ -468,7 +468,7 @@ time and rebuilds. Until the first Mark seen, tiles compare with their value
 A changed tile shows the change, an arrow and a rate (per day when the
 baseline is over 24 h old, per hour otherwise), and glows: green when it
 moved the good way, magenta the bad way. `METRICS` says which way is good
-for each tile; up is bad only for Fallacy Detector spend and open Work items.
+for each tile; up is bad only for Fallacy Detector spend.
 The glow is small, medium or large by the change relative to the baseline
 (under 5%, under 25%, 25% or more; `BUCKETS`). Changed tiles pulse three
 times on load, not at all under reduced motion; when anything changed, the
