@@ -433,6 +433,11 @@ def load_site():
     top = sorted(by_path.items(), key=lambda kv: kv[1], reverse=True)[:8]
     top = [{"label": k or "/", "value": v} for k, v in top]
     tiles = {"views": views, "visitors": visitors}
+    # For the change glow with no "Mark seen" baseline: pageviews as of 24 h ago.
+    cut = datetime.now(timezone.utc) - timedelta(hours=24)
+    tiles["views24hAgo"] = sum(1 for r in rows if r.get("Date") and r.get("Bot", "0") == "0"
+                               and not (r.get("Referrer") or "").startswith("example.com/oat-counter-test")
+                               and datetime.fromisoformat(r["Date"].replace("Z", "+00:00")) <= cut)
     fd_week_from = ((covered_to.date() if covered_to else date.today()) - timedelta(days=6)).isoformat()
     fd_page = {"views": sum(fd_days.values()), "firstVisits": fd_first,
                "week": sum(v for d, v in fd_days.items() if d >= fd_week_from), "weekFrom": fd_week_from,
@@ -889,6 +894,100 @@ def tile_pulls():
 
 DATA["pulls"] = tile_pulls()
 
+# ---------- Changes since "Mark seen" (tile_changes.py) ----------
+# Each summary tile's running number now and 24 hours ago (for when there's
+# no baseline yet), from the data already loaded plus the two pull logs that
+# keep a row per pull. The build saves the current values for "Mark seen".
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import tile_changes as tc
+
+def _csv_rows(path):
+    try:
+        with open(path, newline="") as f:
+            return list(csv.DictReader(f))
+    except OSError:
+        return []
+
+def _float_or_none(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+def _snapshot_points(trend):
+    """Points from a to-date trend whose x is a capture day or time."""
+    out = []
+    for p in trend or []:
+        x = str(p.get("x") or "")
+        when = tc.day_end(x, SITE_TZ) if len(x) == 10 else tc.parse_time(x)
+        if when:
+            out.append((when, p.get("y")))
+    return out
+
+def tile_values(D, now):
+    """{tile: (value now, value 24 h ago or None)}."""
+    ago = now - timedelta(hours=24)
+    out = {}
+    def put(tile, value, points=None, ago_value=None):
+        out[tile] = (value, tc.value_at(points, ago) if points is not None else ago_value)
+    put("work", len(D["work"]["items"]))
+    s, b = D["stripe"] or {}, D["bmc"] or {}
+    s_ok, b_ok = bool(s.get("allTime")), bool(b.get("allTime"))
+    if s_ok or b_ok:   # the same sum as the tile: BMC only when it's in Stripe's currency
+        same = not s_ok or not b_ok or (s.get("currency") or "usd").upper() == (b.get("currency") or "USD").upper()
+        bmc = b["allTime"]["amount"] if b_ok and same else 0
+        st = s["allTime"]["revenue"] if s_ok else 0
+        pts = [(t, v + bmc) for t, v in tc.daily_points({d["day"]: d["revenue"] for d in s.get("daily") or []}, st, SITE_TZ)] if s_ok else None
+        put("money", st + bmc, pts)
+    else:
+        put("money", None)
+    g = D["github"]
+    gv = (g.get("tiles") or {}).get("views")
+    put("github", gv, tc.daily_points({p["x"]: p["y"] for p in g.get("trend") or []}, gv, SITE_TZ) if gv is not None else None)
+    for tile in ("linkedin", "substack"):
+        t = D[tile] or {}
+        total = (t.get("tiles") or {}).get("total")
+        put(tile, total, _snapshot_points(t.get("trend")) if total is not None else None)
+    st = D["site"].get("tiles") or {}
+    put("site", st.get("views") if not D["site"].get("empty") else None, ago_value=st.get("views24hAgo"))
+    k = D["kit"] or {}
+    if k.get("confirmed") is not None:
+        put("kit", k["confirmed"], tc.daily_points({d["day"]: d["n"] for d in k.get("daily") or []}, k["confirmed"], SITE_TZ))
+    else:
+        put("kit", None)
+    c = D["cws"]
+    if not c.get("empty"):
+        ci = c["tiles"]["installs"]
+        put("cws", ci, tc.daily_points({p["x"]: p["y"] for p in c.get("installsTrend") or []}, ci, SITE_TZ))
+    else:
+        put("cws", None)
+    v = D["vscode"]
+    if not v.get("empty") and v.get("latest"):
+        L = v["latest"]
+        both = lambda r: (lambda a, b: None if a is None or b is None else a + b)(
+            _float_or_none(r.get("marketplace_downloads")), _float_or_none(r.get("openvsx_downloads")))
+        pts = [(tc.parse_time(r.get("timestamp_utc")), both(r)) for r in _csv_rows(os.path.join(VSCODE_DIR, "history.csv"))]
+        put("vscode", (L.get("marketplace") or 0) + (L.get("openvsx") or 0), [p for p in pts if p[0]])
+    else:
+        put("vscode", None)
+    w = (D["fallacy"] or {}).get("worker")
+    if w and w.get("monthSpent") is not None:
+        pts = [(tc.parse_time(r.get("timestamp_utc")), _float_or_none(r.get("month_spent_usd")))
+               for r in _csv_rows(os.path.join(FALLACY_DIR, "worker.csv"))]
+        put("fallacy", w["monthSpent"], [p for p in pts if p[0]])
+    else:
+        put("fallacy", None)
+    return out
+
+_now = datetime.now(timezone.utc)
+_tv = tile_values(DATA, _now)
+_current = {k: v[0] for k, v in _tv.items()}
+DATA["changes"] = tc.compare(_current, tc.read_json(tc.BASELINE), {k: v[1] for k, v in _tv.items()}, _now)
+try:
+    tc.write_json(tc.TILE_VALUES, {"at": _now.strftime("%Y-%m-%dT%H:%M:%SZ"), "values": _current})
+except OSError as e:
+    print(f"couldn't save the tile values for Mark seen: {e}", file=sys.stderr)
+
 HTML = r"""<!doctype html>
 <html lang="en">
 <head>
@@ -904,6 +1003,7 @@ HTML = r"""<!doctype html>
     --grid:#eceae4;
     --brass:#b8860b; --granite:#4a4f54;
     --p0:#d03b3b; --p1:#b8860b; --p2:#5c6166; --p3:#8a8980;
+    --glow-good:#19e36b; --glow-bad:#ff2bd6; --ink-good:#0d8a43; --ink-bad:#b3179a;
   }
   @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
     --bg:#121211; --surface:#1a1a19; --border:#33322e;
@@ -913,6 +1013,7 @@ HTML = r"""<!doctype html>
     --grid:#262521;
     --brass:#d4a017; --granite:#c9ccd0;
     --p0:#e66767; --p1:#d4a017; --p2:#a3a8ad; --p3:#8f8e85;
+    --glow-good:#39ff88; --glow-bad:#ff4fe0; --ink-good:#5dff9f; --ink-bad:#ff7de8;
   }}
   :root[data-theme="dark"]{
     --bg:#121211; --surface:#1a1a19; --border:#33322e;
@@ -922,6 +1023,7 @@ HTML = r"""<!doctype html>
     --grid:#262521;
     --brass:#d4a017; --granite:#c9ccd0;
     --p0:#e66767; --p1:#d4a017; --p2:#a3a8ad; --p3:#8f8e85;
+    --glow-good:#39ff88; --glow-bad:#ff4fe0; --ink-good:#5dff9f; --ink-bad:#ff7de8;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);zoom:var(--zoom,1.3);
@@ -995,6 +1097,30 @@ HTML = r"""<!doctype html>
   .stile .smeter{height:6px;border-radius:3px;background:var(--grid);overflow:hidden;margin-top:auto}
   .stile .smeter i{display:block;height:100%;background:var(--fd)}
   .stile .smeter i.amber{background:var(--p1)} .stile .smeter i.red{background:var(--p0)}
+  /* Changes since "Mark seen" (or 24 h ago): a changed tile glows, green when
+     it moved the good way and magenta the bad way, stronger for a bigger
+     relative change; it pulses 3 times on load, then holds. When anything
+     changed, the unchanged tiles dim a little. */
+  .changebar{max-width:1200px;margin:0 auto;padding:6px 16px 0;display:flex;align-items:center;gap:10px;
+    flex-wrap:wrap;font-size:12px;color:var(--muted)}
+  .changebar button{font:620 12px/1 inherit;cursor:pointer;background:var(--surface);color:var(--text);
+    border:1px solid var(--border);border-radius:8px;padding:6px 10px}
+  .changebar button:hover{border-color:var(--faint)}
+  .changebar button:disabled{opacity:.6;cursor:progress}
+  .changebar .cmsg.err{color:var(--p0)}
+  .stile.chg{--g:var(--glow-good);--gi:var(--ink-good);--gb:3px;--gsp:0px;
+    border-color:var(--g);border-top-color:var(--c);box-shadow:0 0 var(--gb) var(--gsp) var(--g)}
+  .stile.chg.bad{--g:var(--glow-bad);--gi:var(--ink-bad)}
+  .stile.chg.medium{--gb:9px;--gsp:1px}
+  .stile.chg.large{--gb:16px;--gsp:3px}
+  .stile.chg.pulse{animation:glowpulse .9s ease-in-out 3}
+  @keyframes glowpulse{50%{box-shadow:0 0 calc(var(--gb) * 2.5 + 6px) calc(var(--gsp) + 3px) var(--g)}}
+  @media (prefers-reduced-motion:reduce){.stile.chg.pulse{animation:none}}
+  .summary.anychg .stile.unchg{opacity:.68}
+  .summary.anychg .stile.unchg:hover,.summary.anychg .stile.unchg:focus-visible{opacity:1}
+  .stile .sc{font-size:12px;font-weight:650;color:var(--text);font-variant-numeric:tabular-nums}
+  .stile .sc .ar{color:var(--gi)} .stile .sc .rt{font-weight:500;color:var(--muted)}
+  .stile .sc.new{font-weight:500;color:var(--faint)}
   .panelbar{max-width:1200px;margin:0 auto;padding:12px 16px 0;display:flex;gap:8px;align-items:center;
     justify-content:flex-end;font-size:12px;color:var(--muted)}
   .panelbar button{font:620 12px/1 inherit;cursor:pointer;background:var(--surface);color:var(--text);
@@ -1118,6 +1244,7 @@ HTML = r"""<!doctype html>
     <div class="rmsg" id="rmsg" aria-live="polite"></div>
   </div>
 </header>
+<div class="changebar" id="changebar"><span id="chsince"></span><button id="markseen" type="button" hidden title="Save every tile's current number; changes are counted from now on">Mark seen</button><span class="cmsg" id="chmsg" aria-live="polite"></span></div>
 <nav class="summary" id="summary" aria-label="Summary"></nav>
 <div class="panelbar"><span>Panel details:</span>
   <button id="openall" type="button">Expand all</button>
@@ -1461,8 +1588,25 @@ function pullFooter(p){
   if(p.failedAt) return `<div class="sf bad" title="Last attempt failed ${ctWhen(p.failedAt)}">${lead} · last pull failed · last good ${ctWhen(p.last)}</div>`;
   return `<div class="sf">${lead} · last pulled ${ctWhen(p.last)}</div>`;
 }
+// A tile's change since the baseline: classes for the glow and a line
+// "▲ +12 · 0.5/h" (DATA.changes, from tile_changes.py at build time).
+function changeOf(id){ return ((DATA.changes||{}).tiles||{})[id]||null; }
+function changeLine(c){
+  if(!c) return '';
+  if(c.state==='new') return '<div class="sc new">new since Mark seen</div>';
+  if(c.state!=='changed') return '';
+  return `<div class="sc" title="${c.metric}: ${c.deltaText} (${c.good?'good':'bad'} direction)"><span class="ar">${c.direction==='up'?'▲':'▼'}</span> ${c.deltaText} <span class="rt">· ${c.rateText}</span></div>`;
+}
+function renderChangeBar(){
+  const ch=DATA.changes, el=document.getElementById('chsince');
+  if(!ch){ el.textContent=''; return; }
+  el.textContent=ch.source==='mark'?'Changes since '+ctWhen(ch.since):'Changes since 24 h ago (no Mark seen yet)';
+}
 function renderSummary(){
   const box=document.getElementById('summary'); box.innerHTML='';
+  renderChangeBar();
+  const any=SUMMARY.some(s=>{ const c=changeOf(s.id); return c&&c.state==='changed'; });
+  box.classList.toggle('anychg',any);
   SUMMARY.forEach(s=>{
     const a=document.createElement('a'); a.className='stile'+(s.warn&&s.warn.level==='red'?' red':'');
     a.href='#p-'+s.id; a.style.setProperty('--c',s.color);
@@ -1473,6 +1617,10 @@ function renderSummary(){
     if(s.third) h+=`<div class="s2">${s.third}</div>`;
     if(s.delta) h+=`<div class="sd">${s.delta}</div>`;
     if(s.warn) h+=`<div class="sw ${s.warn.level}">${s.warn.level==='red'?'✗':'⚠'} ${s.warn.text}</div>`;
+    const c=changeOf(s.id);
+    if(c&&c.state==='changed') a.classList.add('chg','pulse',c.good?'good':'bad',c.bucket);
+    else a.classList.add('unchg');
+    h+=changeLine(c);
     a.innerHTML=h;
     if(s.series){ const sv=spark(s.series, s.color); if(sv) a.appendChild(sv); }
     if(s.meter){ const m=document.createElement('div'); m.className='smeter';
@@ -1995,6 +2143,24 @@ document.getElementById('foot').textContent=
   'Self-contained snapshot — rebuilt hourly (GitHub, live site counts and referrers, Stripe, Buy Me a Coffee, Kit, LinkedIn exports picked up from Downloads), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
 
 renderSummary();
+// "Mark seen": the server copies the tile numbers this page was built from
+// to baseline.json and rebuilds; the page then reloads to show no changes.
+// Shown only when the page is served by dashboard-server.py.
+(function(){
+  const b=document.getElementById('markseen'), msg=document.getElementById('chmsg');
+  const say=(t,err)=>{ msg.textContent=t||''; msg.className='cmsg'+(err?' err':''); };
+  fetch('/status',{cache:'no-store'}).then(r=>{ if(r.ok) b.hidden=false; }).catch(()=>{});
+  b.onclick=async()=>{
+    b.disabled=true; b.textContent='Saving…'; say('');
+    try{
+      const res=await fetch('/baseline',{method:'POST',headers:{'X-OAT-Refresh':'1'},cache:'no-store'});
+      const body=await res.json().catch(()=>({error:'HTTP '+res.status}));
+      if(res.ok){ location.reload(); return; }
+      say(body.error||('HTTP '+res.status), true);
+    }catch(e){ say('The dashboard server didn’t answer: '+e.message, true); }
+    b.disabled=false; b.textContent='Mark seen';
+  };
+})();
 // Expand all / Collapse all: every panel's Details, remembered like a single toggle.
 function setAll(open){ document.querySelectorAll('details.more').forEach(d=>{ d.open=open; }); }
 document.getElementById('openall').onclick=()=>setAll(true);

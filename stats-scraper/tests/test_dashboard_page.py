@@ -233,6 +233,17 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual((data["bmc"]["status"], data["bmc"]["allTime"]["amount"]), ("ok", 500))
         self.assertEqual(data["site"]["refs"]["today"]["groups"], {"reddit": 5, "hn": 3})
 
+    def test_change_glow_data_and_saved_tile_values(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        ch = data["changes"]
+        self.assertEqual(ch["source"], "24h", "no baseline.json in the fixture home: compare with 24 h ago")
+        self.assertEqual(set(ch["tiles"]), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy"})
+        self.assertEqual(ch["tiles"]["vscode"]["unit"], "count")
+        saved = json.loads((Path(self.tmp.name) / "oat-data" / "stats" / "tile-values.json").read_text())
+        self.assertEqual(saved["values"]["vscode"], 40 + 145)
+        self.assertEqual(saved["values"]["money"], 500, "BMC's 500 cents, no Stripe key")
+        self.assertIn('id="markseen"', self.page)
+
     def test_referrer_names_cannot_end_the_data_block(self):
         self.assertNotIn(EVIL_REF, self.page)
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
