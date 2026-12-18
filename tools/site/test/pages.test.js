@@ -490,6 +490,14 @@ test('a short link forwards with a meta refresh and a campaign tag, keeps its ow
     assert.strictEqual(tag(page, k), tag(offprint, k), `${k} copied from Offprint`);
   }
   assert.ok(!read(out, 'sitemap.xml').includes('offprint-li'), 'not in the sitemap');
+  // The /wN/ carousel links get the same treatment: the part's preview tags, their own og:url, no canonical.
+  const w1 = read(out, 'w1/index.html');
+  const part = read(out, 'writing/water/part-01/index.html');
+  assert.strictEqual(tag(w1, 'og:url'), 'https://owensappliedthinking.com/w1/', 'w1 has its own og:url');
+  for (const k of ['og:title', 'og:description', 'og:image']) assert.strictEqual(tag(w1, k), tag(part, k), `w1 ${k} copied from Part 1`);
+  assert.ok(!/rel="canonical"/.test(w1), 'w1 has no canonical');
+  assert.ok(w1.includes('<meta http-equiv="refresh" content="0; url=../writing/water/part-01/?utm_campaign=linkedin-carousel">'), 'w1 still forwards with the tag');
+  assert.ok(!read(out, 'sitemap.xml').includes('/w1/'), 'w1 not in the sitemap');
 });
 
 test('a short link to a page the build did not write fails the build', async () => {
