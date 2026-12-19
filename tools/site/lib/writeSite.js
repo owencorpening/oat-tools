@@ -45,7 +45,7 @@ const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
 // image-attribution-logger-icon.png from oat-creditline's extension/icons/icon128.png,
 // fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', ...cornerstone.FILES, 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'product-row-light.png', 'product-row-dark.png'];
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'product-row-light.png', 'product-row-dark.png'];
 // Link-preview images (og:image). Every page gets the default unless it has
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
@@ -914,6 +914,10 @@ async function writeSite(articles, outDir, options = {}) {
   if (comments) writeFile(outDir, 'comments.js', COMMENTS_JS);
   fs.mkdirSync(path.join(outDir, 'brand'), { recursive: true });
   for (const f of BRAND_FILES) fs.copyFileSync(path.join(BRAND_SRC, f), path.join(outDir, 'brand', f));
+  // The home page cornerstone's variants: every file in brand/cornerstone/ (lib/cornerstone.js).
+  const corner = cornerstone.loadCornerstone(options.cornerstoneDir);
+  fs.mkdirSync(path.join(outDir, 'brand', 'cornerstone'), { recursive: true });
+  for (const f of corner.files) fs.copyFileSync(path.join(corner.dir, f), path.join(outDir, 'brand', 'cornerstone', f));
 
   // Home: the OAT front door, one card for each part of the site.
   const total = articles.length;
@@ -930,7 +934,7 @@ async function writeSite(articles, outDir, options = {}) {
     canonical: canonical(''),
     pixel: pixel(''),
     rootPrefix: '',
-    body: `<h1 class="visually-hidden">${escapeHtml(SITE_NAME)}</h1>\n${cornerstone.heroHtml()}\n<p class="meta">${escapeHtml(TAGLINE)}</p>\n<div class="doors"><ul class="list">\n${doors}\n</ul></div>`
+    body: `<h1 class="visually-hidden">${escapeHtml(SITE_NAME)}</h1>\n${cornerstone.heroHtml(corner.variants)}\n<p class="meta">${escapeHtml(TAGLINE)}</p>\n<div class="doors"><ul class="list">\n${doors}\n</ul></div>`
   }));
 
   // Writing index: one card per series.

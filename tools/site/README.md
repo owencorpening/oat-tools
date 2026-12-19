@@ -150,9 +150,22 @@ photo. The files are resized copies from `owencorpening/oat-assets` `brand/`,
 committed in `brand/` and copied to the output's `brand/` folder, so the build
 downloads nothing for them.
 
-The home page's cornerstone variants (`brand/cornerstone*.jpg`, `.mp4`) are
-1200x800 copies of `oat-assets` `brand/oat-cornerstone`; the browser picks
-one per visit (see the cornerstone exception in the rule below).
+The home page's cornerstone variants are every file in `brand/cornerstone/`;
+the browser picks one per visit (see the cornerstone exception in the rule
+below). To add a variant, add its files there; nothing else changes:
+
+- `<name>.jpg` (or `.png`): a still variant. Make it 1200x800 like the
+  others; every variant is cropped to the same 2.15:1 box. `day.jpg` is the
+  one in the HTML, shown with JavaScript off.
+- `<name>.mp4` beside it: makes it a video variant (muted loop, the still as
+  poster). The current ones are H.264, CRF 28, no audio, `-movflags
+  +faststart`, 1200x800.
+- `seasons.json`: limits a variant to dates, inclusive, wrapping the new
+  year if needed: `{ "snow": ["12-01", "02-28"] }`.
+
+A file the build can't place (another extension, a video with no still, a
+season for a missing name) fails the build. The current variants are copies
+of `oat-assets` `brand/oat-cornerstone`.
 
 Link previews: every page has Open Graph and Twitter tags. The image is the
 default OAT card (`brand/og-default.png`) except on articles with a cover and
@@ -211,8 +224,9 @@ script fails the build.
 - **The home page cornerstone** (`/`, Owen, 2026-12-18). The HTML shows the
   day photo, so with JavaScript off nothing changes. A small inline script
   (`lib/cornerstone.js`, no libraries, allowed by its hash) swaps in a random
-  variant on each visit, never the same one twice in a row: day, neon, night
-  spotlight, night storm, and from Dec 1 to Feb 28 winter snow. It keeps only
+  variant from `brand/cornerstone/` on each visit, never the same one twice
+  in a row (now day, neon, night spotlight, night storm, and from Dec 1 to
+  Feb 28 winter snow). It keeps only
   the last variant's name in `localStorage` (`oat-cornerstone`), which never
   leaves the browser, and requests nothing but the variant's own files from
   this site. The spotlight, storm and snow variants are muted looping videos

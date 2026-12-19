@@ -10,6 +10,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { writeSite, copyStatic, SCRIPT_EXCEPTIONS, BOOKMARKLET_PAGES } = require('../lib/writeSite');
+const { loadCornerstone } = require('../lib/cornerstone');
 const { readSeries } = require('../lib/series');
 const { GateError } = require('../lib/gate');
 const { firstParagraph } = require('../lib/render');
@@ -121,8 +122,10 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.deepStrictEqual(htmlFiles, ['404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html', 'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/offprint/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html', 'tools/sectionmark/index.html', 'vectors/essay/index.html', 'vectors/index.html', 'w1/index.html', 'w2/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html', 'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html', 'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html']);
     assert.strictEqual(files.filter((f) => f.startsWith('assets/')).length, 1, 'one image, copied once');
     assert.strictEqual(img.hits.length, 1, 'image downloaded once');
-    assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/')).sort(),
-      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cheatsheets-og.png', 'brand/citation-capture-og.png', 'brand/cornerstone-neon.jpg', 'brand/cornerstone-snow.jpg', 'brand/cornerstone-snow.mp4', 'brand/cornerstone-spotlight.jpg', 'brand/cornerstone-spotlight.mp4', 'brand/cornerstone-storm.jpg', 'brand/cornerstone-storm.mp4', 'brand/cornerstone.jpg', 'brand/fallacy-detector-icon.png', 'brand/fallacy-detector-og.png', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/product-row-dark.png', 'brand/product-row-light.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png', 'brand/search-grid-og.png'],
+    assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/cornerstone/')).sort(),
+      loadCornerstone().files.map((f) => `brand/cornerstone/${f}`).sort(), 'every cornerstone variant copied, seasons.json not');
+    assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/') && !f.startsWith('brand/cornerstone/')).sort(),
+      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cheatsheets-og.png', 'brand/citation-capture-og.png', 'brand/fallacy-detector-icon.png', 'brand/fallacy-detector-og.png', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/product-row-dark.png', 'brand/product-row-light.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png', 'brand/search-grid-og.png'],
       'brand files copied from the repo, not downloaded');
 
     // Carousel short links: /wN/ forwards to water Part N with the campaign tag, no counter, not in the sitemap.
@@ -184,7 +187,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.ok(read(out, 'water/index.html').includes('url=../writing/water/'), 'pre-/writing/ series URL redirects');
     assert.ok(!writing.includes('CNG') && !home.includes('CNG'), 'a series with no published article is hidden');
     assert.ok(home.includes('<link rel="canonical" href="https://owencorpening.github.io/oat-web/">'));
-    assert.ok(home.includes('<figure class="hero" id="cornerstone"><img src="brand/cornerstone.jpg" alt="OAT carved in a granite cornerstone" width="1200" height="800"></figure>'), 'day cornerstone in the HTML, for JavaScript off');
+    assert.ok(home.includes('<figure class="hero" id="cornerstone"><img src="brand/cornerstone/day.jpg" alt="OAT carved in a granite cornerstone" width="1200" height="800"></figure>'), 'day cornerstone in the HTML, for JavaScript off');
     assert.ok(home.includes('<script data-oat="cornerstone">'), 'the swap script follows it');
     assert.ok(/script-src [^;]*'sha256-/.test(readWithPolicy(out, 'index.html')), 'the home policy allows the swap by hash');
     assert.ok(!/style-src [^;]*'unsafe-inline'/.test(readWithPolicy(out, 'index.html')), 'the swap sets no inline styles, so the home policy allows none');
