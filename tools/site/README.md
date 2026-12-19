@@ -225,11 +225,11 @@ script fails the build.
   day photo, so with JavaScript off nothing changes. A small inline script
   (`lib/cornerstone.js`, no libraries, allowed by its hash) swaps in a random
   variant from `brand/cornerstone/` on each visit, never the same one twice
-  in a row (now day, neon, night spotlight, night storm, and from Dec 1 to
+  in a row (now day, drone pull-back, neon, night spotlight, night storm, and from Dec 1 to
   Feb 28 winter snow). It keeps only
   the last variant's name in `localStorage` (`oat-cornerstone`), which never
   leaves the browser, and requests nothing but the variant's own files from
-  this site. The spotlight, storm and snow variants are muted looping videos
+  this site. The drone, spotlight, storm and snow variants are muted looping videos
   (`autoplay muted loop playsinline`, the still as poster); under
   `prefers-reduced-motion` the script shows the still only, and the CSS hides
   any video if the setting changes while the page is open. Every variant

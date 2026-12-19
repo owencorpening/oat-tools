@@ -30,8 +30,8 @@ function folder(files) {
 }
 
 test('the folder is the list: day first, then the rest, videos where an mp4 sits beside the still', () => {
-  assert.deepStrictEqual(ids, ['day', 'neon', 'snow', 'spotlight', 'storm']);
-  assert.deepStrictEqual(VARIANTS.filter((v) => v.video).map((v) => v.id), ['snow', 'spotlight', 'storm']);
+  assert.deepStrictEqual(ids, ['day', 'drone', 'neon', 'snow', 'spotlight', 'storm']);
+  assert.deepStrictEqual(VARIANTS.filter((v) => v.video).map((v) => v.id), ['drone', 'snow', 'spotlight', 'storm']);
   for (const v of VARIANTS) assert.deepStrictEqual([v.width, v.height], [1200, 800], v.id);
   assert.deepStrictEqual(VARIANTS.find((v) => v.id === 'snow').season, [1201, 228]);
 });
