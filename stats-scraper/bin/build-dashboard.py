@@ -12,6 +12,7 @@ Reads (all local, all optional — a missing source renders as an empty panel):
   ~/oat-data/stats/vscode/history.csv     OAT Cheatsheets downloads (vscode_stats.py)
   ~/oat-data/stats/fallacy/               Fallacy Detector Worker + PyPI (fallacy_stats.py)
   ~/oat-data/stats/kit.json               Newsletter subscribers from Kit (kit_stats.py)
+  ~/oat-data/stats/ghost-tracker.json     Ghost Tracker usage counts (ghost_tracker_stats.py)
   ~/.local/state/stats-scraper/logs/failures.log  failed weekly pulls
 
 Writes:
@@ -41,6 +42,7 @@ VSCODE_DIR = os.environ.get("OAT_VSCODE_DIR") or os.path.join(HOME, "oat-data/st
 KIT_FILE = os.environ.get("OAT_KIT") or os.path.join(HOME, "oat-data/stats/kit.json")
 BMC_FILE = os.environ.get("OAT_BMC") or os.path.join(HOME, "oat-data/stats/bmc.json")
 STRIPE_FILE = os.environ.get("OAT_STRIPE") or os.path.join(HOME, "oat-data/stats/stripe.json")
+GT_FILE = os.environ.get("OAT_GHOST_TRACKER") or os.path.join(HOME, "oat-data/stats/ghost-tracker.json")
 GC_REFS = os.environ.get("OAT_GC_REFS") or os.path.join(HOME, "oat-data/stats/goatcounter-refs.json")
 FALLACY_DIR = os.environ.get("OAT_FALLACY_DIR") or os.path.join(HOME, "oat-data/stats/fallacy")
 FD_PAGE = "/tools/fallacy-detector/"   # the web demo's page on the site
@@ -478,6 +480,15 @@ def load_stripe():
     except Exception:
         return {"status": "no-key", "missingFile": True}
 
+def load_gt():
+    """Ghost Tracker usage counts from ghost_tracker_stats.py. A missing file
+    reads as no-token: the pull has never run with a token."""
+    try:
+        with open(GT_FILE) as f:
+            return json.load(f)
+    except Exception:
+        return {"status": "no-token", "missingFile": True}
+
 def load_bmc():
     """Buy Me a Coffee from bmc_stats.py (the bmc-webhook Worker's ledger)."""
     try:
@@ -704,6 +715,7 @@ DATA = {
     "vscode": load_vscode(),
     "kit": load_kit(),
     "stripe": load_stripe(),
+    "gt": load_gt(),
     "bmc": load_bmc(),
 }
 DATA["fallacy"] = load_fallacy(DATA["site"])
@@ -722,6 +734,7 @@ def load_refresh():
             DATA["vscode"].get("updated"), DATA["fallacy"].get("updated"),
             DATA["kit"].get("fetched") if DATA["kit"].get("status") == "ok" else None,
             DATA["stripe"].get("fetched") if DATA["stripe"].get("status") == "ok" else None,
+            DATA["gt"].get("fetched") if DATA["gt"].get("status") == "ok" else None,
             DATA["bmc"].get("fetched") if DATA["bmc"].get("status") == "ok" else None]
     last = [t for t in last if t]
     out = {"last": max(last) if last else None, "next": None, "every": None, "server": DASHBOARD_SERVER}
@@ -767,6 +780,7 @@ TILE_SCHEDULE = {
     # tile id: (timer, what the timer does for it; None = "Updates")
     "work":     ("stats-hourly.timer", None),        # the hourly rebuild reads the Project
     "money":    ("stats-hourly.timer", None),        # stripe_stats.py, bmc_stats.py
+    "gt":       ("stats-hourly.timer", None),        # ghost_tracker_stats.py
     "github":   ("stats-hourly.timer", None),        # github_traffic.py
     "linkedin": ("stats-hourly.timer", "Imports your downloaded exports"),  # linkedin_exports.py import
     "substack": ("stats-weekly-pull.timer", None),   # the weekly Claude pull
@@ -867,6 +881,7 @@ def tile_pulls():
     money = [_fetched_file(STRIPE_FILE), _fetched_file(BMC_FILE)]
     lasts = [l for l, _ in money]
     got["money"] = (None if None in lasts else min(lasts), max((f for _, f in money if f), default=None))
+    got["gt"] = _fetched_file(GT_FILE)
     gh_status = os.path.join(stats, "github-traffic-status.json")
     # Before github_traffic.py first writes its status file: the CSV's write time.
     got["github"] = _status_file(gh_status) if os.path.exists(gh_status) else (DATA["github"].get("updated"), None)
@@ -941,6 +956,12 @@ def tile_values(D, now):
         put("money", st + bmc, pts)
     else:
         put("money", None)
+    t = D["gt"] or {}
+    if t.get("allTime"):
+        gto = t["allTime"].get("opens") or 0
+        put("gt", gto, tc.daily_points({d["day"]: d.get("opens") or 0 for d in t.get("daily") or []}, gto, SITE_TZ))
+    else:
+        put("gt", None)
     g = D["github"]
     gv = (g.get("tiles") or {}).get("views")
     put("github", gv, tc.daily_points({p["x"]: p["y"] for p in g.get("trend") or []}, gv, SITE_TZ) if gv is not None else None)
@@ -999,7 +1020,7 @@ HTML = r"""<!doctype html>
     --bg:#f4f3f0; --surface:#fcfcfb; --border:#e3e1db;
     --text:#0b0b0b; --muted:#52514e; --faint:#8a8980;
     --github:#2a78d6; --linkedin:#eb6834; --substack:#1baf7a; --site:#eda100; --cws:#8257e6;
-    --mkt:#0e8a9e; --ovsx:#c2417f; --fd:#5f7f1f;
+    --mkt:#0e8a9e; --ovsx:#c2417f; --fd:#5f7f1f; --gt:#6b5bd2;
     --grid:#eceae4;
     --brass:#b8860b; --granite:#4a4f54;
     --p0:#d03b3b; --p1:#b8860b; --p2:#5c6166; --p3:#8a8980;
@@ -1009,7 +1030,7 @@ HTML = r"""<!doctype html>
     --bg:#121211; --surface:#1a1a19; --border:#33322e;
     --text:#f0efec; --muted:#c3c2b7; --faint:#8f8e85;
     --github:#3987e5; --linkedin:#d95926; --substack:#199e70; --site:#c98500; --cws:#9473ef;
-    --mkt:#22a6bb; --ovsx:#e0609c; --fd:#8fb33a;
+    --mkt:#22a6bb; --ovsx:#e0609c; --fd:#8fb33a; --gt:#9a8cf0;
     --grid:#262521;
     --brass:#d4a017; --granite:#c9ccd0;
     --p0:#e66767; --p1:#d4a017; --p2:#a3a8ad; --p3:#8f8e85;
@@ -1019,7 +1040,7 @@ HTML = r"""<!doctype html>
     --bg:#121211; --surface:#1a1a19; --border:#33322e;
     --text:#f0efec; --muted:#c3c2b7; --faint:#8f8e85;
     --github:#3987e5; --linkedin:#d95926; --substack:#199e70; --site:#c98500; --cws:#9473ef;
-    --mkt:#22a6bb; --ovsx:#e0609c; --fd:#8fb33a;
+    --mkt:#22a6bb; --ovsx:#e0609c; --fd:#8fb33a; --gt:#9a8cf0;
     --grid:#262521;
     --brass:#d4a017; --granite:#c9ccd0;
     --p0:#e66767; --p1:#d4a017; --p2:#a3a8ad; --p3:#8f8e85;
@@ -1646,7 +1667,7 @@ const C={github:getComputedStyle(document.documentElement).getPropertyValue('--g
          ovsx:getComputedStyle(document.documentElement).getPropertyValue('--ovsx').trim(),
          fd:getComputedStyle(document.documentElement).getPropertyValue('--fd').trim()};
 
-document.getElementById('sub').textContent=`Money · GitHub · LinkedIn · Substack · Site · Newsletter · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
+document.getElementById('sub').textContent=`Money · Ghost Tracker · GitHub · LinkedIn · Substack · Site · Newsletter · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
 const grid=document.getElementById('grid');
 
 grid.appendChild(workPanel(DATA.work||{items:[]}));
@@ -1720,6 +1741,58 @@ grid.appendChild(workPanel(DATA.work||{items:[]}));
   grid.appendChild(card({id:'money',name,color:C.substack,meta,updated:upd,pre,hint:'revenue per day, notes',
     tileDefs:tdefs, post, series:series||[],seriesLabelFmt:v=>money(Math.round(v*100),sCur),
     chartOpts:{baseline:'zero',area:true,unit:sCur},chartLabel:series?'Ghost Tracker revenue per day · last 30 days · '+sCur:null,top:null}));
+})();
+
+// Ghost Tracker usage: counts from its Web App's token-guarded stats
+// endpoint (ghost_tracker_stats.py, hourly). Opens never include Apple's
+// automatic fetches, which are counted apart. Zero is a real number here.
+// A missing token file or config is a red ✗, logged once by its pull.
+(function(){
+  const t=DATA.gt||{status:'no-token'}, name='Ghost Tracker', color=getComputedStyle(document.documentElement).getPropertyValue('--gt').trim()||C.substack;
+  const meta='Usage from the Web App’s read-only stats endpoint (counts only) · hourly · days in Chicago time';
+  const when=iso=>new Date(iso).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  const upd=[], pre=[];
+  const xline=x=>{ const d=document.createElement('div'); d.className='xline'; d.textContent=x; return d; };
+  if(t.status==='no-token'){
+    pre.push(xline('✗ '+(t.why||'No stats token file')+(t.noTokenSince?' — since '+when(t.noTokenSince):'')+' — usage is not being pulled'));
+    pre.push(noteLine('Set up: <code>(umask 077; openssl rand -hex 32 &gt; ~/.ghost-tracker-stats-token)</code>, paste the same value into the Web App’s Script Property <code>STATS_TOKEN</code>, deploy it (<code>npm run deploy</code> in ghost-tracker), then Refresh now. Details: ghost-tracker docs/dashboard-stats.md.'));
+  } else upd.push(updatedLine(t.fetched, 'Ghost Tracker: hourly', 2));
+  if(t.status==='error') pre.push(warnLine(`last Ghost Tracker pull failed (${t.error})${t.allTime?' — showing the last good numbers':''}`));
+  const warn=t.status==='no-token'?{level:'red',text:'no stats token'}:t.status==='error'?{level:'amber',text:'pull failed'}:null;
+  if(!t.allTime){
+    sumTile({id:'gt',name,color,big:null,label:'no numbers yet',warn});
+    grid.appendChild(card({id:'gt',name,color,meta,updated:upd,pre,tileDefs:[],empty:true,
+      emptyMsg:'No Ghost Tracker numbers yet — see the setup line above.'}));
+    return;
+  }
+  const u=t.users||{}, wk=t.week||{}, pw=t.prevWeek||{}, m=t.last30||{}, at=t.allTime||{};
+  const w={ok:true,thisWeek:wk.opens||0,lastWeek:pw.opens||0,pct:pw.opens?Math.round(((wk.opens||0)-pw.opens)/pw.opens*1000)/10:null};
+  w.down25=w.pct!=null&&w.pct<-25;
+  const series=(t.daily||[]).map(d=>({x:d.day,y:d.opens||0}));
+  const apple=n=>`<b>${fmt(n||0)}</b> Apple fetch${n===1?'':'es'}`;
+  sumTile({id:'gt',name,color,big:fmt(wk.opens||0),label:'opens · last 7 days',
+    second:`<b>${fmt(wk.emails||0)}</b> tracked email${wk.emails===1?'':'s'} · ${apple(wk.apple)}`,
+    third:`<b>${fmt(u.total||0)}</b> account${u.total===1?'':'s'} · <b>${fmt(u.paying||0)}</b> paying · <b>${fmt(u.activeLast7||0)}</b> active this week`,
+    delta:weekDelta(w)||`the 7 days before: <b>${fmt(pw.opens||0)}</b> opens`,series,warn});
+  const tdefs=[
+    {l:'Opens · last 7 days',v:fmt(wk.opens||0)},{l:'Apple fetches · last 7 days',v:fmt(wk.apple||0)},
+    {l:'Tracked emails · last 7 days',v:fmt(wk.emails||0)},{l:'Active senders · last 7 days',v:fmt(u.activeLast7||0)},
+    {l:'Accounts',v:fmt(u.total||0)},{l:'Paying',v:fmt(u.paying||0)},
+    {l:'Alerts on',v:fmt(u.alertsOn||0)},{l:'New accounts · 7 / 30 days',v:`${fmt(u.newLast7||0)} / ${fmt(u.newLast30||0)}`},
+    {l:'Opens · last 30 days',v:fmt(m.opens||0)},{l:'Tracked emails · all time',v:fmt(at.emails||0)}];
+  // Last 7 days, newest first: what a day of the add-on test looked like.
+  const tb=document.createElement('table'); tb.className='rtab';
+  const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  tb.innerHTML='<tr><th>Day</th><th>Tracked emails</th><th>Opens</th><th>Apple fetches</th><th>Unlabelled</th></tr>'+
+    (t.daily||[]).slice(-7).reverse().map(d=>`<tr><td>${esc(fmtDate(d.day))}</td><td>${fmt(d.emails||0)}</td><td>${fmt(d.opens||0)}</td><td>${fmt(d.apple||0)}</td><td>${fmt(d.unlabelled||0)}</td></tr>`).join('');
+  const L=t.loadersLast30||{};
+  const notes=[
+    `Loads in the last 30 days by who loaded the pixel: Gmail <b>${fmt(L['google-proxy']||0)}</b> · Microsoft <b>${fmt(L.microsoft||0)}</b> · other mail apps <b>${fmt(L.other||0)}</b> · Apple <b>${fmt(L.apple||0)}</b> · unlabelled <b>${fmt(L.unlabelled||0)}</b>.`,
+    'Opens = loads by Gmail, Microsoft or another mail app. Apple Mail fetches every pixel on arrival, so Apple fetches are counted apart and never called opens. Unlabelled = rows logged before the loader label existed.',
+    'A tracked email counts only once it has a logged load: the add-on inserts the pixel without telling the server. Loads the Web App turns away (alerts off, over the free allowance, repeats within 30 minutes) are never logged. The e2e test account is left out.'+(t.firstEventDay?` First logged load: ${esc(fmtDate(t.firstEventDay))}.`:'')];
+  grid.appendChild(card({id:'gt',name,color,meta,updated:upd,pre,hint:'opens per day, last 7 days, notes',
+    tileDefs:tdefs, post:notes.map(n=>noteLine(n)), series,seriesLabelFmt:v=>fmt(v)+' opens',
+    chartOpts:{baseline:'zero',area:true},chartLabel:'Opens per day (not Apple fetches) · last 30 days',top:null,after:tb}));
 })();
 
 const g=DATA.github, gt=g.tiles||{};

@@ -398,6 +398,33 @@ A missing key works like Kit's: status `no-key`, a red ✗ on the tile and the
 panel, one `failures.log` line plus a desktop notification, hourly exit 0 and
 Refresh now exit 1.
 
+## Ghost Tracker usage
+
+`ghost_tracker_stats.py` runs hourly and in Refresh now. It makes one GET to
+the Ghost Tracker Web App's read-only stats endpoint
+(`<gas_url>?action=stats&key=<token>`, set up in the ghost-tracker repo's
+`docs/dashboard-stats.md`) and writes `~/oat-data/stats/ghost-tracker.json`.
+The endpoint answers counts only: accounts, paying, new and active senders,
+tracked emails, opens, and Apple's automatic fetches counted apart (never
+called opens), for the last 7 days, the 7 before, 30 days and all time, plus
+30 daily rows in Chicago days. The tile shows opens in the last 7 days.
+
+Nothing about it is in this repo: the URL is `gas_url` in
+`~/dev/ghost-tracker/config.json`, and the token is
+`~/.ghost-tracker-stats-token` (mode 600), the same value as the Web App's
+`STATS_TOKEN` Script Property. Apps Script can't read request headers, so the
+token rides in the query string; it's never printed, logged or saved.
+
+```
+(umask 077; openssl rand -hex 32 > ~/.ghost-tracker-stats-token)
+```
+
+A missing token file or config works like a missing key: status `no-token`,
+a red ✗ on the tile and the panel with the reason, one `failures.log` line
+plus a desktop notification, hourly exit 0 and Refresh now exit 1. Before the
+endpoint is deployed the Web App answers with a page, not JSON, and the pull
+says so.
+
 ### Buy Me a Coffee (webhooks)
 
 Buy Me a Coffee retired its developer API, so its webhooks go to a small
