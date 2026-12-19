@@ -9,6 +9,8 @@
 #                    3 stats API requests)
 #   Kit              kit_stats.py (newsletter subscribers, API v4, 4 requests)
 #   Stripe           stripe_stats.py (Ghost Tracker charges, read-only key)
+#   Ghost Tracker    ghost_tracker_stats.py (usage counts from its Web App's
+#                    token-guarded stats endpoint, 1 request)
 #   Buy Me a Coffee  bmc_stats.py (the bmc-webhook Worker's ledger, 1 request)
 #   LinkedIn         linkedin_exports.py import: moves LinkedIn analytics
 #                    exports Owen downloaded from ~/Downloads into
@@ -37,6 +39,7 @@ rc=0
   python3 -I "$HERE/../goatcounter_refs.py" || { echo "goatcounter refs FAILED"; rc=1; }
   python3 -I "$HERE/../kit_stats.py" || { echo "kit FAILED"; rc=1; }
   python3 -I "$HERE/../stripe_stats.py" || { echo "stripe FAILED"; rc=1; }
+  python3 -I "$HERE/../ghost_tracker_stats.py" || { echo "ghost tracker FAILED"; rc=1; }
   python3 -I "$HERE/../bmc_stats.py" || { echo "bmc FAILED"; rc=1; }
   python3 -I "$HERE/../fallacy_stats.py" worker || { echo "fallacy worker FAILED"; rc=1; }
   python3 -I "$HERE/../linkedin_exports.py" import || { echo "linkedin exports FAILED"; rc=1; }

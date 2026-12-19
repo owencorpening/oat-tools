@@ -28,6 +28,7 @@ TILE_VALUES = os.environ.get("OAT_TILE_VALUES") or os.path.join(HOME, "oat-data/
 METRICS = {
     "work":     ("open items (in progress and next)", "count", "good"),
     "money":    ("received, all time", "cents", "good"),
+    "gt":       ("Ghost Tracker opens to date (not Apple fetches)", "count", "good"),
     "github":   ("repo page views, all days", "count", "good"),
     "linkedin": ("impressions to date", "count", "good"),
     "substack": ("views to date", "count", "good"),

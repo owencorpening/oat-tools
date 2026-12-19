@@ -139,6 +139,21 @@ def make_site_fixtures(home):
     # Stripe: never had a key, so the Money tile must show the red ✗.
     (home / "oat-data" / "stats" / "stripe.json").write_text(json.dumps(
         {"fetched": "2026-12-10T15:00:00Z", "status": "no-key", "noKeySince": "2026-12-10T15:00:00Z"}))
+    # Ghost Tracker: one good pull of the stats endpoint, opens and Apple
+    # fetches apart (ghost-tracker src/Stats.js shape).
+    gt_days = [(dt.date(2026, 11, 11) + dt.timedelta(days=i)).isoformat() for i in range(30)]
+    gt_daily = [{"day": d, "emails": 0, "opens": 0, "apple": 0, "unlabelled": 0} for d in gt_days]
+    gt_daily[-1].update(emails=2, opens=2, apple=1)
+    gt_daily[-2].update(emails=1, opens=1)
+    b = lambda **k: {"emails": 0, "opens": 0, "apple": 0, "unlabelled": 0, "loads": 0, "senders": 0, **k}
+    (home / "oat-data" / "stats" / "ghost-tracker.json").write_text(json.dumps(
+        {"fetched": "2026-12-10T15:00:00Z", "status": "ok", "tz": "America/Chicago", "today": "2026-12-10",
+         "users": {"total": 3, "alertsOn": 2, "paying": 1, "newLast7": 1, "newLast30": 2, "activeLast7": 2, "activeLast30": 2},
+         "week": b(emails=3, opens=3, apple=1, loads=4, senders=2, **{"from": "2026-12-04"}),
+         "prevWeek": b(**{"from": "2026-11-27"}), "last30": b(emails=3, opens=3, apple=1, loads=4, senders=2, **{"from": "2026-11-11"}),
+         "allTime": b(emails=5, opens=4, apple=1, unlabelled=1, loads=6, senders=3),
+         "loadersLast30": {"apple": 1, "google-proxy": 1, "microsoft": 1, "other": 1, "unlabelled": 0},
+         "firstEventDay": "2026-10-01", "lastEventDay": "2026-12-10", "daily": gt_daily}))
     # Buy Me a Coffee: the Worker's ledger, read once.
     (home / "oat-data" / "stats" / "bmc.json").write_text(json.dumps(
         {"fetched": "2026-12-10T15:00:00Z", "status": "ok", "currency": "USD", "trackingSince": "2026-12-10",
@@ -230,6 +245,8 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual((data["kit"]["status"], data["kit"]["confirmed"], data["kit"]["unconfirmed"]), ("ok", 1, 1))
         self.assertIn("Newsletter (Kit)", self.page)
         self.assertEqual(data["stripe"]["status"], "no-key")
+        self.assertEqual((data["gt"]["status"], data["gt"]["week"]["opens"], data["gt"]["week"]["apple"]), ("ok", 3, 1))
+        self.assertIn("Opens per day (not Apple fetches)", self.page)
         self.assertEqual((data["bmc"]["status"], data["bmc"]["allTime"]["amount"]), ("ok", 500))
         self.assertEqual(data["site"]["refs"]["today"]["groups"], {"reddit": 5, "hn": 3})
 
@@ -237,11 +254,12 @@ class DashboardPageScripts(unittest.TestCase):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         ch = data["changes"]
         self.assertEqual(ch["source"], "24h", "no baseline.json in the fixture home: compare with 24 h ago")
-        self.assertEqual(set(ch["tiles"]), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy"})
+        self.assertEqual(set(ch["tiles"]), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt"})
         self.assertEqual(ch["tiles"]["vscode"]["unit"], "count")
         saved = json.loads((Path(self.tmp.name) / "oat-data" / "stats" / "tile-values.json").read_text())
         self.assertEqual(saved["values"]["vscode"], 40 + 145)
         self.assertEqual(saved["values"]["money"], 500, "BMC's 500 cents, no Stripe key")
+        self.assertEqual(saved["values"]["gt"], 4, "Ghost Tracker opens to date, Apple fetches left out")
         self.assertIn('id="markseen"', self.page)
 
     def test_referrer_names_cannot_end_the_data_block(self):
@@ -304,7 +322,7 @@ class DashboardPageScripts(unittest.TestCase):
         cards = set(re.findall(r"card\(\{id:'([\w-]+)'", js)) | {"work"}
         tiles = set(re.findall(r"sumTile\(\{id:'([\w-]+)'", js))
         boxes = set(re.findall(r"moreBox\('([\w-]+)'", js)) | cards
-        self.assertEqual(cards, {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy"})
+        self.assertEqual(cards, {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt"})
         self.assertEqual(tiles, cards, "a panel without a summary tile, or a tile without a panel")
         self.assertEqual(boxes, cards)
         self.assertIn("p-work", js)
@@ -316,7 +334,7 @@ class DashboardPageScripts(unittest.TestCase):
     def test_tile_footers_schedule_and_last_pull(self):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         p = data["pulls"]
-        self.assertEqual(set(p), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy"})
+        self.assertEqual(set(p), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt"})
         # Wording comes from the timers in systemd/.
         self.assertEqual(p["kit"]["every"], "hourly")
         self.assertEqual(p["vscode"]["every"], "daily at 4:15 AM")
@@ -327,6 +345,7 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertIn("downloaded", p["linkedin"])
         # Last good pull, and a failure only when it's newer.
         self.assertEqual((p["kit"]["last"], p["kit"]["failedAt"]), ("2026-12-10T01:53:10Z", None))
+        self.assertEqual((p["gt"]["every"], p["gt"]["last"], p["gt"]["failedAt"]), ("hourly", "2026-12-10T15:00:00Z", None))
         self.assertEqual((p["vscode"]["last"], p["vscode"]["failedAt"]), ("2026-12-03T10:15:00Z", None))
         self.assertEqual((p["github"]["last"], p["github"]["failedAt"]), ("2026-12-10T15:00:00Z", "2026-12-10T16:00:00Z"))
         self.assertEqual((p["money"]["last"], p["money"]["failedAt"]), (None, "2026-12-10T15:00:00Z"))  # Stripe has no key

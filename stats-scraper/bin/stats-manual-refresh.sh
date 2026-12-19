@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # "Refresh now" on the dashboard: the free, API-only pulls, then a rebuild.
 # bin/dashboard-server.py (POST /refresh) runs it once per step (--step NAME)
-# in a background job, the eight steps at once and the rebuild after them,
+# in a background job, the pull steps at once and the rebuild after them,
 # holding the stats lock itself, so the
 # page can show each step's progress; it allows one refresh at a time and at
 # most one every 5 minutes. With no arguments it runs every step in order
 # (for use from a terminal). Never the Substack pull, and nothing here
 # touches LinkedIn: its numbers come from exports Owen downloads by hand.
-#   --step github|goatcounter|refs|kit|stripe|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild   run just that step
+#   --step github|goatcounter|refs|kit|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild   run just that step
 #   --list   print each step as "key<TAB>name" and run nothing; the server
 #            reads it at every refresh, so a new step shows up after a git
 #            pull without restarting the server
@@ -20,6 +20,9 @@
 #                    missing key counts as a failure)
 #   Stripe           stripe_stats.py --require-key (Ghost Tracker charges,
 #                    read-only key; a missing key counts as a failure)
+#   Ghost Tracker    ghost_tracker_stats.py --require-token (usage counts
+#                    from its Web App's stats endpoint; a missing token file
+#                    or config counts as a failure)
 #   Buy Me a Coffee  bmc_stats.py --require-key (the bmc-webhook Worker's
 #                    ledger; a missing read token counts as a failure)
 #   Chrome Web Store cws_stats.py pull --force: ignores the daily guard and
@@ -46,8 +49,8 @@ case "${1:-}" in
   "") ;;
   --list) LIST=1 ;;
   --step) ONLY="${2:-}"
-    case "$ONLY" in github|goatcounter|refs|kit|stripe|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild) ;; *) echo "usage: $0 [--step github|goatcounter|refs|kit|stripe|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;; esac ;;
-  *) echo "usage: $0 [--step github|goatcounter|refs|kit|stripe|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;;
+    case "$ONLY" in github|goatcounter|refs|kit|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild) ;; *) echo "usage: $0 [--step github|goatcounter|refs|kit|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;; esac ;;
+  *) echo "usage: $0 [--step github|goatcounter|refs|kit|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;;
 esac
 [ -z "$LIST" ] && mkdir -p "$HOME/.local/state/stats-scraper"
 # The same lock as the hourly and 04:00 jobs: wait for one that's running.
@@ -81,6 +84,7 @@ step goatcounter "GoatCounter" python3 -I "$HERE/../goatcounter_recent.py" --req
 step refs "Site referrers" python3 -I "$HERE/../goatcounter_refs.py" --require-key
 step kit "Newsletter (Kit)" python3 -I "$HERE/../kit_stats.py" --require-key
 step stripe "Money (Stripe)" python3 -I "$HERE/../stripe_stats.py" --require-key
+step gt "Ghost Tracker usage" python3 -I "$HERE/../ghost_tracker_stats.py" --require-token
 step bmc "Money (Buy Me a Coffee)" python3 -I "$HERE/../bmc_stats.py" --require-key
 step cws "Chrome Web Store" python3 -I "$HERE/../cws_stats.py" pull --force
 step vscode "Cheatsheets (VS Code stores)" python3 -I "$HERE/../vscode_stats.py" pull --force
