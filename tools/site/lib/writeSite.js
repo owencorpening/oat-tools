@@ -17,6 +17,8 @@
 // configured, each article page loads the site's own comments.js, which reads
 // and posts comments through the comments Worker and loads Cloudflare
 // Turnstile only once a visitor starts filling in the comment form.
+// Another, on the home page (Owen, 2026-12-18): a small inline script swaps
+// the cornerstone hero for a random variant on each visit (lib/cornerstone.js).
 
 const fs = require('fs');
 const path = require('path');
@@ -653,6 +655,7 @@ function contentSecurityPolicy(html, counterOrigin) {
   if (counterOrigin) { connectSrc.add(counterOrigin); imgSrc.add(counterOrigin); }
   const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
   let m;
+  let scriptStyles = false; // a page's own inline script may set styles; the site's data-oat scripts don't
   while ((m = scriptRe.exec(html)) !== null) {
     const attrs = m[1];
     const src = (/\bsrc="([^"]+)"/i.exec(attrs) || [])[1];
@@ -660,6 +663,7 @@ function contentSecurityPolicy(html, counterOrigin) {
     if (src) { const o = origin(src); if (o) scriptSrc.add(o); continue; }
     if (type && !/javascript|module/.test(type)) continue; // data blocks (JSON-LD) never run
     scriptSrc.add(`'sha256-${crypto.createHash('sha256').update(m[2], 'utf8').digest('base64')}'`);
+    if (!/\bdata-oat="/i.test(attrs)) scriptStyles = true;
     for (const u of m[2].match(/https:\/\/[a-z0-9.-]+/gi) || []) connectSrc.add(u.toLowerCase());
   }
   // The comments section names its Worker (data-api); comments.js loads Turnstile, which runs in a frame.
@@ -676,7 +680,7 @@ function contentSecurityPolicy(html, counterOrigin) {
     if (o) styleSrc.add(o);
   }
   if (styleSrc.has('https://fonts.googleapis.com')) fontSrc.add('https://fonts.gstatic.com');
-  if (/<style\b/i.test(html) || /\sstyle="/i.test(html) || [...scriptSrc].some((x) => x.startsWith("'sha256-"))) styleSrc.add("'unsafe-inline'");
+  if (/<style\b/i.test(html) || /\sstyle="/i.test(html) || scriptStyles) styleSrc.add("'unsafe-inline'");
   for (const t of html.match(/<img\b[^>]*>/gi) || []) {
     const o = origin((/\bsrc="([^"]+)"/i.exec(t) || [])[1]);
     if (o) imgSrc.add(o);
@@ -926,7 +930,7 @@ async function writeSite(articles, outDir, options = {}) {
     canonical: canonical(''),
     pixel: pixel(''),
     rootPrefix: '',
-    body: `<h1 class="visually-hidden">${escapeHtml(SITE_NAME)}</h1>\n${cornerstone.heroHtml(cornerstone.pickCornerstone(options.date))}\n<p class="meta">${escapeHtml(TAGLINE)}</p>\n<div class="doors"><ul class="list">\n${doors}\n</ul></div>`
+    body: `<h1 class="visually-hidden">${escapeHtml(SITE_NAME)}</h1>\n${cornerstone.heroHtml()}\n<p class="meta">${escapeHtml(TAGLINE)}</p>\n<div class="doors"><ul class="list">\n${doors}\n</ul></div>`
   }));
 
   // Writing index: one card per series.

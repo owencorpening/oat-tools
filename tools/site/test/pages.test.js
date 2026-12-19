@@ -88,6 +88,9 @@ function policyOf(html) {
   return m ? m[1].replace(/&#39;/g, "'") : null;
 }
 
+// The home page's cornerstone swap is an approved script (lib/cornerstone.js); checks for other JavaScript skip it.
+const noCornerstone = (html) => html.replace(/<script data-oat="cornerstone">[\s\S]*?<\/script>/, '');
+
 const tests = [];
 function test(name, fn) { tests.push({ name, fn }); }
 
@@ -135,7 +138,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     }
     assert.ok(!files.some((f) => /^w\d+\/./.test(f) && !f.endsWith('index.html')), 'short links are single pages');
     for (const f of files.filter((x) => x.endsWith('.html') && !SCRIPT_EXCEPTIONS.has(x))) {
-      const html = read(out, f);
+      const html = noCornerstone(read(out, f));
       assert.ok(!/<script(?! type="application\/ld\+json")|<iframe|\son[a-z]+=/i.test(html), `${f} has no JavaScript (no GoatCounter code in this build)`);
       assert.ok(!html.includes('127.0.0.1'), `${f} loads nothing from outside`);
       assert.ok(!html.includes('CANARY_'), `${f} shows nothing from an empty series`);
@@ -181,7 +184,10 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.ok(read(out, 'water/index.html').includes('url=../writing/water/'), 'pre-/writing/ series URL redirects');
     assert.ok(!writing.includes('CNG') && !home.includes('CNG'), 'a series with no published article is hidden');
     assert.ok(home.includes('<link rel="canonical" href="https://owencorpening.github.io/oat-web/">'));
-    assert.ok(/<figure class="hero[^"]*">.*src="brand\/cornerstone[-a-z]*\.jpg" alt="OAT carved in a granite cornerstone"/.test(home), 'cornerstone hero on the home page');
+    assert.ok(home.includes('<figure class="hero" id="cornerstone"><img src="brand/cornerstone.jpg" alt="OAT carved in a granite cornerstone" width="1200" height="800"></figure>'), 'day cornerstone in the HTML, for JavaScript off');
+    assert.ok(home.includes('<script data-oat="cornerstone">'), 'the swap script follows it');
+    assert.ok(/script-src [^;]*'sha256-/.test(readWithPolicy(out, 'index.html')), 'the home policy allows the swap by hash');
+    assert.ok(!/style-src [^;]*'unsafe-inline'/.test(readWithPolicy(out, 'index.html')), 'the swap sets no inline styles, so the home policy allows none');
     assert.ok(home.includes('<h1 class="visually-hidden">'), 'home keeps its h1 for screen readers');
     assert.strictEqual(home.split('<body>')[1].split('Where reasoning meets the real world.').length - 1, 1, 'tagline shown once on the home page');
 
@@ -326,14 +332,14 @@ test('a GoatCounter code adds count.js, with a no-JavaScript image fallback, to 
   assert.ok(read(out, 'about/index.html').includes('&amp;t=About"'), 'fallback image title sent without the site name');
   assert.ok(!read(out, '404.html').includes('goatcounter'), 'not-found pages are not counted');
   for (const f of ['index.html', 'writing/water/part-01/index.html']) {
-    const html = read(out, f);
+    const html = noCornerstone(read(out, f));
     assert.strictEqual((html.match(/<script(?! type="application\/ld\+json")/gi) || []).length, 1, `${f}: the counter is the only script (article data aside, which never runs)`);
     assert.ok(!/<img class="count"/.test(html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '')), `${f}: image only inside <noscript>, so no double count`);
   }
   const plain = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], plain, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
   assert.ok(!read(plain, 'index.html').includes('goatcounter'), 'no code, no counter');
-  assert.ok(!/<script/i.test(read(plain, 'index.html')), 'no code, no JavaScript at all');
+  assert.ok(!/<script/i.test(noCornerstone(read(plain, 'index.html'))), 'no code, no JavaScript but the cornerstone swap');
   await assert.rejects(() => writeSite([], path.join(tmpDir('oat-pages-'), 'site'), { series: SERIES, goatcounter: 'evil.com/x?' }), /bad GoatCounter code/);
 });
 
@@ -548,7 +554,7 @@ test('the newsletter signup: once on every generated page, at the article end on
     assert.ok(page.includes('<input id="signup-') && page.includes('type="email" name="email_address"') && page.includes(' required>'), `${rel}: email field Kit reads`);
     assert.ok(page.includes('<button type="submit">Subscribe</button>'), rel);
     assert.ok(page.includes('Join the Newsletter') && page.includes("New pieces on water, engineering history and the tools I build, when they're published."), rel);
-    assert.ok(!/convertkit|ck\.5\.js|data-sv-form|<script(?! type="application\/ld\+json")/i.test(page), `${rel}: none of Kit's script`);
+    assert.ok(!/convertkit|ck\.5\.js|data-sv-form|<script(?! type="application\/ld\+json")/i.test(noCornerstone(page)), `${rel}: none of Kit's script`);
     const where = page.indexOf('<section class="signup"');
     if (rel.startsWith('writing/water/part-')) {
       assert.ok(where > page.indexOf('</article>') && where < page.indexOf('<footer>'), `${rel}: after the article, not in the footer`);

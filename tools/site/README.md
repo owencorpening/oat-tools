@@ -114,8 +114,9 @@ Plain HTML and one stylesheet. The site runs one pinned, integrity-checked
 analytics script (GoatCounter, the visitor counter below) and no other
 JavaScript; the counter's requests are the only outside ones a page makes
 on its own (the newsletter box sends to Kit only when a visitor presses
-Subscribe). The two
-exceptions are the Offprint and Fallacy Detector pages (see the rule below). Every image a published article uses is downloaded into
+Subscribe). The exceptions are the Offprint page, the home page's
+cornerstone swap, the Fallacy Detector page and article comments (see the rule
+below). Every image a published article uses is downloaded into
 `assets/` and the page points at the copy. Links between published
 articles become site links; Substack `?r=` referral codes are removed.
 Each copied image gets its own `width` and `height` (read from the file),
@@ -149,15 +150,9 @@ photo. The files are resized copies from `owencorpening/oat-assets` `brand/`,
 committed in `brand/` and copied to the output's `brand/` folder, so the build
 downloads nothing for them.
 
-The home page's cornerstone rotates among its variants (`lib/cornerstone.js`):
-day, neon, night spotlight, night storm, and from Dec 1 to the end of
-February, winter snow. The build picks one from the date in Austin (day of
-year mod the number of variants in season), so the same day always gives the
-same image; `--date YYYY-MM-DD` overrides it. The spotlight, storm and snow
-variants are muted looping videos with their still as poster; under
-`prefers-reduced-motion` CSS hides the video and shows the still. All
-variants are copied every build, so a daily rebuild changes only the home
-page. The publish workflow runs once a day to move it on.
+The home page's cornerstone variants (`brand/cornerstone*.jpg`, `.mp4`) are
+1200x800 copies of `oat-assets` `brand/oat-cornerstone`; the browser picks
+one per visit (see the cornerstone exception in the rule below).
 
 Link previews: every page has Open Graph and Twitter tags. The image is the
 default OAT card (`brand/og-default.png`) except on articles with a cover and
@@ -204,14 +199,28 @@ event handler fails the build (`lib/render.js`), and the tests check that the
 counter is the only script on a page. Adding any other script means changing
 this rule here first.
 
-Three approved exceptions: two pages, and article pages' comments. `SCRIPT_EXCEPTIONS` in
-`lib/writeSite.js` names them; any other static page with a script fails the
-build.
+Four approved exceptions: the Offprint and Fallacy Detector pages, the home
+page's cornerstone swap, and article pages' comments. `SCRIPT_EXCEPTIONS` in
+`lib/writeSite.js` names the two static pages; any other static page with a
+script fails the build.
 
 - **Offprint** (`/tools/offprint/`, Owen, 2026-11-29), the Bell System
   Technical Journal index. It runs its own inline script (search, filters,
   chart), loads `data.json` from beside itself, and loads its fonts (Source
   Serif 4, Inter) from Google Fonts.
+- **The home page cornerstone** (`/`, Owen, 2026-12-18). The HTML shows the
+  day photo, so with JavaScript off nothing changes. A small inline script
+  (`lib/cornerstone.js`, no libraries, allowed by its hash) swaps in a random
+  variant on each visit, never the same one twice in a row: day, neon, night
+  spotlight, night storm, and from Dec 1 to Feb 28 winter snow. It keeps only
+  the last variant's name in `localStorage` (`oat-cornerstone`), which never
+  leaves the browser, and requests nothing but the variant's own files from
+  this site. The spotlight, storm and snow variants are muted looping videos
+  (`autoplay muted loop playsinline`, the still as poster); under
+  `prefers-reduced-motion` the script shows the still only, and the CSS hides
+  any video if the setting changes while the page is open. Every variant
+  fills the same 2.15:1 box. `?cornerstone=<name>` shows that variant in any
+  season and isn't remembered, for testing.
 - **Fallacy Detector** (`/tools/fallacy-detector/`, Owen, 2026-12-03). It runs
   its own inline script, loads the same fonts from Google Fonts, and sends the
   text a visitor submits to its Cloudflare Worker
