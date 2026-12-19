@@ -149,6 +149,16 @@ photo. The files are resized copies from `owencorpening/oat-assets` `brand/`,
 committed in `brand/` and copied to the output's `brand/` folder, so the build
 downloads nothing for them.
 
+The home page's cornerstone rotates among its variants (`lib/cornerstone.js`):
+day, neon, night spotlight, night storm, and from Dec 1 to the end of
+February, winter snow. The build picks one from the date in Austin (day of
+year mod the number of variants in season), so the same day always gives the
+same image; `--date YYYY-MM-DD` overrides it. The spotlight, storm and snow
+variants are muted looping videos with their still as poster; under
+`prefers-reduced-motion` CSS hides the video and shows the still. All
+variants are copied every build, so a daily rebuild changes only the home
+page. The publish workflow runs once a day to move it on.
+
 Link previews: every page has Open Graph and Twitter tags. The image is the
 default OAT card (`brand/og-default.png`) except on articles with a cover and
 on product pages, which show the product's own card: Search Grid (and its

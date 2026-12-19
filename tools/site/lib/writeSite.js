@@ -25,6 +25,7 @@ const { renderBody, firstParagraph } = require('./render');
 const { copyImages, pointAtCopies } = require('./images');
 const { GateError } = require('./gate');
 const { DEFAULT_SERIES, LEGACY_SERIES } = require('./series');
+const cornerstone = require('./cornerstone');
 
 const SITE_NAME = "Owen's Applied Thinking";
 const TAGLINE = "Where reasoning meets the real world.";
@@ -42,7 +43,7 @@ const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
 // image-attribution-logger-icon.png from oat-creditline's extension/icons/icon128.png,
 // fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'cornerstone.jpg', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'product-row-light.png', 'product-row-dark.png'];
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', ...cornerstone.FILES, 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'product-row-light.png', 'product-row-dark.png'];
 // Link-preview images (og:image). Every page gets the default unless it has
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
@@ -461,11 +462,13 @@ main>*:nth-child(3){animation-delay:.16s}
 .pager-top a{min-height:44px;display:inline-flex;align-items:center}
 @media (max-width:40rem){.list li p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}}
 @media (max-width:24rem){.thumb{width:56px;height:56px}.list li.has-thumb{gap:.7rem}}
-@media (orientation:landscape) and (max-height:500px){.cover img,.hero img{max-height:55vh}}
+@media (orientation:landscape) and (max-height:500px){.cover img,.hero img,.hero video{max-height:55vh}}
 .also{font:.95rem/1.4 system-ui,sans-serif}
 .banner{margin:1rem 0 0}.banner img{display:block;width:100%;height:auto}
 .hero{margin:1.25rem 0 0;border-radius:4px;overflow:hidden}
-.hero img{display:block;width:100%;aspect-ratio:2.15/1;object-fit:cover;object-position:center 45%}
+.hero img,.hero video{display:block;width:100%;height:auto;aspect-ratio:2.15/1;object-fit:cover;object-position:center 45%}
+.hero .still{display:none}
+@media (prefers-reduced-motion:reduce){.hero video{display:none}.hero .still{display:block}}
 .sig{display:block;color:var(--ink);font-style:italic;font-family:Georgia,"Times New Roman",serif}
 .about h2{font-size:1.15rem;margin:2rem 0 .5rem;padding-top:1rem;border-top:1px solid var(--line)}
 .about .list li p{display:block;overflow:visible}
@@ -923,7 +926,7 @@ async function writeSite(articles, outDir, options = {}) {
     canonical: canonical(''),
     pixel: pixel(''),
     rootPrefix: '',
-    body: `<h1 class="visually-hidden">${escapeHtml(SITE_NAME)}</h1>\n<figure class="hero"><img src="brand/cornerstone.jpg" alt="OAT carved in a granite cornerstone" width="1200" height="800"></figure>\n<p class="meta">${escapeHtml(TAGLINE)}</p>\n<div class="doors"><ul class="list">\n${doors}\n</ul></div>`
+    body: `<h1 class="visually-hidden">${escapeHtml(SITE_NAME)}</h1>\n${cornerstone.heroHtml(cornerstone.pickCornerstone(options.date))}\n<p class="meta">${escapeHtml(TAGLINE)}</p>\n<div class="doors"><ul class="list">\n${doors}\n</ul></div>`
   }));
 
   // Writing index: one card per series.

@@ -5,7 +5,10 @@
 //
 //   node tools/site/build-site.js --content <path to oat-content> --out <empty dir>
 //       [--base-url https://owensappliedthinking.com/] [--main main]
-//       [--goatcounter <code>]
+//       [--goatcounter <code>] [--date YYYY-MM-DD]
+//
+// --date picks the home page's cornerstone variant (default: today in
+// Austin); see lib/cornerstone.js.
 //
 // Runs inside the private oat-content repo's CI. Only the --out directory is
 // ever pushed to the public site repo. On any failure the output directory
@@ -17,6 +20,7 @@ const { selectPublished, GateError } = require('./lib/gate');
 const { readSeries } = require('./lib/series');
 const { writeSite } = require('./lib/writeSite');
 const { sourcesProblem } = require('./lib/sopChecks');
+const { pickCornerstone } = require('./lib/cornerstone');
 
 const DEFAULT_BASE_URL = 'https://owensappliedthinking.com/';
 // GoatCounter site code (CODE.goatcounter.com), Owen's account. null = no visitor counter.
@@ -47,7 +51,7 @@ function parseArgs(argv) {
     args[key.slice(2)] = value;
   }
   if (!args.content || !args.out) {
-    throw new Error('usage: build-site.js --content <oat-content> --out <dir> [--base-url <url>] [--main main] [--goatcounter <code>] [--comments-api <url>] [--comments-sitekey <key>]');
+    throw new Error('usage: build-site.js --content <oat-content> --out <dir> [--base-url <url>] [--main main] [--goatcounter <code>] [--comments-api <url>] [--comments-sitekey <key>] [--date YYYY-MM-DD]');
   }
   return args;
 }
@@ -62,8 +66,9 @@ async function main() {
     const articles = selectPublished(content, { mainRef });
     const series = readSeries(content, mainRef);
     await writeSite(articles, out, { series, baseUrl: args['base-url'] || DEFAULT_BASE_URL, goatcounter: args.goatcounter || GOATCOUNTER_CODE,
-      comments: { api: args['comments-api'] || COMMENTS_API, sitekey: args['comments-sitekey'] || TURNSTILE_SITEKEY }, shortLinks: SHORT_LINKS });
+      comments: { api: args['comments-api'] || COMMENTS_API, sitekey: args['comments-sitekey'] || TURNSTILE_SITEKEY }, shortLinks: SHORT_LINKS, date: args.date });
     console.log(`Built ${articles.length} published article(s) into ${args.out}`);
+    console.log(`Cornerstone: ${pickCornerstone(args.date).id}`);
     for (const a of articles) console.log(`  ${a.series}/${a.slug}  (${a.tag})`);
     // Warning only for now; whether it should fail the build is Owen's call.
     const warnings = articles.map(sourcesProblem).filter(Boolean);

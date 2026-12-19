@@ -119,7 +119,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.strictEqual(files.filter((f) => f.startsWith('assets/')).length, 1, 'one image, copied once');
     assert.strictEqual(img.hits.length, 1, 'image downloaded once');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/')).sort(),
-      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cheatsheets-og.png', 'brand/citation-capture-og.png', 'brand/cornerstone.jpg', 'brand/fallacy-detector-icon.png', 'brand/fallacy-detector-og.png', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/product-row-dark.png', 'brand/product-row-light.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png', 'brand/search-grid-og.png'],
+      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cheatsheets-og.png', 'brand/citation-capture-og.png', 'brand/cornerstone-neon.jpg', 'brand/cornerstone-snow.jpg', 'brand/cornerstone-snow.mp4', 'brand/cornerstone-spotlight.jpg', 'brand/cornerstone-spotlight.mp4', 'brand/cornerstone-storm.jpg', 'brand/cornerstone-storm.mp4', 'brand/cornerstone.jpg', 'brand/fallacy-detector-icon.png', 'brand/fallacy-detector-og.png', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/product-row-dark.png', 'brand/product-row-light.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png', 'brand/search-grid-og.png'],
       'brand files copied from the repo, not downloaded');
 
     // Carousel short links: /wN/ forwards to water Part N with the campaign tag, no counter, not in the sitemap.
@@ -181,7 +181,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.ok(read(out, 'water/index.html').includes('url=../writing/water/'), 'pre-/writing/ series URL redirects');
     assert.ok(!writing.includes('CNG') && !home.includes('CNG'), 'a series with no published article is hidden');
     assert.ok(home.includes('<link rel="canonical" href="https://owencorpening.github.io/oat-web/">'));
-    assert.ok(home.includes('<img src="brand/cornerstone.jpg"'), 'cornerstone hero on the home page');
+    assert.ok(/<figure class="hero[^"]*">.*src="brand\/cornerstone[-a-z]*\.jpg" alt="OAT carved in a granite cornerstone"/.test(home), 'cornerstone hero on the home page');
     assert.ok(home.includes('<h1 class="visually-hidden">'), 'home keeps its h1 for screen readers');
     assert.strictEqual(home.split('<body>')[1].split('Where reasoning meets the real world.').length - 1, 1, 'tagline shown once on the home page');
 
@@ -210,7 +210,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.ok(p1.includes('<link rel="icon" type="image/png" sizes="32x32" href="../../../brand/favicon-32.png">'));
     assert.ok(p1.includes('Owen Corpening · Austin, Texas') && !p1.includes('Corpening, PE'), 'sign-off in footer');
     assert.strictEqual(p1.split('<body>')[1].split('Where reasoning meets the real world.').length - 1, 1, 'tagline in the article footer');
-    assert.ok(!p1.includes('cornerstone.jpg'), 'hero only on the home page');
+    assert.ok(!p1.includes('brand/cornerstone'), 'hero only on the home page');
 
     const essay = read(out, 'writing/vectors/essay/index.html');
     assert.ok(essay.includes('<a href="../">Vectors</a>') && essay.includes('LinkedIn'));
