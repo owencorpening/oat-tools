@@ -326,6 +326,44 @@ PRODUCTS.update({
 })
 
 
+# --- Dec 20: Draftsman, endorsed (it was a standalone product until then) ---
+import os as _os
+from brandlib import BRASS as _BRASS, BRASS_DEEP as _BRASS_DEEP, BRASS_PALE as _BRASS_PALE
+
+_D = open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'draftsman-D-outline.txt')).read()
+
+
+def draftsman_glyph(face):
+    # The raised D of the type block, Source Serif 4 Bold outline (same as
+    # the Nov 27 Draftsman icon: 74 units tall, baseline 92).
+    gx0, gx1, gh = 31, 644, 657
+    s = 74 / gh
+    tx = 64 - (gx0 + gx1) / 2 * s
+    return (f'<path d="{_D}" transform="translate({tx:.2f} 92) '
+            f'scale({s:.5f} {-s:.5f})" fill="{INK}"/>')
+
+
+PRODUCTS.update({
+    'draftsman': dict(
+        name='Draftsman',
+        line='Publishing assistant your AI drives.',
+        endorsed=True, url='github.com/owencorpening/Draftsman',
+        face=BRASS_LIGHT, lip=_BRASS, outline_light=_BRASS_DEEP, outline_dark=_BRASS_PALE,
+        accent_on_dark=BRASS_LIGHT, accent_on_light=_BRASS_DEEP,
+        glyph=draftsman_glyph,
+        brass_once=False,
+        rules=['The three-quarter type block with its shadow is hero art, for 256 px and up.',
+               'Draftsman is the one all-brass icon; the D is always ink.'],
+        swatches=[('Brass light', BRASS_LIGHT, 'Icon face; accent on dark'),
+                  ('Brass', _BRASS, 'Icon lip'),
+                  ('Brass deep', _BRASS_DEEP, 'Accent text on light; light-mode outline'),
+                  ('Brass pale', _BRASS_PALE, 'Dark-mode outline; block top'),
+                  ('Ink', INK, 'The D; text on light'),
+                  ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],
+    ),
+})
+
+
 # --- standalone products, kept outside this repo (see brandlib.private) ------
 from brandlib import private as _private
 

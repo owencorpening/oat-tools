@@ -42,6 +42,7 @@ PLATFORMS = {
     'reaper-react-bridge': COMMON + ['web-favicons'],
     'reaper-insert-lyrics': COMMON,
     'skillsinator': COMMON + ['vscode', 'vscode-view'],
+    'draftsman': COMMON + ['web-favicons', 'vscode', 'google-oauth', 'avatar'],
 }
 
 WHY = {
@@ -60,6 +61,9 @@ WHY = {
     'reaper-insert-lyrics': 'A single REAPER Lua script: GitHub and link-preview cards only.',
     'skillsinator': 'VS Code extension (Marketplace and Open VSX publishing is next): the 128 px '
                     'Marketplace / Open VSX icon and a monochrome view icon for its Activity Bar view.',
+    'draftsman': 'Local MCP tool server for VS Code and Claude Code, with a home page and a Google '
+                 'sign-in (brand verification is a release blocker): Marketplace / Open VSX icon, '
+                 'site favicons, the OAuth consent-screen logo, and a square for directory listings.',
 }
 
 if private():   # standalone products, kept outside this repo

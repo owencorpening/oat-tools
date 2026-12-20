@@ -363,7 +363,8 @@ LINEUP = [('OAT', 'Masterbrand', None)] + (_private().LINEUP if _private() else 
           ('Fallacy Detector', 'An OAT tool', 'fallacy-detector'),
           ('REAPER React Bridge', 'An OAT tool', 'reaper-react-bridge'),
           ('REAPER Insert Lyrics', 'An OAT tool', 'reaper-insert-lyrics'),
-          ('Skillsinator', 'An OAT tool', 'skillsinator')]
+          ('Skillsinator', 'An OAT tool', 'skillsinator'),
+          ('Draftsman', 'An OAT tool', 'draftsman')]
 
 
 def lineup(root, cornerstone, out):

@@ -45,6 +45,11 @@ Optional extras:
 3. Add its platforms to `PLATFORMS` and the reason to `WHY` in `assets.py`.
 4. Build the kit as above and look at every file before copying any of it.
 
+Draftsman has no hero builder: its 3D type block predates `heroes.py`, so the
+generator reads it from the kit's own `icon-hero/draftsman-icon-large.svg`.
+Skip `heroes.py` for it, and start from a BRANDDIR that already holds
+`draftsman/icon-hero/` (it's in `oat-assets/brand/draftsman/`).
+
 ## Standalone products
 
 Products that stand alone carry no OAT branding, so their entries are kept
