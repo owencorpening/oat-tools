@@ -117,6 +117,24 @@ else
   note "No failed job left a log, so the fixer won't revert anything on this run."
 fi
 
+# OSes the fixer only reports on, per repo: the repo's Actions variable
+# CI_FIXER_REPORT_ONLY_OS, e.g. "windows,macos" (gh variable set -R OWNER/REPO). For a repo
+# that has just started testing on an OS, until its failures there are
+# understood. If every failed job that ran is on one of them, diagnose only:
+# never fix or revert. A failure on any other OS gets the usual treatment.
+# In the workflow it comes from the vars context; run locally, from the API.
+HOLD_OS=${CI_FIXER_REPORT_ONLY_OS:-$(gh api "repos/$REPO/actions/variables/CI_FIXER_REPORT_ONLY_OS" -q .value 2>/dev/null || true)}
+HOLD_OS=$(printf '%s' "$HOLD_OS" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9,' ',' | sed 's/^,*//; s/,*$//')
+if [ -n "$HOLD_OS" ]; then
+  # A job's OS, from its runner labels (windows-latest, macos-14...) or, failing that, its name.
+  ON_HELD="((([.labels[]?] + [.name]) | map(ascii_downcase) | join(\" \")) as \$t | (\"$HOLD_OS\" | split(\",\") | any(. as \$o | \$t | test(\$o))))"
+  OTHER_FAILED=$(jq -r "[$FAILED | select($RAN) | select($ON_HELD | not) | .name] | join(\", \")" "$CTX/jobs.json")
+  if [ -z "$OTHER_FAILED" ]; then
+    note "Diagnose only: every failed job ($RAN_FAILED) is on an OS this repo's fixer only reports on ($HOLD_OS, from the CI_FIXER_REPORT_ONLY_OS variable). Nothing is fixed or reverted."
+    out mode diagnose; exit 0
+  fi
+fi
+
 # The fixer's own commits carry a "CI-fixer:" trailer.
 MSG=$(git log -1 --format=%B "$SHA" 2>/dev/null || true)
 FIXER=$(printf '%s\n' "$MSG" | sed -n 's/^CI-fixer: *//p' | head -1)

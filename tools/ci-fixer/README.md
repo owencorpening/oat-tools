@@ -32,6 +32,13 @@ verified fix. Either way, open an issue saying what happened.
      **diagnose** (not a regression: a service, a token, a flaky test)
    - commits by a person since: **fix**, with those commits as suspects
    - the failing commit is the fixer's own fix: **revert-fix**
+   - every failed job that ran is on an OS listed in the repo's Actions
+     variable `CI_FIXER_REPORT_ONLY_OS` (comma-separated, e.g.
+     `windows,macos`; matched against the job's runner labels and name):
+     **diagnose**. For a repo that has just started testing on an OS: the
+     fixer reports those failures but never fixes or reverts them. Set it
+     with `gh variable set CI_FIXER_REPORT_ONLY_OS -R OWNER/REPO -b windows,macos`;
+     delete it to let the fixer act on them.
 2. **Claude Code** runs on the runner with only the Claude token: no GitHub
    token and no push credentials. In fix mode it reproduces the failure, makes
    the smallest fix, re-runs the failing commands until they pass and writes
