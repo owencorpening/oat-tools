@@ -358,7 +358,7 @@ const DRAFTSMAN_BODY = `<div class="about">
 </ul>
 <p>Your AI app suggests each change and you accept it or not. Every change can be undone.</p>
 <h2>How it runs</h2>
-<p>Draftsman is a local MCP server: it runs on your own computer, inside AI apps such as VS Code, Claude Code, Claude Desktop or Cursor. It calls no AI model of its own and has no server of its own. It sends nothing to me.</p>
+<p>Draftsman is a local MCP server: it runs on your own computer, inside the AI app you use. It works in the Claude desktop app and in coding tools like Claude Code, Codex, Copilot and Grok Build (formerly Cursor). ChatGPT's app can't run it yet. So far it has been tried by hand in Claude Code. It calls no AI model of its own and has no server of its own. It sends nothing to me.</p>
 <h2>Google sign-in</h2>
 <p>Signing in to Google is optional. You need it to work on a Google Doc, and to link table images to sheets; markdown and Word files need no sign-in. To open a Doc, you pick it in Google's own file picker, and Draftsman can open only the Docs you pick there. It asks for one permission, which covers only the Docs you pick and the files it creates, and nothing else in your Drive.</p>
 <p><a href="privacy/">Privacy policy</a> · <a href="${DRAFTSMAN_REPO}">Source code (MIT)</a> · <a href="${DRAFTSMAN_ISSUES}">Contact</a></p>
