@@ -89,30 +89,6 @@ def riffkit(p):
     return sc
 
 
-def image_attribution_logger(p):
-    sc = Scene()
-    m = pmat(p)
-    W, H, b = 228, 180, 22
-    # the photo, set back inside the frame
-    photo_z = 14
-    sc.box((b - 2, b - 2, photo_z), (W - 2 * b + 4, H - 2 * b + 4, 14), LIME_M)
-    pw, ph = W - 2 * b, H - 2 * b
-    pl = front(b, H - b, photo_z)
-    sc.decal(f'M8,{ph} L{pw * 0.30},{ph * 0.36} L{pw * 0.50},{ph * 0.66} '
-             f'L{pw * 0.64},{ph * 0.48} L{pw - 8},{ph} Z', pl, p['face'])
-    sc.decal(f'M{pw * 0.78 - 15},{ph * 0.28} A15,15 0 1 0 {pw * 0.78 + 15},{ph * 0.28} '
-             f'A15,15 0 1 0 {pw * 0.78 - 15},{ph * 0.28} Z', pl, p['face'])
-    frame = (f'M10,0 H{W - 10} Q{W},0 {W},10 V{H - 10} Q{W},{H} {W - 10},{H} H10 Q0,{H} 0,{H - 10} V10 Q0,0 10,0 Z '
-             f'M{b},{b} V{H - b} H{W - b} V{b} Z')
-    sc.extrude(frame, front(0, H, 0), BACK, 40, m)
-    # brass credit tag pinned over the lower-right corner, standing proud
-    tag = 'M78,70 H104 Q108,70 108,74 V90 Q108,94 104,94 H78 L70,82 Z M82,79.4 A2.6,2.6 0 1 0 82,84.6 A2.6,2.6 0 1 0 82,79.4 Z'
-    r = rot2(-20, 92, 82)
-    k = 3.0
-    tf = lambda u, v: ((r(u, v)[0] - 92) * k + W - 30, (r(u, v)[1] - 82) * k + H - 34)
-    sc.extrude(xf(tag, tf), front(0, H, -2), FWD, 10, BRASS_M)
-    return sc
-
 
 def cheatsheets(p):
     sc = Scene()
@@ -277,10 +253,37 @@ def skillsinator(p):
     return sc
 
 
+def creditline(p):
+    sc = Scene()
+    m = pmat(p)
+    k = 2.6
+    top = (98 - 14) * k
+    tf = lambda u, v: ((u - 22) * k, (v - 14) * k)
+    pl = front(0, top, 0)
+    # the C: a thick open ring with round ends, like the icon's stroke
+    cx, cy, R, r = 64.5, 50, 32, 18
+    import math
+    a = math.atan2(-20, 15)
+    def pt(rad, ang):
+        return cx + rad * math.cos(ang), cy + rad * math.sin(ang)
+    (ox1, oy1), (ox2, oy2) = pt(R, a), pt(R, -a)
+    (ix1, iy1), (ix2, iy2) = pt(r, a), pt(r, -a)
+    cap = (R - r) / 2
+    c = (f'M{ox1:.2f},{oy1:.2f} A{R},{R} 0 1 0 {ox2:.2f},{oy2:.2f} '
+         f'A{cap},{cap} 0 0 0 {ix2:.2f},{iy2:.2f} '
+         f'A{r},{r} 0 1 1 {ix1:.2f},{iy1:.2f} '
+         f'A{cap},{cap} 0 0 0 {ox1:.2f},{oy1:.2f} Z')
+    sc.extrude(xf(c, tf), pl, BACK, 40, m)
+    # the brass credit line underneath, standing a little proud
+    bar = 'M30,86 H98 Q102,86 102,90 Q102,94 98,94 H30 Q26,94 26,90 Q26,86 30,86 Z'
+    sc.extrude(xf(bar, tf), front(0, top, -6), BACK, 20, BRASS_M)
+    return sc
+
+
 BUILDERS = {
     'search-grid': search_grid,
     'riffkit': riffkit,
-    'image-attribution-logger': image_attribution_logger,
+    'creditline': creditline,
     'cheatsheets': cheatsheets,
     'citation-capture': citation_capture,
     'fallacy-detector': fallacy_detector,
@@ -357,7 +360,7 @@ def social_hero(key, root):
 
 LINEUP = [('OAT', 'Masterbrand', None)] + (_private().LINEUP if _private() else []) + [
           ('Search Grid', 'An OAT tool', 'search-grid'), ('riffkit', 'An OAT tool', 'riffkit'),
-          ('Image Attribution Logger', 'An OAT tool', 'image-attribution-logger'),
+          ('CreditLine', 'An OAT tool', 'creditline'),
           ('Cheatsheets', 'An OAT tool', 'cheatsheets'),
           ('Citation Capture', 'An OAT tool', 'citation-capture'),
           ('Fallacy Detector', 'An OAT tool', 'fallacy-detector'),

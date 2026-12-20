@@ -12,7 +12,7 @@ from products import PRODUCTS
 from gen import placed_icon
 
 PUBLIC = [('Search Grid', 'search-grid'), ('riffkit', 'riffkit'),
-          ('Image Attribution Logger', 'image-attribution-logger'), ('Cheatsheets', 'cheatsheets'),
+          ('CreditLine', 'creditline'), ('Cheatsheets', 'cheatsheets'),
           ('Citation Capture', 'citation-capture'), ('Fallacy Detector', 'fallacy-detector'),
           ('REAPER React Bridge', 'reaper-react-bridge'), ('REAPER Insert Lyrics', 'reaper-insert-lyrics'),
           ('Skillsinator', 'skillsinator')]

@@ -50,15 +50,6 @@ def riffkit_glyph(face):
     return ''.join(out)
 
 
-def image_logger_glyph(face):
-    # A photo with a credit tag pinned to its corner.
-    return (f'<rect x="22" y="24" width="76" height="60" rx="6" fill="{LIMESTONE}"/>'
-            f'<polygon points="28,78 50,50 64,66 74,56 92,78" fill="{face}"/>'
-            f'<circle cx="80" cy="40" r="7" fill="{face}"/>'
-            f'<g transform="rotate(-20 92 82)">'
-            f'<path d="M78,70 H104 Q108,70 108,74 V90 Q108,94 104,94 H78 L70,82 Z" fill="{face}"/>'
-            f'<path d="M81,74 H101 Q103,74 103,76 V88 Q103,90 101,90 H81 L75,82 Z" fill="{BRASS_LIGHT}"/>'
-            f'<circle cx="82" cy="82" r="2.6" fill="{face}"/></g>')
 
 
 
@@ -93,29 +84,14 @@ PRODUCTS.update({
                   ('Ink', INK, 'Text on light; dark backgrounds'),
                   ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],
     ),
-    'image-attribution-logger': dict(
-        name='Image Attribution Logger',
-        line="Log an image's source and credit to your own Google Sheet in one click.",
-        endorsed=True, url='github.com/owencorpening/image-capture',
-        face='#3F6B4A', lip='#2D4E36', outline_light='#233D2A', outline_dark='#A9CDB2',
-        accent_on_dark='#A9CDB2', accent_on_light='#3F6B4A',
-        glyph=image_logger_glyph,
-        rules=['Repo name is image-capture; the product name is Image Attribution Logger.'],
-        swatches=[('Sage', '#3F6B4A', 'Icon face; accent on light'),
-                  ('Sage deep', '#2D4E36', 'Icon lip'),
-                  ('Sage light', '#A9CDB2', 'Accent on dark; dark-mode outline'),
-                  ('Brass light', BRASS_LIGHT, 'The credit tag; one spot only'),
-                  ('Ink', INK, 'Text on light; dark backgrounds'),
-                  ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],
-    ),
     'creditline': dict(
         name='CreditLine', store='cws',
         line="Log any image's credit line to your own Google Sheet in one click.",
-        endorsed=True, url='github.com/owencorpening/image-capture',
+        endorsed=True, url='github.com/owencorpening/oat-creditline',
         face='#3F6B4A', lip='#2D4E36', outline_light='#233D2A', outline_dark='#A9CDB2',
         accent_on_dark='#A9CDB2', accent_on_light='#3F6B4A',
         glyph=creditline_glyph,
-        rules=['Repo name is image-capture; the product name is CreditLine (formerly Image Attribution Logger). One word, capital C and L.'],
+        rules=['Repo name is oat-creditline; the product name is CreditLine (formerly Image Attribution Logger). One word, capital C and L.'],
         swatches=[('Sage', '#3F6B4A', 'Icon face; accent on light'),
                   ('Sage deep', '#2D4E36', 'Icon lip'),
                   ('Sage light', '#A9CDB2', 'Accent on dark; dark-mode outline'),
@@ -126,11 +102,11 @@ PRODUCTS.update({
     'creditline-neon': dict(
         name='CreditLine', store='cws',
         line="Log any image's credit line to your own Google Sheet in one click.",
-        endorsed=True, url='github.com/owencorpening/image-capture',
+        endorsed=True, url='github.com/owencorpening/oat-creditline',
         face='#2BDB82', lip='#16A353', outline_light='#6EF3A6', outline_dark='#6EF3A6',
         accent_on_dark='#6EF3A6', accent_on_light='#16A353',
         glyph=creditline_glyph,
-        rules=['Repo name is image-capture; the product name is CreditLine (formerly Image Attribution Logger). One word, capital C and L.'],
+        rules=['Repo name is oat-creditline; the product name is CreditLine (formerly Image Attribution Logger). One word, capital C and L.'],
         swatches=[('Sage', '#3F6B4A', 'Icon face; accent on light'),
                   ('Sage deep', '#2D4E36', 'Icon lip'),
                   ('Sage light', '#A9CDB2', 'Accent on dark; dark-mode outline'),

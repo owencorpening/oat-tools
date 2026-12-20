@@ -11,7 +11,7 @@ from heroes import _cut_group, _hero_inner, render
 from brandlib import private
 
 KEYS = (private().ORDER if private() else []) + [
-        'search-grid', 'riffkit', 'image-attribution-logger',
+        'search-grid', 'riffkit', 'creditline',
         'cheatsheets', 'citation-capture', 'fallacy-detector', 'reaper-react-bridge',
         'reaper-insert-lyrics', 'skillsinator', 'draftsman']
 
