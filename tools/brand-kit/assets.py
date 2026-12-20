@@ -35,7 +35,7 @@ COMMON = ['github', 'og']
 PLATFORMS = {
     'search-grid': COMMON + ['chrome'],
     'riffkit': COMMON + ['linux', 'windows', 'web-favicons', 'web-app'],
-    'image-attribution-logger': COMMON,
+    'creditline': COMMON + ['chrome'],
     'cheatsheets': COMMON + ['vscode', 'vscode-view'],
     'citation-capture': COMMON,
     'fallacy-detector': COMMON,
@@ -50,8 +50,8 @@ WHY = {
                    'icon (96 px art in 128), the small promo tile and the marquee.',
     'riffkit': 'Linux desktop tool (Windows build in progress) whose phone remote is a web page: '
                'freedesktop hicolor icons, a Windows .ico, and favicons and app icons for the remote.',
-    'image-attribution-logger': 'A bookmarklet plus Apps Script: bookmarklets carry no icon, so only '
-                                'the GitHub and link-preview cards.',
+    'creditline': 'Chrome extension (plus a bookmarklet, which carries no icon): the four extension '
+                  'icons, the store icon (96 px art in 128), the small promo tile and the marquee.',
     'cheatsheets': 'VS Code extension (Marketplace publishing is next): the 128 px Marketplace / Open '
                    'VSX icon and a monochrome view icon for its sidebar.',
     'citation-capture': 'Docs only so far (Apps Script planned): GitHub and link-preview cards. '
