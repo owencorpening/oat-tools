@@ -334,6 +334,8 @@ def snow_setup(S):
     top = S['top']
     noise = ndimage.gaussian_filter(rng.standard_normal((H, W)).astype(np.float32), 3)
     noise /= noise.std()
+    lumps = ndimage.gaussian_filter(rng.standard_normal((H, W)).astype(np.float32), 9)
+    lumps /= lumps.std()
     thick = np.maximum(top, ndimage.shift(top, (-4, 0), order=0))
     thick = ndimage.binary_closing(thick > 0.5, iterations=2).astype(np.float32)
     cap = np.clip(ndimage.gaussian_filter(thick, 1.2) * 1.4 + 0.12 * noise * thick, 0, 1)
@@ -349,11 +351,18 @@ def snow_setup(S):
     # tint the cast shadow on the snow blue
     im = im + (S['sa'] * S['floor'][..., 0] * (S['body'][..., 3] < 0.5))[..., None] * \
         np.array([-0.06, -0.02, 0.05], np.float32)
-    im = im * (1 - cap[..., None]) + SNOW * (0.92 + 0.05 * noise[..., None].clip(-1, 1)) * cap[..., None]
+    # Shade the snow with the face it lies on (its normal's light), so a curved
+    # top keeps its curve; flat tops are one shade and come out as before.
+    body_lum = (S['body'][..., :3] * np.array([0.299, 0.587, 0.114], np.float32)).sum(-1)
+    on = cap > 0.05
+    ref = float(np.median(body_lum[on])) if on.any() else 0.5
+    form = np.clip(1 + 0.6 * (body_lum - ref), 0.82, 1.08) * on + (1 - on)
+    snow_tex = 0.93 + 0.025 * noise.clip(-1, 1) + 0.03 * lumps.clip(-1.5, 1.5)
+    im = im * (1 - cap[..., None]) + SNOW * (snow_tex * form)[..., None] * cap[..., None]
     # keep the brass detail showing through a thin dusting
     im = im * (1 - S['brass'][..., None] * cap[..., None] * 0.35) + \
         S['body'][..., :3] * (S['brass'][..., None] * cap[..., None] * 0.35)
-    return dict(im=im,
+    return dict(im=im, cap=cap,
                 bloom=ndimage.gaussian_filter(S['brass_soft'], 16),
                 far=flakes(700, (0.9, 1.6), (0.35, 0.65), 21, (1,), (6, 18)),
                 mid=flakes(260, (1.8, 2.8), (0.55, 0.85), 22, (1,), (12, 30)),
@@ -367,6 +376,8 @@ def snow_frame(S, X, phase):
     # dusk sky light from above, a touch brighter at the top of the wall
     t = (yy / H)[..., None]
     base = base * (1.10 - 0.16 * t)
+    cap = X['cap'][..., None]
+    base = base * (1 - 0.45 * cap) + im * np.array([0.86, 0.91, 1.0], np.float32) * 0.92 * (0.45 * cap)
     once = 1.0 if S['brass_once'] else 0.45
     warm = 0.92 + 0.08 * math.sin(2 * math.pi * phase)
     out = base + S['brass_soft'][..., None] * S['body'][..., :3] * 0.55 * warm * once
