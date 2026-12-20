@@ -44,8 +44,9 @@ const SIGN_OFF = 'Owen Corpening · Austin, Texas';
 const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
 // image-attribution-logger-icon.png from oat-creditline's extension/icons/icon128.png,
-// fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'product-row-light.png', 'product-row-dark.png'];
+// fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page,
+// draftsman-icon.png from oat-assets' brand/draftsman/icon/draftsman-icon-128.png.
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'product-row-light.png', 'product-row-dark.png'];
 // Link-preview images (og:image). Every page gets the default unless it has
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
@@ -158,6 +159,10 @@ const FREE_TOOLS = [
   { name: 'CreditLine', short: 'CreditLine', href: 'https://github.com/owencorpening/oat-creditline', icon: 'brand/image-attribution-logger-icon.png',
     note: 'Coming soon to the Chrome Web Store · free on GitHub now · CreditLine is a seamless, zero-friction tool that automates image compliance for content creation.',
     formerly: 'Image Attribution Logger' },
+  // Endorsed OAT tool since 2026-12-20; 1.0 due 2027-01-12, as the product row says.
+  // Its page is the home page of its Google sign-in (see DRAFTSMAN_REPO below).
+  { name: 'Draftsman', short: 'Draftsman', href: 'tools/draftsman/', local: true, icon: 'brand/draftsman-icon.png',
+    note: 'Coming January 12 · free and open source, on GitHub · A publishing assistant your AI drives: it finds, licenses and credits images, turns tables into figures, styles pull quotes and builds a carousel, in markdown, Word or Google Docs.' },
   // Wording: oat-standards product-inventory.md (added 2026-11-22 at Owen's request).
   { name: 'Cheatsheets', short: 'Cheatsheets', href: 'tools/cheatsheets/', local: true, icon: 'brand/cheatsheets-icon.png',
     note: 'Free VS Code extension, on the VS Code Marketplace and Open VSX · Shows your own Markdown and HTML cheatsheets in the secondary sidebar.' },

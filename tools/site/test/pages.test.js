@@ -125,7 +125,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/cornerstone/')).sort(),
       loadCornerstone().files.map((f) => `brand/cornerstone/${f}`).sort(), 'every cornerstone variant copied, seasons.json not');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/') && !f.startsWith('brand/cornerstone/')).sort(),
-      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cheatsheets-og.png', 'brand/citation-capture-og.png', 'brand/fallacy-detector-icon.png', 'brand/fallacy-detector-og.png', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/product-row-dark.png', 'brand/product-row-light.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png', 'brand/search-grid-og.png'],
+      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cheatsheets-og.png', 'brand/citation-capture-og.png', 'brand/draftsman-icon.png', 'brand/fallacy-detector-icon.png', 'brand/fallacy-detector-og.png', 'brand/favicon-32.png', 'brand/image-attribution-logger-icon.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/product-row-dark.png', 'brand/product-row-light.png', 'brand/riffkit-icon.png', 'brand/search-grid-icon.png', 'brand/search-grid-og.png'],
       'brand files copied from the repo, not downloaded');
 
     // Carousel short links: /wN/ forwards to water Part N with the campaign tag, no counter, not in the sitemap.
@@ -173,7 +173,8 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.ok(dm.includes('<link rel="canonical" href="https://owencorpening.github.io/oat-web/tools/draftsman/">'));
     const dmPrivacy = read(out, 'tools/draftsman/privacy/index.html');
     assert.ok(dmPrivacy.includes('auth/drive.file') && dmPrivacy.includes('Limited Use requirements'), 'names the scope and the Limited Use statement');
-    assert.ok(!read(out, 'tools/index.html').includes('draftsman'), 'not listed as a free tool yet');
+    // Listed as a free tool since it became an endorsed OAT tool (2026-12-20), linking its own page.
+    assert.ok(read(out, 'tools/index.html').includes('<a href="../tools/draftsman/">Draftsman</a>'), 'listed as a free tool, linking its page');
     const writing = read(out, 'writing/index.html');
     assert.ok(writing.indexOf('Water Resilience') < writing.indexOf('Vectors'), 'series in order, vectors last');
     assert.ok(writing.includes('href="water/"') && writing.includes('href="vectors/"'));
@@ -798,7 +799,7 @@ test('OAT home has three doors; every page has the menu; sections get breadcrumb
   const doors = home.split('<div class="doors">')[1];
   assert.ok(doors, 'home has the doors list');
   assert.ok(doors.includes('<a href="writing/">Writing</a><p>Water Resilience and Vectors · 3 articles</p>'), doors);
-  assert.ok(doors.includes('<a href="tools/">Free tools</a><p>Search Grid, Riffkit, CreditLine, Cheatsheets, Offprint and Fallacy Detector · 6 tools</p>'));
+  assert.ok(doors.includes('<a href="tools/">Free tools</a><p>Search Grid, Riffkit, CreditLine, Draftsman, Cheatsheets, Offprint and Fallacy Detector · 7 tools</p>'));
   assert.ok(doors.includes('<a href="products/">Products</a><p>Coming soon</p>'));
   assert.ok(!home.includes('class="crumbs"'), 'no breadcrumbs on the OAT home');
   assert.ok(home.includes('<a class="home" href="./">'), 'logo links to the OAT home');
