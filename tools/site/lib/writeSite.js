@@ -43,10 +43,10 @@ const SIGN_OFF = 'Owen Corpening · Austin, Texas';
 // resized and committed here so the build makes no outside request for them.
 const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
-// image-attribution-logger-icon.png from oat-creditline's extension/icons/icon128.png,
+// creditline-icon.png from oat-assets' brand/creditline/icon/creditline-icon-128.png,
 // fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page,
 // draftsman-icon.png from oat-assets' brand/draftsman/icon/draftsman-icon-128.png.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'image-attribution-logger-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'product-row-light.png', 'product-row-dark.png'];
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'creditline-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'product-row-light.png', 'product-row-dark.png'];
 // Link-preview images (og:image). Every page gets the default unless it has
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
@@ -156,7 +156,7 @@ const FREE_TOOLS = [
   { name: 'Riffkit', short: 'Riffkit', href: 'https://github.com/owencorpening/riffkit', icon: 'brand/riffkit-icon.png',
     note: 'Coming soon · free beta on GitHub now · Turn any song into a practice project: stems you can mute, lyrics on your TV, your phone as the remote. Also splits live concerts into songs.' },
   // Renamed from Image Attribution Logger (2026-12-11); repo renamed to oat-creditline (2026-12-15); icon file unchanged.
-  { name: 'CreditLine', short: 'CreditLine', href: 'https://github.com/owencorpening/oat-creditline', icon: 'brand/image-attribution-logger-icon.png',
+  { name: 'CreditLine', short: 'CreditLine', href: 'https://github.com/owencorpening/oat-creditline', icon: 'brand/creditline-icon.png',
     note: 'Coming soon to the Chrome Web Store · free on GitHub now · CreditLine is a seamless, zero-friction tool that automates image compliance for content creation.',
     formerly: 'Image Attribution Logger' },
   // Endorsed OAT tool since 2026-12-20; 1.0 due 2027-01-12, as the product row says.
