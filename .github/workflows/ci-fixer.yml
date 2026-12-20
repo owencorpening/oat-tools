@@ -95,6 +95,10 @@ jobs:
 
       - name: Triage
         id: triage
+        # The caller repo's own variable (vars is the caller's here): OSes
+        # whose failures the fixer only reports on. See triage.sh.
+        env:
+          CI_FIXER_REPORT_ONLY_OS: ${{ vars.CI_FIXER_REPORT_ONLY_OS }}
         run: bash "$TOOLS/tools/ci-fixer/triage.sh"
 
       - name: Show triage
