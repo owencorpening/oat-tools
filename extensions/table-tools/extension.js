@@ -623,6 +623,9 @@ function generateQuoteDescriptor(text) {
     .join('');
 }
 
+// Shown bottom right on every pull quote image: Owen's own site (was the Substack address).
+const PULLQUOTE_WATERMARK = 'owensappliedthinking.com';
+
 function renderPullquoteHtml(text) {
   return `<!DOCTYPE html>
 <html><head><meta charset="UTF-8">
@@ -673,7 +676,7 @@ function renderPullquoteHtml(text) {
 <body>
 <div class="pullquote-frame">
   <p class="quote-text">${escapeHtml(text)}</p>
-  <div class="watermark">owencorpening.substack.com</div>
+  <div class="watermark">${PULLQUOTE_WATERMARK}</div>
 </div>
 </body></html>`;
 }
