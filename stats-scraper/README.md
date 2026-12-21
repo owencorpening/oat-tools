@@ -407,7 +407,10 @@ the Ghost Tracker Web App's read-only stats endpoint
 The endpoint answers counts only: accounts, paying, new and active senders,
 tracked emails, opens, and Apple's automatic fetches counted apart (never
 called opens), for the last 7 days, the 7 before, 30 days and all time, plus
-30 daily rows in Chicago days. The tile shows opens in the last 7 days.
+30 daily rows in Chicago days. The tile shows opens in the last 7 days. A
+second tile, **Ghost Tracker sign-ups**, shows new accounts in the last 7 days
+with accounts, paying (the Web App's own count) and Stripe's paying customers
+this week; it opens the same panel.
 
 Nothing about it is in this repo: the URL is `gas_url` in
 `~/dev/ghost-tracker/config.json`, and the token is
@@ -465,9 +468,45 @@ for today (from local midnight) and for the last 7 days, and
 `GET /stats/campaigns` (utm_campaign) for the last 7 days. It writes
 `~/oat-data/stats/goatcounter-refs.json`. Reddit (reddit.com, old.reddit.com,
 other `*.reddit.com`, redd.it) and Hacker News (news.ycombinator.com) are added
-up by name for the site tile ("Reddit N · HN N today"). The site panel's
-Details show the top 10 for each window, the full referrer table and the
-campaign counts.
+up by name for the site tile ("Reddit N · HN N today"), and so is LinkedIn
+(linkedin.com, `*.linkedin.com`, lnkd.in, the Android app's
+com.linkedin.android). The site panel's Details show the top 10 for each
+window, the full referrer table and the campaign counts.
+
+The **Site pages & sources** tile (it opens the site panel) shows visitors
+from LinkedIn in the last 7 days: LinkedIn referrers plus visitors on
+LinkedIn-tagged links, the utm_campaign values `linkedin`, `linkedin-*` and
+`featured` (`linkedin_campaign()` in `goatcounter_refs.py`). Under that: the
+top 3 pages over the last 7 complete exported days (the same window as the
+site tile, from the daily export), the top 3 referrers other than direct, and
+the LinkedIn campaigns. The site panel's Details add the top 10 pages for
+that week.
+
+## Jobs in flight
+
+The **Jobs in flight** tile and panel follow a few pieces of work across
+their repos. The job list is a small file on this machine, not in this
+public repo, edited by hand: `~/oat-data/stats/jobs.json`.
+
+```json
+{"jobs": [
+  {"name": "Draftsman 1.0", "repos": ["draftsman"], "since": "2026-12-21", "due": "2027-01-12"},
+  {"name": "CNG Part 3 graphics", "repos": ["site-content", "site-images"], "since": "2026-12-21",
+   "match": ["part 3", "part-3"]}
+]}
+```
+
+`since` (Central days) is when PRs start counting as merged for the job;
+`due` adds a days-left count, red on the tile inside 7 days while PRs or
+board items are open; `match` keeps only PRs whose title or branch names one
+of the words, for a repo shared with other work; `"done": true` hides a job.
+At each rebuild `jobs_progress.py` reads each repo's PRs with
+`gh api repos/<owner>/<repo>/pulls?state=all` (one call per repo, the local gh
+login) and caches the answers in `~/oat-data/stats/jobs-prs.json`, so a build
+where gh can't answer shows the last good list, marked cached. For each job:
+PRs waiting on a merge (drafts apart), PRs merged since `since`, and its open
+items on the OAT Project board (the Work list). The tile's number is the PRs
+waiting on a merge.
 
 ## Tile time spans
 
@@ -727,6 +766,7 @@ after 0.0.40. Since this runs a globally installed binary rather than
 | `kit_stats.py` | Hourly newsletter subscriber counts from Kit's API v4 (see [Newsletter (Kit)](#newsletter-kit)) |
 | `vscode_stats.py` | Daily OAT Cheatsheets downloads (and Marketplace installs) from the VS Code Marketplace and Open VSX (see [VS Code extension](#vs-code-extension-oat-cheatsheets)) |
 | `fallacy_stats.py` | Fallacy Detector: the demo Worker's `/stats` hourly and PyPI daily (see [Fallacy Detector](#fallacy-detector)) |
+| `jobs_progress.py` | Jobs in flight: each job's PRs from GitHub, through gh at each rebuild (see [Jobs in flight](#jobs-in-flight)) |
 | `linkedin_exports.py` | Moves LinkedIn exports from Downloads into `~/oat-data/stats/linkedin/` and reads them for the dashboard (see [LinkedIn exports](#linkedin-exports)) |
 | `testdata/` | Saved store answers the tests parse |
 | `tests/test_dashboard_page.py` | Builds the dashboard from fixtures in a temp dir and runs `node --check` on its inline script (needs node). All tests: `python3 -m unittest discover` |

@@ -54,8 +54,16 @@ class Group(unittest.TestCase):
             self.assertEqual(gr.group(n), "reddit", n)
         for n in ("news.ycombinator.com", "Hacker News"):
             self.assertEqual(gr.group(n), "hn", n)
-        for n in ("notreddit.com", "ycombinator.com", "Google", "", None):
+        for n in ("linkedin.com", "www.linkedin.com", "com.linkedin.android", "lnkd.in", "LinkedIn"):
+            self.assertEqual(gr.group(n), "linkedin", n)
+        for n in ("notreddit.com", "ycombinator.com", "Google", "notlinkedin.com", "", None):
             self.assertIsNone(gr.group(n), n)
+
+    def test_linkedin_campaigns(self):
+        for n in ("linkedin", "LinkedIn", "linkedin-profile", "featured"):
+            self.assertTrue(gr.linkedin_campaign(n), n)
+        for n in ("substack", "linkedinx", "x", "", None):
+            self.assertFalse(gr.linkedin_campaign(n), n)
 
     def test_windows_start_at_local_midnight(self):
         t, w, e = gr.windows(NOW, CENTRAL)
@@ -91,8 +99,8 @@ class Pull(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual([c[0] for c in calls], ["/stats/toprefs", "/stats/toprefs", "/stats/campaigns"])
         d = self.saved()
-        self.assertEqual(d["today"]["groups"], {"reddit": 7, "hn": 3})
-        self.assertEqual(d["week"]["groups"], {"reddit": 7, "hn": 3})
+        self.assertEqual(d["today"]["groups"], {"reddit": 7, "hn": 3, "linkedin": 0})
+        self.assertEqual(d["week"]["groups"], {"reddit": 7, "hn": 3, "linkedin": 0})
         self.assertEqual(d["week"]["refs"][0], {"name": "Google", "count": 7})
         self.assertIn({"name": "(direct)", "count": 4}, d["today"]["refs"])
         self.assertEqual(d["campaigns"], [{"name": "hn-launch", "count": 2}])

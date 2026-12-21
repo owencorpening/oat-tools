@@ -10,13 +10,17 @@ this machine's local midnight (Central for the site), like GoatCounter's days.
 GoatCounter names a visit with no referrer "" (direct); it's shown as
 "(direct)". Counts are visitors, not pageviews.
 
-Reddit (reddit.com, old.reddit.com, any *.reddit.com, redd.it) and Hacker
-News (news.ycombinator.com, GoatCounter's "Hacker News") are added up under
-those names, for the site tile's "Reddit N · HN N today".
+Reddit (reddit.com, old.reddit.com, any *.reddit.com, redd.it), Hacker
+News (news.ycombinator.com, GoatCounter's "Hacker News") and LinkedIn
+(linkedin.com, any *.linkedin.com, lnkd.in, the Android app's
+com.linkedin.android, GoatCounter's "LinkedIn") are
+added up under those names, for the site tile's "Reddit N · HN N today" and
+the Pages & sources tile. linkedin_campaign() says which utm_campaign values
+are LinkedIn's (oat-standards standards/utm-campaign-tags.md).
 
 Writes ~/oat-data/stats/goatcounter-refs.json (override with --out):
   {"fetched": "<UTC ISO>", "status": "ok" | "no-key" | "error",
-   "today": {"from": "<UTC ISO>", "refs": [{"name", "count"}, ...], "groups": {"reddit": N, "hn": N}},
+   "today": {"from": "<UTC ISO>", "refs": [{"name", "count"}, ...], "groups": {"reddit": N, "hn": N, "linkedin": N}},
    "week":  {"from": "<UTC ISO>", "refs": [...], "groups": {...}},
    "campaigns": [{"name", "count"}, ...],    # last 7 days
    "error": "...", "errorAt": "...", "noKeySince": "..."}
@@ -85,14 +89,30 @@ def get(key, path, params, attempts=3):
 
 
 def group(name):
-    """'reddit', 'hn' or None for a GoatCounter referrer name."""
+    """'reddit', 'hn', 'linkedin' or None for a GoatCounter referrer name."""
     n = (name or "").strip().lower()
     host = n.split("/", 1)[0]
+    if host.startswith("www."):
+        host = host[4:]
     if host in ("reddit", "redd.it") or host == "reddit.com" or host.endswith(".reddit.com"):
         return "reddit"
     if host == "news.ycombinator.com" or n in ("hacker news", "hackernews"):
         return "hn"
+    if (host in ("linkedin", "linkedin.com", "lnkd.in") or host.endswith(".linkedin.com")
+            or host.startswith("com.linkedin.")):   # the Android app (android-app://com.linkedin.android)
+        return "linkedin"
     return None
+
+
+# utm_campaign values that mean LinkedIn: "linkedin" (posts and carousels),
+# "linkedin-<place>" (linkedin-profile: the profile's website link), and
+# "featured" (the profile's Featured section, tagged Dec 17).
+LINKEDIN_CAMPAIGNS = ("featured",)
+
+
+def linkedin_campaign(name):
+    n = (name or "").strip().lower()
+    return n == "linkedin" or n.startswith("linkedin-") or n.startswith("linkedin_") or n in LINKEDIN_CAMPAIGNS
 
 
 def rows(resp, what):
@@ -104,7 +124,7 @@ def rows(resp, what):
 
 
 def groups(refs):
-    g = {"reddit": 0, "hn": 0}
+    g = {"reddit": 0, "hn": 0, "linkedin": 0}
     for r in refs:
         k = group(r["name"])
         if k:

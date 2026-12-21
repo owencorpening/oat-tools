@@ -125,8 +125,13 @@ def make_site_fixtures(home):
                          "FirstVisit": "1" if i == 0 else "0"})
     # A view at 23:30 Central on Dec 4 is 05:30 UTC on Dec 5: it belongs to Dec 4.
     rows.append({"Date": "2026-12-05T05:30:00Z", "Bot": "0", "Referrer": "", "Path": "/tools", "FirstVisit": "0"})
+    # Top pages over the last 7 complete days (Nov 28 to Dec 4): Dec 4's last
+    # 4 views are a titled page (the day totals stay the same).
+    cng = [r for r in rows if r["Date"].startswith("2026-12-04")][-4:]
+    for r in cng:
+        r.update(Path="/writing/cng/", Title="CNG series")
     data = home / "dev" / "oat-analytics" / "data"
-    write_csv(data / "pageviews.csv", ["Date", "Bot", "Referrer", "Path", "FirstVisit"], rows)
+    write_csv(data / "pageviews.csv", ["Date", "Bot", "Referrer", "Path", "Title", "FirstVisit"], rows)
     (data / "state.json").write_text(json.dumps({"last_run": "2026-12-05T19:19:00Z"}))
     (home / "oat-data" / "stats" / "goatcounter-recent.json").write_text(json.dumps(
         {"fetched": "2026-12-06T22:09:00Z", "status": "ok",
@@ -170,12 +175,28 @@ def make_site_fixtures(home):
     (logs / "failures.log").write_text("[2099-01-01T04:01:00-06:00] cws pull FAILED rc=1 - x.log\n")
     # Referrers, with a name that tries to close the data <script> early.
     refs = [{"name": "old.reddit.com", "count": 5}, {"name": "news.ycombinator.com", "count": 3},
-            {"name": EVIL_REF, "count": 1}]
+            {"name": "com.linkedin.android", "count": 2}, {"name": EVIL_REF, "count": 1}]
     (home / "oat-data" / "stats" / "goatcounter-refs.json").write_text(json.dumps(
         {"fetched": "2026-12-10T15:00:00Z", "status": "ok",
          "today": {"from": "2026-12-10T06:00:00Z", "refs": refs, "groups": {"reddit": 5, "hn": 3}},
          "week": {"from": "2026-12-04T06:00:00Z", "refs": refs, "groups": {"reddit": 5, "hn": 3}},
-         "campaigns": [{"name": "launch", "count": 2}]}))
+         "campaigns": [{"name": "launch", "count": 2}, {"name": "linkedin", "count": 4},
+                       {"name": "featured", "count": 1}]}))
+    # Jobs in flight: the list, and the PR cache the builder falls back to
+    # when gh can't answer (no token here). The Draftsman job's repo was never
+    # read, so it shows as such.
+    stats = home / "oat-data" / "stats"
+    (stats / "jobs.json").write_text(json.dumps({"jobs": [
+        {"name": "Dashboard", "repos": ["oat-tools"], "since": "2026-12-21"},
+        {"name": "Draftsman 1.0", "repos": ["draftsman"], "since": "2026-12-21", "due": "2027-01-12"},
+        {"name": "Old job", "repos": ["x"], "done": True}]}))
+    pr = lambda n, **k: {"number": n, "title": EVIL_REF if n == 3 else f"PR {n}", "url": f"https://github.com/owencorpening/oat-tools/pull/{n}",
+                         "state": "open", "draft": False, "branch": "b", "created": "2026-12-21T20:00:00Z",
+                         "merged": None, "closed": None, **k}
+    (stats / "jobs-prs.json").write_text(json.dumps({"repos": {"owencorpening/oat-tools": {
+        "fetched": "2026-12-22T15:00:00Z",
+        "prs": [pr(1), pr(2, draft=True), pr(3, state="closed", merged="2026-12-22T01:00:00Z"),
+                pr(4, state="closed", merged="2026-12-20T01:00:00Z")]}}}))
     # Work: gh has no token here, so the builder reads this cache: one item
     # whose issue is closed (maybe done), one untouched for weeks (stale).
     item = lambda n, status: {"status": status, "title": f"Item {n}", "repository": "owencorpening/oat-tools",
@@ -254,12 +275,16 @@ class DashboardPageScripts(unittest.TestCase):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         ch = data["changes"]
         self.assertEqual(ch["source"], "24h", "no baseline.json in the fixture home: compare with 24 h ago")
-        self.assertEqual(set(ch["tiles"]), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt"})
+        self.assertEqual(set(ch["tiles"]), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
+                                            "gtusers", "sources", "jobs"})
         self.assertEqual(ch["tiles"]["vscode"]["unit"], "count")
         saved = json.loads((Path(self.tmp.name) / "oat-data" / "stats" / "tile-values.json").read_text())
         self.assertEqual(saved["values"]["vscode"], 40 + 145)
         self.assertEqual(saved["values"]["money"], 500, "BMC's 500 cents, no Stripe key")
         self.assertEqual(saved["values"]["gt"], 4, "Ghost Tracker opens to date, Apple fetches left out")
+        self.assertEqual(saved["values"]["gtusers"], 3, "Ghost Tracker accounts")
+        self.assertEqual(saved["values"]["sources"], 2 + 4 + 1, "LinkedIn app referrer + linkedin and featured campaigns")
+        self.assertEqual(saved["values"]["jobs"], 1, "PRs merged since the job started")
         self.assertIn('id="markseen"', self.page)
 
     def test_referrer_names_cannot_end_the_data_block(self):
@@ -319,11 +344,14 @@ class DashboardPageScripts(unittest.TestCase):
         js = next(b for a, b, _ in self.scripts if "application/json" not in a)
         for el in ('id="summary"', 'id="openall"', 'id="closeall"', "details.more{"):
             self.assertIn(el, self.page)
-        cards = set(re.findall(r"card\(\{id:'([\w-]+)'", js)) | {"work"}
+        cards = set(re.findall(r"card\(\{id:'([\w-]+)'", js)) | {"work", "jobs"}
         tiles = set(re.findall(r"sumTile\(\{id:'([\w-]+)'", js))
         boxes = set(re.findall(r"moreBox\('([\w-]+)'", js)) | cards
-        self.assertEqual(cards, {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt"})
-        self.assertEqual(tiles, cards, "a panel without a summary tile, or a tile without a panel")
+        self.assertEqual(cards, {"work", "jobs", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt"})
+        # Extra tiles open another tile's panel (panel:'...').
+        extra = dict(re.findall(r"sumTile\(\{id:'([\w-]+)',panel:'([\w-]+)'", js))
+        self.assertEqual(extra, {"gtusers": "gt", "sources": "site"})
+        self.assertEqual(tiles - set(extra), cards, "a panel without a summary tile, or a tile without a panel")
         self.assertEqual(boxes, cards)
         self.assertIn("p-work", js)
         # each card() call names its panel, so its tile can find it
@@ -334,7 +362,8 @@ class DashboardPageScripts(unittest.TestCase):
     def test_tile_footers_schedule_and_last_pull(self):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         p = data["pulls"]
-        self.assertEqual(set(p), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt"})
+        self.assertEqual(set(p), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
+                                  "gtusers", "sources", "jobs"})
         # Wording comes from the timers in systemd/.
         self.assertEqual(p["kit"]["every"], "hourly")
         self.assertEqual(p["vscode"]["every"], "daily at 4:15 AM")
@@ -357,6 +386,31 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertIn("Get new export", js)
         self.assertIn("Pick Past 365 days, click Export, leave the file in Downloads.", js)
         self.assertIn("timeZone:'America/Chicago'", js)
+
+    def test_jobs_in_flight_from_the_list_and_cache(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        j = data["jobs"]
+        self.assertEqual([x["name"] for x in j["jobs"]], ["Dashboard", "Draftsman 1.0"], "done jobs are left off")
+        dash, dm = j["jobs"]
+        self.assertEqual(([r["number"] for r in dash["open"]], dash["waiting"], dash["drafts"]), ([1, 2], 1, 1))
+        self.assertEqual([r["number"] for r in dash["merged"]], [3], "PR 4 was merged before the job started")
+        self.assertEqual(dash["board"], 3, "Work's open items in oat-tools (1, 2 and 3; 4 is Done)")
+        self.assertTrue(j["cached"])
+        self.assertEqual((dm["never"], dm["due"]), (["owencorpening/draftsman"], "2027-01-12"))
+        self.assertEqual((j["waiting"], j["merged"]), (1, 1))
+        self.assertNotIn(EVIL_REF, self.page)
+        self.assertEqual(data["pulls"]["jobs"]["last"], "2026-12-22T15:00:00Z")
+
+    def test_pages_and_sources(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        tw = data["site"]["topWeek"]
+        self.assertEqual((tw["from"], tw["to"]), ("2026-11-28", "2026-12-04"))
+        self.assertEqual(tw["pages"], [{"label": "/", "title": "", "value": 2 + 4 + 2},
+                                       {"label": "/writing/cng/", "title": "CNG series", "value": 4},
+                                       {"label": "/tools", "title": "", "value": 1}])
+        lk = data["site"]["refs"]["linkedin"]
+        self.assertEqual((lk["refWeek"], lk["refToday"], lk["campaignsWeek"]), (2, 2, 5))
+        self.assertEqual([c["name"] for c in lk["campaigns"]], ["linkedin", "featured"])
 
     def test_every_inline_script_parses(self):
         failures = []
