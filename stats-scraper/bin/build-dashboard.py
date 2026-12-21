@@ -13,6 +13,9 @@ Reads (all local, all optional — a missing source renders as an empty panel):
   ~/oat-data/stats/fallacy/               Fallacy Detector Worker + PyPI (fallacy_stats.py)
   ~/oat-data/stats/kit.json               Newsletter subscribers from Kit (kit_stats.py)
   ~/oat-data/stats/ghost-tracker.json     Ghost Tracker usage counts (ghost_tracker_stats.py)
+  ~/oat-data/stats/goatcounter-refs.json  site referrers and utm_campaign counts (goatcounter_refs.py)
+  ~/oat-data/stats/jobs.json              jobs in flight, edited by hand (jobs_progress.py),
+                                          with their PRs read through gh at each build
   ~/.local/state/stats-scraper/logs/failures.log  failed weekly pulls
 
 Writes:
@@ -396,6 +399,8 @@ def load_site():
 
     by_day = defaultdict(int)
     by_path = defaultdict(int)
+    by_path_day = defaultdict(lambda: defaultdict(int))   # path -> local day -> pageviews
+    titles = {}
     visitors = 0
     fd_days = defaultdict(int)   # Fallacy Detector page views per local day
     fd_first = 0
@@ -406,6 +411,9 @@ def load_site():
             continue  # 2026-11-25 count.js check visit (oat-analytics README)
         by_day[local(r["Date"]).date().isoformat()] += 1
         by_path[r.get("Path", "")] += 1
+        by_path_day[r.get("Path", "")][local(r["Date"]).date().isoformat()] += 1
+        if r.get("Title"):
+            titles[r.get("Path", "")] = r["Title"]
         visitors += r.get("FirstVisit") == "1"
         if (r.get("Path") or "").split("?")[0].rstrip("/") + "/" == FD_PAGE:
             fd_days[local(r["Date"]).date().isoformat()] += 1
@@ -434,6 +442,15 @@ def load_site():
             d += timedelta(days=1)
     top = sorted(by_path.items(), key=lambda kv: kv[1], reverse=True)[:8]
     top = [{"label": k or "/", "value": v} for k, v in top]
+    # Top pages over the same 7 complete days as the site tile's headline.
+    top_week = None
+    if full_to and full_to >= start:
+        wk_from = max(start, full_to - timedelta(days=6)).isoformat()
+        wk = {p: sum(v for d, v in days.items() if wk_from <= d <= full_to.isoformat())
+              for p, days in by_path_day.items()}
+        rows_ = sorted(((p, v) for p, v in wk.items() if v), key=lambda kv: (-kv[1], kv[0]))[:10]
+        top_week = {"from": wk_from, "to": full_to.isoformat(),
+                    "pages": [{"label": p or "/", "title": titles.get(p) or "", "value": v} for p, v in rows_]}
     tiles = {"views": views, "visitors": visitors}
     # For the change glow with no "Mark seen" baseline: pageviews as of 24 h ago.
     cut = datetime.now(timezone.utc) - timedelta(hours=24)
@@ -444,7 +461,7 @@ def load_site():
     fd_page = {"views": sum(fd_days.values()), "firstVisits": fd_first,
                "week": sum(v for d, v in fd_days.items() if d >= fd_week_from), "weekFrom": fd_week_from,
                "coveredTo": covered_to.strftime("%Y-%m-%d %H:%M") if covered_to else None}
-    return {"trend": trend, "top": top, "tiles": tiles, "empty": views == 0,
+    return {"trend": trend, "top": top, "topWeek": top_week, "tiles": tiles, "empty": views == 0,
             "weekly": weekly,
             "fullTo": full_to.isoformat() if full_to else None,
             "partialDay": partial,
@@ -464,12 +481,22 @@ def load_live():
         return None
 
 def load_refs():
-    """Referrers and campaigns from goatcounter_refs.py (stats API, hourly)."""
+    """Referrers and campaigns from goatcounter_refs.py (stats API, hourly),
+    plus "linkedin": LinkedIn's share, counted here from the names so an older
+    file (from before the linkedin group) still gets it."""
     try:
         with open(GC_REFS) as f:
-            return json.load(f)
+            rf = json.load(f)
     except Exception:
         return None
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import goatcounter_refs as gr
+    if isinstance(rf, dict) and isinstance(rf.get("week"), dict):
+        ref = lambda k: sum(r.get("count") or 0 for r in (rf.get(k) or {}).get("refs") or [] if gr.group(r.get("name")) == "linkedin")
+        camps = [c for c in rf.get("campaigns") or [] if gr.linkedin_campaign(c.get("name"))]
+        rf["linkedin"] = {"refToday": ref("today"), "refWeek": ref("week"),
+                          "campaigns": camps, "campaignsWeek": sum(c.get("count") or 0 for c in camps)}
+    return rf
 
 def load_stripe():
     """Ghost Tracker revenue from stripe_stats.py. A missing file reads as
@@ -705,6 +732,22 @@ def load_work():
     return {"items": out, "cachedAt": cached_at, "flagsChecked": states is not None,
             "updated": None if cached_at else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
+def load_jobs(work):
+    """Jobs in flight (jobs_progress.py): each job's open and merged PRs, and
+    its open items on the OAT Project board (In progress and Next), from the
+    Work list already read."""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import jobs_progress
+    try:
+        j = jobs_progress.load()
+    except Exception as e:   # a broken job list must not blank the page
+        return {"jobs": [], "problem": f"couldn't read the jobs: {e}", "config": jobs_progress.CONFIG,
+                "cached": False, "fetched": None, "waiting": 0, "merged": 0}
+    for job in j["jobs"]:
+        names = {r.lower() for r in job["repos"]}
+        job["board"] = sum(1 for it in work.get("items") or [] if (it.get("repo") or "").lower() in names)
+    return j
+
 DATA = {
     "github": load_github(),
     "linkedin": None,
@@ -719,6 +762,7 @@ DATA = {
     "bmc": load_bmc(),
 }
 DATA["fallacy"] = load_fallacy(DATA["site"])
+DATA["jobs"] = load_jobs(DATA["work"])
 DATA["linkedin"], DATA["substack"] = load_stats()
 
 # Header timers. "last" = when the free sources (GitHub, live site counts,
@@ -781,6 +825,9 @@ TILE_SCHEDULE = {
     "work":     ("stats-hourly.timer", None),        # the hourly rebuild reads the Project
     "money":    ("stats-hourly.timer", None),        # stripe_stats.py, bmc_stats.py
     "gt":       ("stats-hourly.timer", None),        # ghost_tracker_stats.py
+    "gtusers":  ("stats-hourly.timer", None),        # ghost_tracker_stats.py (sign-ups)
+    "sources":  ("stats-hourly.timer", None),        # goatcounter_refs.py + the daily export
+    "jobs":     ("stats-hourly.timer", None),        # jobs_progress.py: gh at each rebuild
     "github":   ("stats-hourly.timer", None),        # github_traffic.py
     "linkedin": ("stats-hourly.timer", "Imports your downloaded exports"),  # linkedin_exports.py import
     "substack": ("stats-weekly-pull.timer", None),   # the weekly Claude pull
@@ -882,6 +929,10 @@ def tile_pulls():
     lasts = [l for l, _ in money]
     got["money"] = (None if None in lasts else min(lasts), max((f for _, f in money if f), default=None))
     got["gt"] = _fetched_file(GT_FILE)
+    got["gtusers"] = got["gt"]
+    got["sources"] = _fetched_file(GC_REFS)
+    jb = DATA["jobs"]
+    got["jobs"] = (jb.get("fetched"), _utc(datetime.now().isoformat()) if jb.get("cached") and jb.get("jobs") else None)
     gh_status = os.path.join(stats, "github-traffic-status.json")
     # Before github_traffic.py first writes its status file: the CSV's write time.
     got["github"] = _status_file(gh_status) if os.path.exists(gh_status) else (DATA["github"].get("updated"), None)
@@ -962,6 +1013,12 @@ def tile_values(D, now):
         put("gt", gto, tc.daily_points({d["day"]: d.get("opens") or 0 for d in t.get("daily") or []}, gto, SITE_TZ))
     else:
         put("gt", None)
+    u = (t.get("users") or {}) if t.get("allTime") else {}
+    put("gtusers", u.get("total") if u else None)
+    lk = ((D["site"].get("refs") or {}).get("linkedin")) or None
+    put("sources", (lk["refWeek"] + lk["campaignsWeek"]) if lk else None)
+    jb = D.get("jobs") or {}
+    put("jobs", jb.get("merged") if jb.get("jobs") else None)
     g = D["github"]
     gv = (g.get("tiles") or {}).get("views")
     put("github", gv, tc.daily_points({p["x"]: p["y"] for p in g.get("trend") or []}, gv, SITE_TZ) if gv is not None else None)
@@ -1108,6 +1165,12 @@ HTML = r"""<!doctype html>
   .stile .s2{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
   .stile .s2 b{color:var(--text);font-weight:650}
   .stile .sd{font-size:12px;color:var(--faint)}
+  /* A tile's short list (top pages, referrers, jobs): label left, number right. */
+  .stile .srows{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 8px;font-size:12px;color:var(--muted);
+    margin-top:3px;font-variant-numeric:tabular-nums}
+  .stile .srows .k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stile .srows .v{text-align:right;color:var(--text);font-weight:650;white-space:nowrap}
+  .stile .srows .h{grid-column:1 / -1;font-size:11px;color:var(--faint);margin-top:3px}
   .stile .sd .wpct{font-weight:650;color:var(--text)} .stile .sd .wpct.down{color:var(--p0)}
   .stile .sw{font-size:11px;font-weight:650;line-height:1.3;margin-top:2px}
   .stile .sw.red{color:var(--p0)} .stile .sw.amber{color:var(--p1)}
@@ -1178,6 +1241,15 @@ HTML = r"""<!doctype html>
   .wi .m{color:var(--faint);font-size:12px;white-space:nowrap;text-align:right}
   .wi .m .repo{color:var(--muted)} .wi .m .st{color:var(--brass);font-weight:600}
   .wi .m .due.late{color:var(--p0);font-weight:700}
+  /* Jobs in flight: one block per job, its PRs as rows. */
+  .job{border-top:1px solid var(--grid);padding-top:10px;margin-top:10px}
+  .job h3{margin:0;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+  .job h3 .jm{font-size:12px;font-weight:500;color:var(--muted)}
+  .job h3 .left{font-size:12px;font-weight:700;color:var(--brass)} .job h3 .left.late{color:var(--p0)}
+  .job .jl{font-size:12px;color:var(--faint);margin:6px 0 2px}
+  .job .wi .pri.open{color:var(--p1);background:color-mix(in srgb,var(--p1) 16%,transparent)}
+  .job .wi .pri.draft{color:var(--muted);background:var(--grid)}
+  .job .wi .pri.merged{color:var(--p3);background:color-mix(in srgb,var(--p3) 16%,transparent)}
   .tiles{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:14px}
   .tile .n{font-size:24px;font-weight:680;line-height:1.1;font-variant-numeric:tabular-nums}
   .tile .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
@@ -1279,6 +1351,7 @@ HTML = r"""<!doctype html>
 const DATA = JSON.parse(document.getElementById('data').textContent);
 const tip = document.getElementById('tip');
 const fmt = n => n.toLocaleString();
+const escH = x => String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shortDate = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? m[2]+'/'+m[3] : s; };
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const fmtDate = s => { const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? MON[+m[2]-1]+' '+(+m[3]) : s; };
@@ -1630,12 +1703,17 @@ function renderSummary(){
   box.classList.toggle('anychg',any);
   SUMMARY.forEach(s=>{
     const a=document.createElement('a'); a.className='stile'+(s.warn&&s.warn.level==='red'?' red':'');
-    a.href='#p-'+s.id; a.style.setProperty('--c',s.color);
+    const pid=s.panel||s.id;
+    a.href='#p-'+pid; a.style.setProperty('--c',s.color);
     a.title=`${s.name}: open the details`;
     let h=`<div class="sh"><span class="dot" style="background:${s.color}"></span><span class="nm">${s.name}</span></div>`;
     h+=`<div class="sn${s.level?' '+s.level:''}">${s.big==null?'—':s.big}</div><div class="sl">${s.label||''}</div>`;
     if(s.second) h+=`<div class="s2">${s.second}</div>`;
     if(s.third) h+=`<div class="s2">${s.third}</div>`;
+    // rows: [{k, v, title}] or [{h}]; k, h and title are plain text (page
+    // paths and referrer names come from the web), v is the tile's own HTML.
+    if(s.rows&&s.rows.length) h+='<div class="srows">'+s.rows.map(r=>r.h!=null?`<span class="h">${escH(r.h)}</span>`
+      :`<span class="k" title="${escH(r.title||r.k)}">${escH(r.k)}</span><span class="v">${r.v}</span>`).join('')+'</div>';
     if(s.delta) h+=`<div class="sd">${s.delta}</div>`;
     if(s.warn) h+=`<div class="sw ${s.warn.level}">${s.warn.level==='red'?'✗':'⚠'} ${s.warn.text}</div>`;
     const c=changeOf(s.id);
@@ -1648,11 +1726,11 @@ function renderSummary(){
       m.innerHTML=`<i class="${s.meter.level||''}" style="width:${Math.max(0,Math.min(100,s.meter.pct))}%"></i>`; a.appendChild(m); }
     const pf=pullFooter((DATA.pulls||{})[s.id]); if(pf) a.insertAdjacentHTML('beforeend',pf);
     a.addEventListener('click',e=>{
-      const p=document.getElementById('p-'+s.id); if(!p) return;
+      const p=document.getElementById('p-'+pid); if(!p) return;
       e.preventDefault();
       const d=p.querySelector('details.more'); if(d && !d.open) d.open=true;
       p.scrollIntoView({behavior:'smooth',block:'start'});
-      try{ history.replaceState(null,'','#p-'+s.id); }catch(err){}
+      try{ history.replaceState(null,'','#p-'+pid); }catch(err){}
     });
     box.appendChild(a);
   });
@@ -1667,10 +1745,92 @@ const C={github:getComputedStyle(document.documentElement).getPropertyValue('--g
          ovsx:getComputedStyle(document.documentElement).getPropertyValue('--ovsx').trim(),
          fd:getComputedStyle(document.documentElement).getPropertyValue('--fd').trim()};
 
-document.getElementById('sub').textContent=`Money · Ghost Tracker · GitHub · LinkedIn · Substack · Site · Newsletter · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
+document.getElementById('sub').textContent=`Jobs · Money · Ghost Tracker · GitHub · LinkedIn · Substack · Site · Newsletter · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
 const grid=document.getElementById('grid');
 
 grid.appendChild(workPanel(DATA.work||{items:[]}));
+
+// Jobs in flight (jobs_progress.py): for each job in ~/oat-data/stats/jobs.json,
+// the PRs waiting on a merge, the PRs merged since the job started, its open
+// items on the OAT board, and the days left when it has a due date.
+// Days left are counted when the page is opened, in Chicago time.
+function dueLeft(due){
+  if(!due) return null;
+  const [y,m,d]=due.split('-').map(Number);
+  const [ty,tm,td]=CT_KEY.format(new Date()).split('-').map(Number);
+  return Math.round((Date.UTC(y,m-1,d)-Date.UTC(ty,tm-1,td))/86400000);
+}
+function leftText(n){ return n==null?'':n<0?`${-n} day${n===-1?'':'s'} past due`:n===0?'due today':`${n} day${n===1?'':'s'} left`; }
+function jobsPanel(J){
+  const jobs=J.jobs||[];
+  const c=document.createElement('div'); c.className='card wide'; c.id='p-jobs';
+  const waiting=jobs.reduce((a,j)=>a+j.waiting,0), merged=jobs.reduce((a,j)=>a+j.merged.length,0);
+  c.innerHTML=`<h2><span class="dot" style="background:var(--brass)"></span>Jobs in flight</h2>`+
+    `<div class="meta">${jobs.length} job${jobs.length===1?'':'s'} from <code>~/oat-data/stats/jobs.json</code> · pull requests read from GitHub at each rebuild (hourly)</div>`;
+  if(J.fetched && !J.cached) c.appendChild(updatedLine(J.fetched, 'read at each rebuild (hourly)', 2));
+  if(J.cached && jobs.length) c.appendChild(warnLine(`gh couldn't reach GitHub for every repo at build time — showing the last good answer${J.fetched?' from '+new Date(J.fetched).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}):''}`));
+  if(J.problem) c.appendChild(warnLine(J.problem));
+  if(!jobs.length){
+    const e=document.createElement('div'); e.className='empty';
+    e.innerHTML='No jobs listed. Make <code>~/oat-data/stats/jobs.json</code> like this, then Refresh now:<pre>{"jobs": [{"name": "Draftsman 1.0", "repos": ["draftsman"], "since": "2026-12-21", "due": "2027-01-12"}]}</pre>See jobs_progress.py for every field.';
+    c.appendChild(e); return c;
+  }
+  c.appendChild(tiles([{l:'PRs waiting on your merge',v:fmt(waiting)},{l:'PRs merged since each job started',v:fmt(merged)}]));
+  const det=moreBox('jobs', 'merged PRs per job');
+  const prRow=(r,kind)=>{
+    const row=document.createElement('div'); row.className='wi';
+    const tag=document.createElement('span'); tag.className='pri '+kind;
+    tag.textContent=kind==='merged'?'merged':kind==='draft'?'draft':'open';
+    const a=document.createElement('a'); a.className='t'; a.href=r.url||'#'; a.target='_blank'; a.rel='noopener'; a.textContent=r.title;
+    const m=document.createElement('div'); m.className='m';
+    m.innerHTML=`<span class="repo">${escH(r.repo)} #${escH(r.number)}</span> · `+(kind==='merged'
+      ?`merged ${escH(ctWhen(r.merged))}`:(r.ageDays==null?'open':r.ageDays===0?'opened today':`open ${r.ageDays} day${r.ageDays===1?'':'s'}`));
+    row.appendChild(tag); row.appendChild(a); row.appendChild(m); return row;
+  };
+  jobs.forEach(j=>{
+    const head=(box)=>{
+      const b=document.createElement('div'); b.className='job';
+      const left=dueLeft(j.due);
+      b.innerHTML=`<h3>${escH(j.name)} <span class="jm">${j.repos.map(escH).join(', ')}${j.since?' · since '+escH(fmtDate(j.since)):''}${j.match&&j.match.length?' · PRs naming '+j.match.map(w=>'“'+escH(w)+'”').join(' or '):''}</span>`+
+        (j.due?` <span class="left${left!=null&&left<=7?' late':''}">${escH(leftText(left))} · ${escH(fmtDate(j.due))}</span>`:'')+'</h3>';
+      return b;
+    };
+    const b=head();
+    const sub=document.createElement('div'); sub.className='jl';
+    sub.textContent=`${j.waiting} waiting on your merge`+(j.drafts?` · ${j.drafts} draft${j.drafts===1?'':'s'}`:'')+
+      ` · ${j.merged.length} merged`+` · ${j.board} open on the board`+(j.never&&j.never.length?` · never read: ${j.never.join(', ')}`:'');
+    b.appendChild(sub);
+    const w=document.createElement('div'); w.className='work';
+    j.open.forEach(r=>w.appendChild(prRow(r, r.draft?'draft':'open')));
+    if(!j.open.length){ const e=document.createElement('div'); e.className='jl'; e.textContent='No open pull requests.'; w.appendChild(e); }
+    b.appendChild(w); c.appendChild(b);
+    if(j.merged.length){
+      const mb=head(); const mw=document.createElement('div'); mw.className='work';
+      j.merged.forEach(r=>mw.appendChild(prRow(r,'merged'))); mb.appendChild(mw); det.appendChild(mb);
+    }
+  });
+  if(det.children.length>1) c.appendChild(det);
+  return c;
+}
+grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
+(function(){
+  const J=DATA.jobs||{jobs:[]}, jobs=J.jobs||[];
+  const waiting=jobs.reduce((a,j)=>a+j.waiting,0), merged=jobs.reduce((a,j)=>a+j.merged.length,0);
+  const rows=jobs.map(j=>{ const left=dueLeft(j.due);
+    return {k:j.name, v:`${j.waiting} · ${j.merged.length}`+(j.due?` · ${left<0?'late':left+'d'}`:''),
+            title:`${j.name}: ${j.waiting} waiting on your merge, ${j.merged.length} merged`+(j.due?`, ${leftText(left)} (${fmtDate(j.due)})`:'')}; });
+  if(rows.length) rows.unshift({h:'job · waiting · merged · days left'});
+  const soon=jobs.filter(j=>j.due&&dueLeft(j.due)<=7&&(j.waiting||j.board));
+  let warn=null;
+  if(J.problem && !jobs.length) warn={level:'amber',text:'no job list yet'};
+  else if(soon.length) warn={level:'red',text:soon.map(j=>`${j.name}: ${leftText(dueLeft(j.due))}`).join(' · ')};
+  else if(J.cached && jobs.length) warn={level:'amber',text:'cached: gh unreachable'};
+  else if(J.problem) warn={level:'amber',text:'job list has skipped entries'};
+  sumTile({id:'jobs',name:'Jobs in flight',color:getComputedStyle(document.documentElement).getPropertyValue('--brass').trim(),
+    big:jobs.length?fmt(waiting):null,label:jobs.length?'PRs waiting on your merge':'no jobs listed',
+    second:jobs.length?`<b>${fmt(merged)}</b> merged since the jobs started · <b>${jobs.length}</b> job${jobs.length===1?'':'s'}`:null,
+    rows,warn});
+})();
 (function(){
   const w=DATA.work||{items:[]}, items=w.items||[], today=new Date().toISOString().slice(0,10);
   const prog=items.filter(i=>i.status==='In progress').length, late=items.filter(i=>i.target&&i.target<today).length;
@@ -1793,6 +1953,23 @@ grid.appendChild(workPanel(DATA.work||{items:[]}));
   grid.appendChild(card({id:'gt',name,color,meta,updated:upd,pre,hint:'opens per day, last 7 days, notes',
     tileDefs:tdefs, post:notes.map(n=>noteLine(n)), series,seriesLabelFmt:v=>fmt(v)+' opens',
     chartOpts:{baseline:'zero',area:true},chartLabel:'Opens per day (not Apple fetches) · last 30 days',top:null,after:tb}));
+})();
+
+// Ghost Tracker sign-ups: the same pull as the usage tile, the accounts side,
+// as its own tile because sign-ups and paying users are the launch's number.
+// Opens the Ghost Tracker panel.
+(function(){
+  const t=DATA.gt||{status:'no-token'}, color=getComputedStyle(document.documentElement).getPropertyValue('--gt').trim()||C.substack;
+  const name='Ghost Tracker sign-ups';
+  const warn=t.status==='no-token'?{level:'red',text:'no stats token'}:t.status==='error'?{level:'amber',text:'pull failed'}:null;
+  if(!t.allTime){ sumTile({id:'gtusers',panel:'gt',name,color,big:null,label:'no numbers yet',warn}); return; }
+  const u=t.users||{}, s=DATA.stripe||{};
+  const pay=s.week?` · Stripe: <b>${fmt(s.week.customers||0)}</b> paid this week`:'';
+  sumTile({id:'gtusers',panel:'gt',name,color,big:fmt(u.newLast7||0),
+    label:`new account${u.newLast7===1?'':'s'} · last 7 days`,
+    second:`<b>${fmt(u.total||0)}</b> account${u.total===1?'':'s'} · <b>${fmt(u.paying||0)}</b> paying`+pay,
+    third:`<b>${fmt(u.newLast30||0)}</b> new in 30 days · <b>${fmt(u.activeLast7||0)}</b> sent tracked mail this week`,
+    warn});
 })();
 
 const g=DATA.github, gt=g.tiles||{};
@@ -1918,6 +2095,9 @@ function refsBlock(rf){
   const g=k=>`Reddit <b>${fmt(rf[k].groups.reddit)}</b> · HN <b>${fmt(rf[k].groups.hn)}</b>`;
   const kv=document.createElement('div'); kv.className='kv';
   kv.innerHTML=`<span>Today</span><span>${g('today')}</span><span>Last 7 days</span><span>${g('week')}</span>`;
+  if(rf.linkedin){ const L=rf.linkedin;
+    kv.innerHTML+=`<span>LinkedIn · 7 days</span><span>referrer <b>${fmt(L.refWeek)}</b> (today <b>${fmt(L.refToday)}</b>) · tagged links <b>${fmt(L.campaignsWeek)}</b>`+
+      (L.campaigns.length?' ('+L.campaigns.map(c=>escH(c.name)+' '+fmt(c.count)).join(', ')+')':'')+'</span>'; }
   box.appendChild(kv);
   const cap=t=>{ const d=document.createElement('div'); d.className='clabel'; d.textContent=t; return d; };
   const top=a=>a.slice(0,10).map(r=>({label:r.name,value:r.count}));
@@ -1942,6 +2122,10 @@ function refsBlock(rf){
 }
 const siteExtra=document.createElement('div');
 siteExtra.appendChild(refsBlock(rf));
+if(st.topWeek){ const cl=document.createElement('div'); cl.className='clabel';
+  cl.textContent=`Top pages · ${fmtDate(st.topWeek.from)} to ${fmtDate(st.topWeek.to)}, the last 7 complete days · pageviews`;
+  siteExtra.appendChild(cl);
+  siteExtra.appendChild(topList(st.topWeek.pages.map(p=>({label:p.title?`${p.label} · ${p.title}`:p.label,value:p.value})),C.site)); }
 siteExtra.appendChild(weeklyBlock(st.weekly, C.site, 'pageviews, complete days', 'pageviews'));
 if(st.coveredTo) sPre.push(freshLine(`exported through ${fmtDate(st.coveredTo.slice(0,10))} ${st.coveredTo.slice(11)} Central`, daysAgo(st.coveredTo), 1));
 if(st.fromLocalClone) sPre.push(warnLine("couldn't fetch oat-analytics at build time — using the local clone, which may be behind"));
@@ -1972,6 +2156,36 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
     second:src,
     third:`<b>${fmt(st.tiles.views||0)}</b> since the reset`+(lvDays.length?` · <b>${fmt(lvDays[lvDays.length-1].visitors)}</b> visitors today`:''),
     delta:weekDeltaOr(w,'pageviews'),series:st.trend,warn}); }
+
+// Pages & sources: the site's top pages over the same 7 complete days as the
+// site tile (daily export), its top referrers over the last 7 days (hourly
+// stats API), and LinkedIn's share: visitors with a LinkedIn referrer plus
+// visitors on LinkedIn-tagged links (utm_campaign linkedin, linkedin-*,
+// featured). Opens the site panel.
+(function(){
+  const tw=st.topWeek, rf=st.refs, lk=rf&&rf.linkedin;
+  const rows=[];
+  if(tw&&tw.pages.length){
+    rows.push({h:`Top pages · ${fmtDate(tw.from)}–${fmtDate(tw.to)}`});
+    tw.pages.slice(0,3).forEach(p=>rows.push({k:p.label,v:fmt(p.value),title:(p.title?p.title+' — ':'')+p.label+': '+p.value+' pageviews'}));
+  }
+  if(rf&&rf.week){
+    const refs=rf.week.refs.filter(r=>r.name!=='(direct)').slice(0,3);
+    if(refs.length){ rows.push({h:'Top referrers · last 7 days'});
+      refs.forEach(r=>rows.push({k:r.name,v:fmt(r.count),title:`${r.name}: ${r.count} visitors`})); }
+  }
+  if(lk&&lk.campaigns.length){ rows.push({h:'LinkedIn-tagged links · last 7 days'});
+    lk.campaigns.slice(0,3).forEach(c=>rows.push({k:c.name,v:fmt(c.count),title:`utm_campaign=${c.name}: ${c.count} visitors`})); }
+  let warn=null;
+  if(!rf||rf.status==='no-key') warn={level:'amber',text:'referrers off: no API key'};
+  else if(rf.status==='error') warn={level:'amber',text:'referrers: last pull failed'};
+  else if(!tw) warn={level:'amber',text:'no complete exported day yet'};
+  const direct=rf&&rf.week?(rf.week.refs.find(r=>r.name==='(direct)')||{}).count||0:null;
+  sumTile({id:'sources',panel:'site',name:'Site pages & sources',color:C.site,
+    big:lk?fmt(lk.refWeek+lk.campaignsWeek):null,label:lk?'from LinkedIn · last 7 days (referrer + tagged links)':'no referrer pull yet',
+    second:lk?`referrer <b>${fmt(lk.refWeek)}</b> · tagged links <b>${fmt(lk.campaignsWeek)}</b>`+(direct!=null?` · direct <b>${fmt(direct)}</b>`:''):null,
+    rows,warn});
+})();
 
 // Newsletter (Kit): subscribers to the site's signup box (form 10310461).
 // A missing key is a red ✗, not a quiet gap: the hourly pull logs it too.
