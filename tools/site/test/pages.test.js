@@ -273,6 +273,44 @@ test('comments: on article pages only, after the newsletter box, with the Worker
   await assert.rejects(() => writeSite([], path.join(tmpDir('oat-pages-'), 'site'), { series: SERIES, comments: { api: comments.api, sitekey: '"><script>' } }), /bad Turnstile site key/);
 });
 
+test('life stories page: beside the Family series, linked from it, with a private note box and no phone or email', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  const comments = { api: 'https://oat-comments.example.workers.dev', sitekey: '1x00000000000000000000AA' };
+  const withFamily = new Map([...SERIES, ['family', { id: 'family', name: 'Family', description: 'Family history.', order: 4 }]]);
+  await writeSite([art('family', 'christmas-final', { title: 'The Christmas Final' }), art('water', 'part-01', { part: '01' })], out, { series: withFamily, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat', comments });
+  const rel = 'writing/family/life-stories/index.html';
+  const html = read(out, rel);
+  assert.ok(html.includes('<link rel="canonical" href="https://owensappliedthinking.com/writing/family/life-stories/">'));
+  assert.ok(read(out, 'sitemap.xml').includes('<loc>https://owensappliedthinking.com/writing/family/life-stories/</loc>'));
+  assert.ok(read(out, 'writing/family/index.html').includes('<a href="life-stories/">Here\'s how it works</a>'), 'the Family series page links to it');
+  assert.ok(!read(out, 'writing/water/index.html').includes('life-stories'), 'other series pages do not');
+  assert.ok(html.includes('<a href="../christmas-final/">The Christmas Final</a>') && html.includes('<a href="../">Family series</a>'), 'links to the published stories');
+  assert.ok(html.includes('$250') && html.includes('$700 to $1,200') && html.includes('$1,100 to $1,600'));
+  assert.ok(/<p class="sig-line">Owen Corpening, Buda, Texas<\/p>\n<\/main>/.test(html), 'ends "Owen Corpening, Buda, Texas"');
+  const text = html.replace(/<[^>]+>/g, ' ');
+  assert.ok(!/mailto:|tel:|@|\(\d{3}\)|\d{3}[-. ]\d{3}[-. ]\d{4}/.test(text), 'no phone number or email address');
+  assert.ok(!/gift/i.test(text), 'no gift certificates');
+  // The note box: the comments form in note mode, with no list of comments.
+  assert.ok(html.includes('data-mode="note"') && html.includes('data-slug="writing/family/life-stories"'));
+  assert.ok(!html.includes('comments-list'), 'notes are never listed');
+  assert.ok(/<input id="comments-email" name="email" type="email" maxlength="254" autocomplete="email" required>/.test(html));
+  assert.ok(/<script src="\.\.\/\.\.\/\.\.\/comments\.js\?v=[0-9a-f]{10}" defer><\/script>/.test(html));
+  const csp = policyOf(readWithPolicy(out, rel));
+  assert.ok(/connect-src [^;]*https:\/\/oat-comments\.example\.workers\.dev/.test(csp), csp);
+  const js = fs.readFileSync(path.join(out, 'comments.js'), 'utf8');
+  assert.ok(js.includes('if (list) {') && js.includes('Your note came to me alone'));
+  // Without comments switched on: no script, and the page says the box is off.
+  const off = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('family', 'christmas-final')], off, { series: withFamily });
+  const plain = read(off, rel);
+  assert.ok(!plain.includes('<script') && plain.includes('The note box isn'));
+  // No family series in the series file: no page. An article can't take its address.
+  const none = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], none, { series: SERIES });
+  assert.ok(!fs.existsSync(path.join(none, 'writing/family')));
+  await assert.rejects(() => writeSite([art('family', 'life-stories')], path.join(tmpDir('oat-pages-'), 'site'), { series: withFamily }), /life stories page's address/);
+});
+
 test('a custom domain writes CNAME and serves from the root', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });

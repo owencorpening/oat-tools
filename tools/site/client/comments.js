@@ -1,4 +1,6 @@
 // Comments on an article page (the site's one script besides the visitor counter; see the rule in README.md).
+// The same script runs the life stories page's "Write to me" box (data-mode="note"): no list of comments, an email
+// required, and a note goes to Owen alone, the same way a comment waits for his approval.
 // Reads the approved comments from the comments Worker and shows the form. Everything a commenter wrote is put on
 // the page with textContent, never as HTML, so tags and links show as typed. Turnstile (Cloudflare's bot check) is
 // loaded only when a visitor starts filling in the form, so a reader who doesn't comment never contacts Cloudflare.
@@ -9,6 +11,7 @@
   var api = box.getAttribute('data-api');
   var slug = box.getAttribute('data-slug');
   var sitekey = box.getAttribute('data-sitekey');
+  var note = box.getAttribute('data-mode') === 'note';
   var list = box.querySelector('.comments-list');
   var form = box.querySelector('form');
   var msg = box.querySelector('.comments-msg');
@@ -44,10 +47,12 @@
     list.appendChild(ol);
   }
 
-  fetch(api + '/comments?slug=' + encodeURIComponent(slug))
-    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(function (d) { show(d.comments || []); })
-    .catch(function () { list.textContent = ''; list.appendChild(el('p', 'comments-empty', 'Comments couldn’t be loaded just now.')); });
+  if (list) {
+    fetch(api + '/comments?slug=' + encodeURIComponent(slug))
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { show(d.comments || []); })
+      .catch(function () { list.textContent = ''; list.appendChild(el('p', 'comments-empty', 'Comments couldn’t be loaded just now.')); });
+  }
 
   // Turnstile, on first use of the form.
   var token = '', widgetId = null, loading = false;
@@ -81,14 +86,22 @@
     limit_hour: 'You’ve posted several comments in the last hour. Please try again later.',
     limit_day: 'You’ve posted a lot of comments today. Please try again tomorrow.'
   };
+  if (note) {
+    errors.body_missing = 'Please write a note.';
+    errors.body_too_long = 'Please keep your note to 2,000 characters.';
+    errors.limit_hour = 'You’ve sent several notes in the last hour. Please try again later.';
+    errors.limit_day = 'You’ve sent a lot of notes today. Please try again tomorrow.';
+  }
+  var failed = note ? 'Your note couldn’t be sent. Please try again.' : 'Your comment couldn’t be posted. Please try again.';
   function say(text, bad) { msg.textContent = text || ''; msg.className = 'comments-msg' + (bad ? ' bad' : ''); }
 
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
     loadCheck();
+    if (note && !form.elements.email.value.trim()) { say('Please add your email so I can write back.', true); return; }
     if (!token) { say(errors.turnstile_missing, true); return; }
     button.disabled = true;
-    say('Posting…');
+    say(note ? 'Sending…' : 'Posting…');
     fetch(api + '/comments', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -104,12 +117,12 @@
     }).then(function (res) {
       if (res.ok) {
         form.reset();
-        say('Thanks, your comment will appear once Owen approves it.');
+        say(note ? 'Thank you. Your note came to me alone, and I’ll write back by email.' : 'Thanks, your comment will appear once Owen approves it.');
       } else {
-        say(errors[res.d.error] || 'Your comment couldn’t be posted. Please try again.', true);
+        say(errors[res.d.error] || failed, true);
       }
     }).catch(function () {
-      say('Your comment couldn’t be posted. Please try again.', true);
+      say(failed, true);
     }).then(function () {
       button.disabled = false;
       token = '';
