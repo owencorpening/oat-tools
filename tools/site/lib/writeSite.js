@@ -102,6 +102,79 @@ function commentsSection(comments, slugPath) {
 </form>
 </section>`;
 }
+// The life stories page's "Write to me" box (Owen, 2026-12-22): the comments
+// form in note mode. A note goes to the comments Worker as a pending comment
+// on this page's slug, for Owen's eyes only on the Worker's /admin page. The
+// page never lists comments, so nothing a visitor sends is ever shown, even
+// if a note is approved by mistake. Email is required here so Owen can write
+// back; it is never shown either. No phone number or email of Owen's on the
+// page (Owen, 2026-12-17).
+function noteSection(comments, slugPath) {
+  return `<section class="comments note" id="comments" aria-labelledby="comments-h" data-mode="note" data-api="${escapeHtml(comments.api)}" data-slug="${escapeHtml(slugPath)}" data-sitekey="${escapeHtml(comments.sitekey)}">
+<h2 id="comments-h">Write to me</h2>
+<p>Tell me a little about who you'd like me to sit with, and leave your email so I can write back about a first talk. What you send here comes only to me. Nothing you write appears on this page.</p>
+<noscript><p class="comments-empty">This note box needs JavaScript turned on.</p></noscript>
+<form class="comments-form" hidden novalidate>
+<label for="comments-name">Your name</label>
+<input id="comments-name" name="name" maxlength="60" autocomplete="name" required>
+<label for="comments-email">Your email <span class="opt">(so I can write back; only I see it)</span></label>
+<input id="comments-email" name="email" type="email" maxlength="254" autocomplete="email" required>
+<label for="comments-body">Your note</label>
+<textarea id="comments-body" name="body" maxlength="2000" rows="6" required></textarea>
+<div class="comments-check"></div>
+<button type="submit">Send</button>
+<p class="comments-msg" role="status"></p>
+</form>
+</section>`;
+}
+// Life stories and family history (Owen, 2026-12-22): the service page that
+// sits beside the Family series, at /writing/family/life-stories/, linked from
+// the Family series page. Wording from Owen's offer Doc "Life stories and
+// family history" (2026-12-15, his edits to rev 22), written to the family.
+// His rules (2026-12-17): no phone number or email of his on the page, it ends
+// "Owen Corpening, Buda, Texas", no gift certificates, and it speaks to the
+// family, not the elder. The offer Doc's "sample biography on request" is
+// replaced by links to his published Family stories; no client's biography is
+// shown or linked. Written only when site/series.json has the family series.
+const LIFE_STORIES_SERIES = 'family';
+const LIFE_STORIES_SLUG = 'life-stories';
+const LIFE_STORIES_TITLE = 'Life stories and family history';
+const LIFE_STORIES_DESCRIPTION = 'I sit with your parent or grandparent, listen to the stories they want kept, and write their life story for your family. The first talk is free.';
+function lifeStoriesBody(stories) {
+  const samples = stories.length
+    ? `<p>If you'd like to see how I write about a family, the stories in my <a href="../">Family series</a> are the place to start: ${stories.map((a) => `<a href="../${a.slug}/">${escapeHtml(a.title)}</a>`).join(', ')}.</p>`
+    : '';
+  return `<div class="about">
+<h1>Your family's story, in their own words</h1>
+<p class="lede">I sit with your parent or grandparent, listen to the stories they want kept, and turn them into a written life story your family will keep for good. I can also get your family tree started on Ancestry and show you how to keep it growing, and find where your family lived and farmed on historic Texas maps.</p>
+<p><strong>Your loved one doesn't have to do any of the work, and doesn't travel anywhere.</strong> I come to them, and they just talk.</p>
+<h2>Three ways to start</h2>
+<p>Each package is priced per project, not by the hour.</p>
+<ul>
+<li><strong>Family tree start, $250.</strong> I set up the tree in your own Ancestry account, build the first generations with you, and show you how to keep going on your own. The Ancestry subscription and its extras, like newspaper archives, are paid by you directly.</li>
+<li><strong>Life story, $700 to $1,200, by number of visits.</strong> Three to six visits of two to four hours each, with good company and lunch along the way, while I record their stories, and a written biography of 15 to 25 pages, reviewed with your family before it's final.</li>
+<li><strong>Legacy, $1,100 to $1,600, by number of visits.</strong> The life story and the family tree together, with five bound printed copies.</li>
+</ul>
+<h2>Near or far</h2>
+<ul>
+<li><strong>Around Buda, Austin and San Marcos:</strong> I come to your loved one's home. Longer drives add a small travel fee, agreed up front.</li>
+<li><strong>Anywhere else:</strong> we talk by phone or video call, so your loved one still doesn't go anywhere. Prices are the same.</li>
+</ul>
+<h2>How it works</h2>
+<ol>
+<li>We talk first, at no charge and with no time limit, about who the story is for and what matters most.</li>
+<li>I visit at home and keep your loved one company for a few hours at a time, often over lunch. At their pace, and with their permission, I record our conversations.</li>
+<li>I write the draft, and your family reads it and asks for any changes.</li>
+<li>You get the final story as a digital copy and in print.</li>
+</ol>
+<h2>Who I am</h2>
+<p>I'm Owen Corpening, a fifth-generation Texan, a writer and a caregiver in the Buda and Austin area. I trained as a civil engineer and spent ten years at TxDOT, working with Texas maps old and new, and 33 years in software. These days I spend most of my time listening to the people I care for.</p>
+${samples}
+<h2>A family decision</h2>
+<p>A life story takes a few visits and the whole family's blessing, so the free first talk is open to everyone who wants a say. Nothing is decided until it feels right, and the visits can start whenever you like, even this week.</p>
+<p>It all stays private to your family: the visits, the recordings and the book or article. I share nothing with anyone you haven't chosen.</p>
+</div>`;
+}
 // Static pages that moved: old address -> new one. The old address gets a
 // plain HTML redirect page (no JavaScript), so links shared before keep working.
 const MOVED_STATIC = [['tools/citation-capture/', 'tools/sectionmark/']]; // renamed product, 2026-12-11
@@ -516,6 +589,9 @@ main>*:nth-child(3){animation-delay:.16s}
 .signup input:focus-visible,.signup button:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
 footer .signup{margin:0 0 1rem}
 .comments{margin:2.5rem 0 0;font:.95rem/1.55 system-ui,sans-serif;color:var(--ink)}
+.offer{margin:2rem 0 0;padding:1rem 1.1rem;border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:4px;background:var(--band);font:1rem/1.5 system-ui,sans-serif}
+.offer a{font-weight:600}
+.sig-line{margin:2rem 0 0;font-style:italic;color:var(--granite)}
 .comments h2{margin:0 0 .75rem;font:600 1.15rem/1.3 system-ui,sans-serif;color:var(--granite)}
 .comments-empty{color:var(--quiet);margin:0 0 1rem}
 .comments-items{list-style:none;margin:0 0 1.5rem;padding:0}
@@ -895,6 +971,7 @@ async function writeSite(articles, outDir, options = {}) {
   for (const a of articles) {
     if (!series.has(a.series)) problems.push(`${a.tag}: series "${a.series}" is not in site/series.json`);
     else if (RESERVED_IDS.has(a.series)) problems.push(`${a.tag}: series id "${a.series}" is taken by a site section; pick another`);
+    else if (a.series === LIFE_STORIES_SERIES && a.slug === LIFE_STORIES_SLUG) problems.push(`${a.tag}: slug "${LIFE_STORIES_SLUG}" is the life stories page's address; pick another`);
     else if (/^w\d+$/.test(a.series)) problems.push(`${a.tag}: series id "${a.series}" looks like a carousel short link (/wN/); pick another`);
   }
   if (problems.length) throw new GateError(problems);
@@ -997,7 +1074,26 @@ async function writeSite(articles, outDir, options = {}) {
       rootPrefix: '../../',
       current: 'writing',
       crumbs: [['OAT', '../../'], ['Writing', '../'], [s.name, null]],
-      body: `<h1>${escapeHtml(s.name)}</h1>\n<p class="meta">${escapeHtml(s.description)}</p>\n<ul class="list">\n${items}\n</ul>`
+      body: `<h1>${escapeHtml(s.name)}</h1>\n<p class="meta">${escapeHtml(s.description)}</p>\n<ul class="list">\n${items}\n</ul>${s.id === LIFE_STORIES_SERIES ? `\n<p class="offer">Would you like your own family's stories kept? I sit with a parent or grandparent and write their life story. <a href="${LIFE_STORIES_SLUG}/">Here's how it works</a>.</p>` : ''}`
+    }));
+  }
+
+  // Life stories and family history (see LIFE_STORIES_SERIES above).
+  if (series.has(LIFE_STORIES_SERIES)) {
+    const fam = series.get(LIFE_STORIES_SERIES);
+    const stories = bySeries.get(LIFE_STORIES_SERIES) || [];
+    const rel = `${WRITING}/${LIFE_STORIES_SERIES}/${LIFE_STORIES_SLUG}/`;
+    writeFile(outDir, `${rel}index.html`, sitePage({
+      title: `${LIFE_STORIES_TITLE} · ${SITE_NAME}`,
+      ogTitle: LIFE_STORIES_TITLE,
+      description: LIFE_STORIES_DESCRIPTION,
+      canonical: canonical(rel),
+      pixel: pixel(rel),
+      rootPrefix: '../../../',
+      current: 'writing',
+      crumbs: [['OAT', '../../../'], ['Writing', '../../'], ...(stories.length ? [[fam.name, '../']] : []), ['Life stories', null]],
+      body: `${lifeStoriesBody(stories)}\n${comments ? noteSection(comments, rel.replace(/\/$/, '')) : '<p class="comments-empty">The note box isn\'t switched on yet.</p>'}\n<p class="sig-line">Owen Corpening, Buda, Texas</p>`,
+      scripts: comments ? `<script src="../../../comments.js?v=${COMMENTS_JS_VERSION}" defer></script>\n` : ''
     }));
   }
 

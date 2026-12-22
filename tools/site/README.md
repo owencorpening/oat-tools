@@ -93,6 +93,18 @@ The site is OAT with three parts under it (2026-11-22):
   update the page when the beta version, platforms or timings there change.
   The hero, favicons and touch icon beside it, and its preview card
   (`brand/riffkit-og.png`), are copies from that repo's `brand/`.
+- Life stories (`/writing/family/life-stories/`, Owen, 2026-12-22): the page
+  for his life stories and family tree service, beside the Family series and
+  linked from the Family series page (a short box under the list). Wording
+  from his offer Doc "Life stories and family history" (2026-12-15), written
+  to the family. His rules: no phone number or email of his on the page, it
+  ends "Owen Corpening, Buda, Texas", no gift certificates. Its samples are
+  links to the published Family articles, listed automatically; no client's
+  biography. Written whenever `site/series.json` has the `family` series, even
+  with no family article published; an article can't take the slug
+  `life-stories` in that series. Its "Write to me" box is the comments form
+  in note mode (see the comments rule below). `LIFE_STORIES_*` and
+  `lifeStoriesBody()` in `lib/writeSite.js`.
 - Products (`/products/`): "Coming soon" until a product is ready.
 - About (`/about/`) and `404.html`.
 
@@ -259,6 +271,13 @@ script fails the build.
   visitor starts filling in the form. The page's policy adds the Worker to
   `connect-src` and Turnstile to `script-src` and `frame-src`. With either
   setting empty, article pages have no comments and no extra script.
+  The life stories page carries the same script and form in note mode
+  (`data-mode="note"`, 2026-12-22): it never lists comments, an email is
+  required, and a note is saved as a pending comment on the slug
+  `writing/family/life-stories`, for Owen to read on the Worker's `/admin`
+  page and reply to by email. Approving one shows it nowhere, since the page
+  never fetches the list; reject it once answered. With comments off, the page
+  says the note box isn't switched on and has no script.
 
 One more exception, of a different kind: **the Sectionmark bookmarklet
 page** (`/tools/sectionmark/`, first at `/tools/citation-capture/` 2026-12-07, for citation-capture issue #9)
