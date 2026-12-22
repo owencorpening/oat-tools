@@ -482,6 +482,15 @@ main>*:nth-child(3){animation-delay:.16s}
 .hero img,.hero video{display:block;width:100%;height:auto;aspect-ratio:2.15/1;object-fit:cover;object-position:center 45%}
 .hero .still{display:none}
 @media (prefers-reduced-motion:reduce){.hero video{display:none}.hero .still{display:block}}
+/* Home tagline under the cornerstone: rises in, a brass rule draws under it, then a slow sheen crosses the rule.
+   transform and opacity only, so nothing shifts; the reduced-motion rule above shows the finished state. */
+.tagline{margin:1rem 0 1.75rem;text-align:center;color:var(--granite);font:italic clamp(1.1rem,1rem + .9vw,1.5rem)/1.35 Georgia,"Times New Roman",serif}
+.tagline span{position:relative;display:inline-block;padding:0 .15em .45rem;animation:rise 1s ease-out .2s both}
+.tagline span::before,.tagline span::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:1px}
+.tagline span::before{background:linear-gradient(90deg,var(--brass),var(--brass-hi) 50%,var(--brass));transform-origin:left center;animation:rule 1.6s cubic-bezier(.2,.7,.2,1) .8s both}
+.tagline span::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent);background-size:30% 100%;background-repeat:no-repeat;opacity:0;animation:glint 9s ease-in-out 3s infinite}
+@keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes glint{0%{opacity:0;background-position:-40% 0}8%{opacity:1}30%{opacity:1;background-position:140% 0}38%,100%{opacity:0;background-position:140% 0}}
 .sig{display:block;color:var(--ink);font-style:italic;font-family:Georgia,"Times New Roman",serif}
 .about h2{font-size:1.15rem;margin:2rem 0 .5rem;padding-top:1rem;border-top:1px solid var(--line)}
 .about .list li p{display:block;overflow:visible}
@@ -945,7 +954,7 @@ async function writeSite(articles, outDir, options = {}) {
     canonical: canonical(''),
     pixel: pixel(''),
     rootPrefix: '',
-    body: `<h1 class="visually-hidden">${escapeHtml(SITE_NAME)}</h1>\n${cornerstone.heroHtml(corner.variants)}\n<p class="meta">${escapeHtml(TAGLINE)}</p>\n<div class="doors"><ul class="list">\n${doors}\n</ul></div>`
+    body: `<h1 class="visually-hidden">${escapeHtml(SITE_NAME)}</h1>\n${cornerstone.heroHtml(corner.variants)}\n<p class="tagline"><span>${escapeHtml(TAGLINE)}</span></p>\n<div class="doors"><ul class="list">\n${doors}\n</ul></div>`
   }));
 
   // Writing index: one card per series.
