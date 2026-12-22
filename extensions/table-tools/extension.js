@@ -10,6 +10,7 @@ const { estimateTableImageWidth } = require('./lib/tableImageWidth');
 const { findFigures, extractSheetUrl, computeRepairs } = require('./lib/figureRepair');
 const { parseBlockquotes } = require('./lib/parseBlockquotes');
 const { findQuoteRange } = require('./lib/findQuoteRange');
+const { escapeHtml, generateQuoteDescriptor, renderPullquoteHtml, pullquoteEmbed } = require('./lib/pullquoteCard');
 
 function activate(context) {
   context.subscriptions.push(
@@ -321,15 +322,6 @@ function getSetting(key, defaultValue) {
   return vscode.workspace.getConfiguration('oat').get(key, defaultValue);
 }
 
-function escapeHtml(s) {
-  return String(s)
-    .replace(/\\(.)/g, '$1')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 function renderOatHtml(headers, rows) {
   const ths = headers.map(h => `<th>${escapeHtml(h)}</th>`).join('');
   const trs = rows.map((row, i) => {
@@ -411,7 +403,7 @@ async function promotePullquote() {
       () => renderAndPushPng(renderPullquoteHtml(text), title, partNum.trim(), series.trim(), 900, '.pullquote-frame')
     );
 
-    const embed = `<figure>\n  <img class="oat-pullquote" src="${pngUrl}" width="600" alt="${escapeHtml(text)}">\n</figure>`;
+    const embed = pullquoteEmbed(pngUrl, text);
     const insertLine = findParagraphEndLine(editor.document, selection.end.line);
     const insertPos = editor.document.lineAt(insertLine).range.end;
 
@@ -551,7 +543,7 @@ async function promoteAllPullquotes() {
           const { pngUrl } = await renderAndPushPng(
             renderPullquoteHtml(quote.text), title, partNum.trim(), series.trim(), 900, '.pullquote-frame'
           );
-          const embed = `<figure>\n  <img class="oat-pullquote" src="${pngUrl}" width="600" alt="${escapeHtml(quote.text)}">\n</figure>`;
+          const embed = pullquoteEmbed(pngUrl, quote.text);
           replacements.push({ endLine: quote.endLine, embed });
         } catch (err) {
           vscode.window.showWarningMessage(`OAT: Pullquote ${i + 1} failed — ${err.message}`);
@@ -605,80 +597,6 @@ function cleanQuoteText(raw) {
     .replace(/^["'“‘]+|["'”’]+$/g, '')
     .replace(/\*\*?|__?/g, '')
     .trim();
-}
-
-function generateQuoteDescriptor(text) {
-  const words = text
-    .replace(/[^a-zA-Z0-9 ]/g, '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 6);
-  if (words.length === 0) return 'quote';
-  return words
-    .map((w, i) => i === 0
-      ? w.toLowerCase()
-      : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
-    )
-    .join('');
-}
-
-// Shown bottom right on every pull quote image: Owen's own site (was the Substack address).
-const PULLQUOTE_WATERMARK = 'owensappliedthinking.com';
-
-function renderPullquoteHtml(text) {
-  return `<!DOCTYPE html>
-<html><head><meta charset="UTF-8">
-<style>
-  body{margin:0;background:transparent;font-family:Arial,'Helvetica Neue',sans-serif;}
-  .pullquote-frame{
-    display:inline-block;
-    box-sizing:border-box;
-    background:#d2e8ee;
-    border-left:8px solid #005f73;
-    padding:10px 44px 8px 52px;
-    position:relative;
-    max-width:640px;
-  }
-  .quote-text{
-    font-size:24px;
-    font-style:italic;
-    color:#003366;
-    line-height:1.3;
-    margin:0;
-    text-align:center;
-  }
-  .quote-text::before{
-    content:'\\201C';
-    font-size:48px;
-    font-weight:bold;
-    color:#005f73;
-    font-family:Georgia,'Times New Roman',serif;
-    line-height:0;
-    vertical-align:-0.32em;
-    margin-right:4px;
-  }
-  .quote-text::after{
-    content:'\\201D';
-    font-size:20px;
-    font-weight:bold;
-    color:#005f73;
-    font-family:Georgia,'Times New Roman',serif;
-    margin-left:2px;
-  }
-  .watermark{
-    margin-top:4px;
-    text-align:right;
-    font-size:11px;
-    color:#5a7a8f;
-  }
-</style></head>
-<body>
-<div class="pullquote-frame">
-  <p class="quote-text">${escapeHtml(text)}</p>
-  <div class="watermark">${PULLQUOTE_WATERMARK}</div>
-</div>
-</body></html>`;
 }
 
 async function renderLocalPng(title, headers, rows, partNum, series, imageWidth) {
