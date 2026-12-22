@@ -573,14 +573,19 @@ function partLabel(part) {
   return part.charAt(0).toUpperCase() + part.slice(1);
 }
 
-// Numbered parts first in order, then the rest newest first.
-function seriesOrder(a, b) {
-  const na = /^\d+$/.test(a.part || '') ? Number(a.part) : null;
-  const nb = /^\d+$/.test(b.part || '') ? Number(b.part) : null;
-  if (na !== null && nb !== null) return na - nb;
-  if (na !== null) return -1;
-  if (nb !== null) return 1;
-  return b.published.localeCompare(a.published);
+// Numbered parts first in order, then the rest newest first, or oldest
+// first for a series whose site/series.json record says "sort": "oldest"
+// (Owen, 2026-12-22: the science pieces build on each other). The same order
+// drives the Previous / Next links on article pages.
+function seriesOrder(sort) {
+  return (a, b) => {
+    const na = /^\d+$/.test(a.part || '') ? Number(a.part) : null;
+    const nb = /^\d+$/.test(b.part || '') ? Number(b.part) : null;
+    if (na !== null && nb !== null) return na - nb;
+    if (na !== null) return -1;
+    if (nb !== null) return 1;
+    return sort === 'oldest' ? a.published.localeCompare(b.published) : b.published.localeCompare(a.published);
+  };
 }
 
 // footerTagline: false on the home page, which shows the tagline under the hero.
@@ -900,7 +905,7 @@ async function writeSite(articles, outDir, options = {}) {
     if (!bySeries.has(a.series)) bySeries.set(a.series, []);
     bySeries.get(a.series).push(a);
   }
-  for (const list of bySeries.values()) list.sort(seriesOrder);
+  for (const [id, list] of bySeries) list.sort(seriesOrder((series.get(id) || {}).sort));
   const shownSeries = [...bySeries.keys()]
     .map((id) => series.get(id))
     .sort((x, y) => x.order - y.order || x.name.localeCompare(y.name));

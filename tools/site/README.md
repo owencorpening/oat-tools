@@ -277,8 +277,15 @@ Series names, descriptions and order come from `site/series.json` in
 oat-content (read from `main`):
 
 ```json
-[{ "id": "water", "name": "Water Resilience", "description": "…", "order": 1 }]
+[{ "id": "water", "name": "Water Resilience", "description": "…", "order": 1, "sort": "oldest" }]
 ```
+
+`sort` is optional. A series page lists numbered parts first, in part order,
+then the articles with no part number newest first. `"sort": "oldest"` lists
+those oldest first instead, for a series whose pieces build on each other
+(science, water and CNG, since 2026-12-22). The same order sets each article's
+Previous and Next links. The home page and the Writing index don't list
+articles, so they're unaffected.
 
 ## The Vectors series (formerly "standalone")
 
