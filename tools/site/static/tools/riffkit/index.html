@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riffkit</title>
+<meta name="description" content="Free, open-source beta: turn any song into a REAPER practice project, with stems you can mute and timed lyrics for the TV. For small bands and church teams.">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root { color-scheme: light dark; --amp: #8B2E2A; --accent: #8B2E2A; --button: #8B2E2A; --button-deep: #64201D; --brass: #D9A93A;
+          --ink: #1E2226; --ground: #F4F1EA; --card: #fff; --line: #d8d2c4; --muted: #5c5f63; }
+  @media (prefers-color-scheme: dark) {
+    :root { --accent: #E8A39A; --ink: #F4F1EA; --ground: #1E2226; --card: #282d32; --line: #3d434a; --muted: #b3b6b9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px; }
+  a { color: var(--accent); }
+  a:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+  .up { margin: 0 0 20px; font-size: 14px; }
+  .top { display: flex; align-items: center; gap: 28px; margin: 0 0 32px; }
+  .top img { flex: none; width: 200px; height: 200px; }
+  h1, h2 { font-family: Georgia, "Source Serif 4", serif; font-weight: 600; line-height: 1.2; }
+  h1 { margin: 0 0 8px; font-size: 40px; color: var(--accent); }
+  h2 { margin: 36px 0 12px; font-size: 23px; }
+  h3 { margin: 0 0 4px; font-size: 16px; }
+  .lede { margin: 0 0 8px; font-size: 18px; }
+  .status { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
+  .links a { display: inline-block; padding: 9px 16px; border: 1px solid var(--accent); border-radius: 6px;
+             font-weight: 600; text-decoration: none; }
+  .links a.main { background: var(--button); border-color: var(--button); color: #fff; }
+  .links a.main:hover { background: var(--button-deep); }
+  .cards { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .cards li { padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+  .cards p { margin: 0; }
+  .beta { margin-left: 6px; padding: 1px 8px; border-radius: 10px; background: var(--brass); color: #1E2226;
+          font-size: 12px; font-weight: 600; vertical-align: 1px; }
+  @media (min-width: 620px) { .who { grid-template-columns: 1fr 1fr; } }
+  code { font: 14px/1.6 ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+  pre { margin: 0 0 12px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line);
+        border-left: 4px solid var(--amp); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); text-align: left; }
+  th { font-weight: 600; }
+  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  footer strong { color: var(--accent); letter-spacing: .04em; }
+  @media (max-width: 560px) {
+    .top { display: block; }
+    .top img { display: block; width: 140px; height: 140px; margin: 0 0 8px; }
+    h1 { font-size: 34px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="up"><a href="../">Free tools</a></p>
+  <div class="top">
+    <img src="riffkit-hero.svg" alt="" width="200" height="200">
+    <div>
+      <h1>Riffkit</h1>
+      <p class="lede">Turn any song into a practice project for your band: stems you can mute, and lyrics timed to the music.</p>
+      <p class="status">Free and open source (MIT) · Beta 0.1.0-beta.1 · Tested on Linux</p>
+      <p class="links"><a class="main" href="https://github.com/owencorpening/riffkit">Riffkit on GitHub</a><a href="https://github.com/owencorpening/riffkit/releases/tag/v0.1.0-beta.1">Beta release notes</a></p>
+    </div>
+  </div>
+
+  <h2>What it does</h2>
+  <ul class="cards">
+    <li><h3>Makes a REAPER project from a song</h3>
+      <p>Vocals, drums, bass and everything else (usually the guitar) each get their own track, with timed lyrics and the original mix alongside. Mute your part and play along. REAPER can slow the song down without changing its pitch, and loop the hard bit.</p></li>
+    <li><h3>Puts the lyrics on your TV</h3>
+      <p>Open the karaoke page on a TV or second screen and the words follow the song. A phone on the same Wi-Fi is the remote.</p></li>
+    <li><h3>Splits a concert into songs <span class="beta">Beta</span></h3>
+      <p>Give it a whole concert recording and it cuts one file per song, by the pauses, by your setlist, or by times you mark yourself. Check the cuts: setlist mode is close, not perfect.</p></li>
+  </ul>
+
+  <h2>Who it's for</h2>
+  <ul class="cards who">
+    <li><h3>Small bands</h3>
+      <p>Learn a setlist with one project per song, so each player can mute their own part. Split a recording of last weekend's gig into songs to review.</p></li>
+    <li><h3>Church teams</h3>
+      <p>Get a few new songs ready before the service: a part for each player to learn, and the words on the room TV at rehearsal.</p></li>
+  </ul>
+
+  <h2>Install</h2>
+  <p>You need Python 3.10 or newer, ffmpeg, <a href="https://pipx.pypa.io/">pipx</a>, and <a href="https://www.reaper.fm/download.php">REAPER</a> to open the projects. REAPER is a separate program, free to evaluate for 60 days.</p>
+  <pre><code>pipx install git+https://github.com/owencorpening/riffkit --pip-args="--index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple"</code></pre>
+  <p>Then run <code>riffkit doctor</code>, which checks your computer and gives a fix for anything missing. The <a href="https://github.com/owencorpening/riffkit#quick-start">quick start</a> covers the first song, the TV and phone setup, and the install lines for a Mac or an NVIDIA graphics card.</p>
+
+  <h2>What to expect</h2>
+  <table>
+    <tr><th scope="row">Linux</th><td>Tested</td></tr>
+    <tr><th scope="row">Windows</th><td>In progress</td></tr>
+    <tr><th scope="row">macOS</th><td>Untested</td></tr>
+  </table>
+  <ul>
+    <li><strong>About 11 minutes per song.</strong> That's a 4-minute song, stems and lyrics, on a low-power laptop processor with no graphics card. The first run also downloads the models.</li>
+    <li><strong>Allow 5 GB of free memory.</strong> Close the browser before a run.</li>
+    <li><strong>Clean recordings split best.</strong> Studio albums and official live releases separate well. Audience tapes and low-bitrate copies don't.</li>
+  </ul>
+
+  <h2>License and rights</h2>
+  <p>Riffkit's code is under the MIT license. Splitting songs into stems is for non-commercial use, because of how the models it downloads were licensed or trained (<a href="https://github.com/owencorpening/riffkit/blob/main/THIRD_PARTY.md">details</a>).</p>
+  <p>Use it only on audio you have the right to use. Stems and lyrics made from a song still belong to whoever owns the song, so sharing them or performing them in public needs your own rights or licenses.</p>
+
+  <footer><strong>AN OAT TOOL</strong> from <a href="../../">Owen's Applied Thinking</a>: <em>Where reasoning meets the real world.</em><br>If Riffkit is useful to you, you can <a href="https://buymeacoffee.com/owencorpening">buy me a coffee</a>.</footer>
+</main>
+</body>
+</html>

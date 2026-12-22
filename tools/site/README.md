@@ -87,6 +87,12 @@ The site is OAT with three parts under it (2026-11-22):
   `brand/citation-capture-og.png`. To update it after rebuilding the
   bookmarklet (`node tools/build-bookmarklet.js` in citation-capture), copy
   `docs/bookmarklet.html` over the page again and put those changes back.
+- Riffkit (`/tools/riffkit/`): a hand-made static page with no script, kept in
+  `static/tools/riffkit/index.html` and copied through the same way. Its
+  wording comes from the riffkit repo's `README.md` and `docs/USE_CASES.md`;
+  update the page when the beta version, platforms or timings there change.
+  The hero, favicons and touch icon beside it, and its preview card
+  (`brand/riffkit-og.png`), are copies from that repo's `brand/`.
 - Products (`/products/`): "Coming soon" until a product is ready.
 - About (`/about/`) and `404.html`.
 
@@ -94,8 +100,8 @@ Support line (Owen, 2026-12-08): each tool page, and the Free tools list,
 ends with "If <tool> is useful to you, you can buy me a coffee", linking to
 buymeacoffee.com/owencorpening, the same wording as the line at the end of
 his articles. The generated pages get it from `supportLine()` in
-`lib/writeSite.js`; the three static pages (Offprint, Fallacy Detector,
-Citation Capture) carry it in their own footers, so put it back when one of
+`lib/writeSite.js`; the four static pages (Offprint, Fallacy Detector,
+Sectionmark, Riffkit) carry it in their own footers, so put it back when one of
 them is replaced with a new export or copy. Privacy pages, Draftsman and
 OAT stats don't carry it.
 
@@ -173,7 +179,7 @@ on product pages, which show the product's own card: Search Grid (and its
 privacy page), Cheatsheets and Fallacy Detector use oat-assets'
 `brand/<product>/exports/og-image-1200x630.png`, copied in as
 `brand/<product>-og.png` (Fallacy Detector's is its web-demo card,
-`og-image-site-1200x630.png`); Offprint has `brand/offprint-og.png`. The list is
+`og-image-site-1200x630.png`); Riffkit's comes from its own repo; Offprint has `brand/offprint-og.png`. The list is
 `OG_PAGES` in `lib/writeSite.js`. When a card changes in oat-assets, copy it
 in again.
 
