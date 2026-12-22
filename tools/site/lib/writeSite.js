@@ -46,7 +46,7 @@ const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // creditline-icon.png from oat-assets' brand/creditline/icon/creditline-icon-128.png,
 // fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page,
 // draftsman-icon.png from oat-assets' brand/draftsman/icon/draftsman-icon-128.png.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'creditline-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'product-row-light.png', 'product-row-dark.png'];
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'creditline-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'riffkit-og.png', 'product-row-light.png', 'product-row-dark.png'];
 // Link-preview images (og:image). Every page gets the default unless it has
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
@@ -67,6 +67,7 @@ const OG_PAGES = {
   'tools/cheatsheets/': OG_PRODUCT('cheatsheets'),
   'tools/fallacy-detector/': OG_PRODUCT('fallacy-detector'),
   'tools/sectionmark/': OG_PRODUCT('citation-capture'),
+  'tools/riffkit/': OG_PRODUCT('riffkit'),
 };
 // Hand-made pages and their files, copied to the same paths in the output
 // byte for byte (static/tools/offprint/ -> tools/offprint/). The build only
@@ -153,7 +154,8 @@ ${heading}
 const FREE_TOOLS = [
   { name: 'Search Grid &amp; Recency Filter for YouTube™', short: 'Search Grid', href: 'tools/search-grid/', local: true, icon: 'brand/search-grid-icon.png',
     note: 'Free Chrome extension · Shows YouTube search results as a grid and hides videos older than a number of days you choose.' },
-  { name: 'Riffkit', short: 'Riffkit', href: 'https://github.com/owencorpening/riffkit', icon: 'brand/riffkit-icon.png',
+  // A static page (static/tools/riffkit/, added 2026-12-22).
+  { name: 'Riffkit', short: 'Riffkit', href: 'tools/riffkit/', local: true, icon: 'brand/riffkit-icon.png',
     note: 'Coming soon · free beta on GitHub now · Turn any song into a practice project: stems you can mute, lyrics on your TV, your phone as the remote. Also splits live concerts into songs.' },
   // Renamed from Image Attribution Logger (2026-12-11); repo renamed to oat-creditline (2026-12-15); icon file unchanged.
   { name: 'CreditLine', short: 'CreditLine', href: 'https://github.com/owencorpening/oat-creditline', icon: 'brand/creditline-icon.png',
