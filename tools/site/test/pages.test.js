@@ -194,6 +194,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.ok(!/style-src [^;]*'unsafe-inline'/.test(readWithPolicy(out, 'index.html')), 'the swap sets no inline styles, so the home policy allows none');
     assert.ok(home.includes('<h1 class="visually-hidden">'), 'home keeps its h1 for screen readers');
     assert.strictEqual(home.split('<body>')[1].split('Where reasoning meets the real world.').length - 1, 1, 'tagline shown once on the home page');
+    assert.ok(home.includes('<p class="tagline"><span>Where reasoning meets the real world.</span></p>'), 'tagline under the hero, wrapped for its CSS-only animation');
 
     const series = read(out, 'writing/water/index.html');
     const order = ['part-01/', 'part-02/', 'manifesto/'].map((s) => series.indexOf(`href="${s}"`));
