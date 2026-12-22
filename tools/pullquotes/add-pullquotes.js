@@ -14,6 +14,7 @@ const { buildPrompt, parseResponse, resolveCandidates, buildStandalonePrompt, pa
 const { collectDrafts, assetLocation } = require('./lib/draftFiles');
 const { callClaudeCli } = require('../../extensions/image-staging/lib/claudeCliClient');
 const { PULLQUOTE_VARIANTS, generateQuoteDescriptor, pullquoteEmbed } = require('../../extensions/table-tools/lib/pullquoteCard');
+const { findSlot, parseBlocks } = require('../../extensions/table-tools/lib/pullquotePlacement');
 
 const TABLE_TOOLS = path.join(__dirname, '../../extensions/table-tools');
 const STANDALONE_CHECK = path.join(__dirname, 'standalone-check.md');
@@ -131,10 +132,10 @@ async function processDraft(file, options, { ask = callClaudeCli, render = rende
 
   const candidates = (await candidatesFor(parsed, options, ask))
     .filter(c => !options.not.some(text => c.text.includes(text)));
-  let picks = chooseSpread(candidates, { gap: options.gap, max: room, taken });
-  if (picks.length < least) picks = chooseSpread(candidates, { gap: options.gap * CLOSEST, max: room, taken });
+  let picks = placeAll(parsed, chooseSpread(candidates, { gap: options.gap, max: room, taken }));
+  if (picks.length < least) picks = placeAll(parsed, chooseSpread(candidates, { gap: options.gap * CLOSEST, max: room, taken }));
   if (picks.length < least) {
-    return { file, status: 'skipped', reason: `found ${picks.length} good enough at this spacing, need ${least}` };
+    return { file, status: 'skipped', reason: `found ${picks.length} good enough at this spacing with room for the card, need ${least}` };
   }
 
   const { dir, prefix } = assetLocation(file, options.draftsRoot);
@@ -150,10 +151,26 @@ async function processDraft(file, options, { ask = callClaudeCli, render = rende
   if (!options.dryRun) {
     for (const q of quotes) await render(q.text, options.variant, path.join(options.assets, q.png));
     fs.writeFileSync(file, insertEmbeds(parsed, quotes.map(q => ({
-      endLine: q.endLine, embed: pullquoteEmbed(`${RAW_BASE}/${q.png}`, q.text)
+      endLine: q.slot.afterLine, embed: pullquoteEmbed(`${RAW_BASE}/${q.png}`, q.text)
     }))));
   }
   return { file, status: options.dryRun ? 'planned' : 'added', totalWords: parsed.totalWords, quotes };
+}
+
+// Where each card goes: never within two paragraphs of its sentence
+// (oat-standards sops/formatting/sop-pullquote-placement.md). A pick with no
+// such place is dropped rather than put beside its line.
+function placeAll(parsed, picks) {
+  const blocks = parseBlocks(parsed.lines);
+  const reserved = [];
+  const placed = [];
+  for (const pick of picks) {
+    const slot = findSlot(parsed.lines, pick.endLine, { blocks, reserved });
+    if (!slot) continue;
+    reserved.push(slot.afterLine);
+    placed.push({ ...pick, slot });
+  }
+  return placed;
 }
 
 function headingAbove(lines, line) {
@@ -168,7 +185,10 @@ function print(result, draftsRoot) {
   const name = path.relative(draftsRoot, result.file);
   if (!result.quotes) return console.log(`- ${name}: ${result.status}, ${result.reason}`);
   console.log(`+ ${name}: ${result.quotes.length} ${result.status} (${result.totalWords} words)`);
-  for (const q of result.quotes) console.log(`    at word ${q.words}, under "${q.heading}": ${q.text}`);
+  for (const q of result.quotes) {
+    const where = q.slot ? `, card ${q.slot.between} paragraphs ${q.slot.before ? 'before' : 'after'} it` : '';
+    console.log(`    at word ${q.words}, under "${q.heading}"${where}: ${q.text}`);
+  }
 }
 
 async function main(argv) {
@@ -213,4 +233,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).catch(err => { console.error(err.message); process.exit(1); });
 }
 
-module.exports = { parseArgs, processDraft, existingCardPositions };
+module.exports = { parseArgs, processDraft, existingCardPositions, placeAll };

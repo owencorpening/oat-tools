@@ -11,6 +11,7 @@ const { findFigures, extractSheetUrl, computeRepairs } = require('./lib/figureRe
 const { parseBlockquotes } = require('./lib/parseBlockquotes');
 const { findQuoteRange } = require('./lib/findQuoteRange');
 const { escapeHtml, generateQuoteDescriptor, renderPullquoteHtml, pullquoteEmbed } = require('./lib/pullquoteCard');
+const { findSlot, isBlockquoteSource, MIN_BETWEEN } = require('./lib/pullquotePlacement');
 
 function activate(context) {
   context.subscriptions.push(
@@ -379,6 +380,24 @@ async function promotePullquote() {
     );
   }
 
+  // Where the card goes, settled before anything is rendered: never within
+  // two paragraphs of its sentence (sop-pullquote-placement.md). A card made
+  // from a > blockquote stands in for it, so it goes right after it.
+  const lines = editor.document.getText().split(/\r?\n/);
+  let insertLine;
+  if (isBlockquoteSource(lines, selection.end.line)) {
+    insertLine = findParagraphEndLine(editor.document, selection.end.line);
+  } else {
+    const slot = findSlot(lines, selection.end.line);
+    if (!slot) {
+      vscode.window.showErrorMessage(
+        `OAT: No place in this draft is at least ${MIN_BETWEEN} paragraphs away from that sentence, so no card was made.`
+      );
+      return;
+    }
+    insertLine = slot.afterLine;
+  }
+
   const partNum = await vscode.window.showInputBox({
     prompt: 'Part number (e.g. 09)',
     placeHolder: '09',
@@ -404,7 +423,6 @@ async function promotePullquote() {
     );
 
     const embed = pullquoteEmbed(pngUrl, text);
-    const insertLine = findParagraphEndLine(editor.document, selection.end.line);
     const insertPos = editor.document.lineAt(insertLine).range.end;
 
     const succeeded = await editor.edit(editBuilder => {
@@ -414,6 +432,9 @@ async function promotePullquote() {
     if (succeeded) {
       await editor.document.save();
       vscode.window.showInformationMessage('OAT: Pullquote promoted.');
+      // A teaser goes above the quote and pushes it down: callers (OAT Images'
+      // Insert Pullquote) move their selection by this many lines.
+      return { lineShift: insertLine < selection.start.line ? embed.split('\n').length + 1 : 0 };
     } else {
       vscode.window.showErrorMessage('OAT: Edit failed — document may have changed during processing.');
     }

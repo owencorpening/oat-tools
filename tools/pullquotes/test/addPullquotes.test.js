@@ -8,6 +8,7 @@ const { parseDraft, toPlainText, hasPullquotes, insertEmbeds, splitSentences } =
 const { resolveCandidates, chooseSpread, dropFailures } = require('../lib/pickQuotes');
 const { collectDrafts, assetLocation } = require('../lib/draftFiles');
 const { parseArgs, processDraft } = require('../add-pullquotes');
+const { checkPlacement } = require('../../../extensions/table-tools/lib/pullquotePlacement');
 
 const reasons = md => Object.fromEntries(parseDraft(md).sentences.map(s => [s.text, s.reject]));
 
@@ -87,7 +88,7 @@ assert.throws(() => parseArgs([]), /Usage/);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pullquotes-test-'));
   try {
     const filler = 'filler '.repeat(620).trim();
-    const text = `Pipes outlast the people who lay them.\n\n- ${filler}\n\nEvery leak is a decision somebody postponed.\n`;
+    const text = `Pipes outlast the people who lay them.\n\n*Aside a.*\n\n*Aside b.*\n\n- ${filler}\n\n*Aside c.*\n\n*Aside d.*\n\nEvery leak is a decision somebody postponed.\n\n*Aside e.*\n\n*Aside f.*\n`;
     const draft = path.join(root, 'leaks.md');
     fs.writeFileSync(draft, text);
     fs.writeFileSync(path.join(root, 'leaks-carousel.md'), 'x');
@@ -120,7 +121,21 @@ assert.throws(() => parseArgs([]), /Usage/);
     assert.deepStrictEqual(added.quotes.map(q => q.text), planned.quotes.map(q => q.text));
     assert.strictEqual(rendered.length, 2);
     const after = fs.readFileSync(draft, 'utf8');
-    assert(after.startsWith('Pipes outlast the people who lay them.\n\n<figure>\n  <img class="oat-pullquote" src="https://raw.githubusercontent.com/owencorpening/oat-assets/main/generated/standalone/leaks/leaks-pullquote-pipesOutlastThePeopleWhoLay.png" width="600" alt="Pipes outlast the people who lay them.">\n</figure>\n\n- filler'));
+    // Never beside its line (sop-pullquote-placement.md): two paragraphs stand between.
+    assert(after.startsWith('Pipes outlast the people who lay them.\n\n*Aside a.*\n\n*Aside b.*\n\n<figure>\n  <img class="oat-pullquote" src="https://raw.githubusercontent.com/owencorpening/oat-assets/main/generated/standalone/leaks/leaks-pullquote-pipesOutlastThePeopleWhoLay.png" width="600" alt="Pipes outlast the people who lay them.">\n</figure>\n\n- filler'));
+    assert(after.endsWith('*Aside e.*\n\n*Aside f.*\n\n<figure>\n  <img class="oat-pullquote" src="https://raw.githubusercontent.com/owencorpening/oat-assets/main/generated/standalone/leaks/leaks-pullquote-everyLeakIsADecisionSomebody.png" width="600" alt="Every leak is a decision somebody postponed.">\n</figure>\n'));
+    const lines = after.split('\n');
+    for (const quote of ['Pipes outlast', 'Every leak']) {
+      const card = lines.findIndex(l => l.includes('oat-pullquote') && l.includes(`alt="${quote}`));
+      assert(checkPlacement(lines, card, lines.findIndex(l => l.startsWith(quote))).ok, `${quote} card is beside its line`);
+    }
+
+    // A draft with no place far enough from the line gets no card at all.
+    const short = path.join(root, 'short.md');
+    fs.writeFileSync(short, `Pipes outlast the people who lay them.\n\n- ${filler}\n\nEvery leak is a decision somebody postponed.\n`);
+    const none = await processDraft(short, { ...options, dryRun: false }, deps);
+    assert.strictEqual(none.status, 'skipped');
+    assert(!fs.readFileSync(short, 'utf8').includes('oat-pullquote'));
 
     const again = await processDraft(draft, { ...options, dryRun: false }, deps);
     assert.strictEqual(again.reason, 'already has pull quotes');
