@@ -12,6 +12,7 @@ const execFile = promisify(require('child_process').execFile);
 const { parseDraft, hasPullquotes, insertEmbeds, EXISTING_PULLQUOTE_RE } = require('./lib/draftText');
 const { buildPrompt, parseResponse, resolveCandidates, buildStandalonePrompt, parseFailures, dropFailures, chooseSpread } = require('./lib/pickQuotes');
 const { collectDrafts, assetLocation } = require('./lib/draftFiles');
+const { slotsOf, placeFor } = require('./lib/placeCards');
 const { callClaudeCli } = require('../../extensions/image-staging/lib/claudeCliClient');
 const { PULLQUOTE_VARIANTS, generateQuoteDescriptor, pullquoteEmbed } = require('../../extensions/table-tools/lib/pullquoteCard');
 
@@ -129,8 +130,16 @@ async function processDraft(file, options, { ask = callClaudeCli, render = rende
     return { file, status: 'skipped', reason: `too short for two quotes about ${options.gap} words apart` };
   }
 
+  // Each candidate moves to where its card would go, and spacing is measured
+  // between cards, not between the sentences they quote.
+  const body = parsed.sentences.filter(s => s.reject !== 'boilerplate');
+  const bodyStart = body.length ? Math.min(...body.map(s => s.block)) : -1;
+  const layout = slotsOf(parsed.blocks, bodyStart);
   const candidates = (await candidatesFor(parsed, options, ask))
-    .filter(c => !options.not.some(text => c.text.includes(text)));
+    .filter(c => !options.not.some(text => c.text.includes(text)))
+    .map(c => ({ c, place: placeFor(parsed.blocks, c.block, layout) }))
+    .filter(({ place }) => place)
+    .map(({ c, place }) => ({ ...c, source: { endLine: c.endLine, words: c.words }, endLine: place.line, words: place.words, place }));
   let picks = chooseSpread(candidates, { gap: options.gap, max: room, taken });
   if (picks.length < least) picks = chooseSpread(candidates, { gap: options.gap * CLOSEST, max: room, taken });
   if (picks.length < least) {
@@ -144,7 +153,7 @@ async function processDraft(file, options, { ask = callClaudeCli, render = rende
     let name = base;
     for (let n = 2; names.has(name); n++) name = `${base}-${n}`;
     names.add(name);
-    return { ...pick, png: `${dir}/${name}.png`, heading: headingAbove(parsed.lines, pick.endLine) };
+    return { ...pick, png: `${dir}/${name}.png`, heading: headingAbove(parsed.lines, pick.source.endLine) };
   });
 
   if (!options.dryRun) {
@@ -168,7 +177,10 @@ function print(result, draftsRoot) {
   const name = path.relative(draftsRoot, result.file);
   if (!result.quotes) return console.log(`- ${name}: ${result.status}, ${result.reason}`);
   console.log(`+ ${name}: ${result.quotes.length} ${result.status} (${result.totalWords} words)`);
-  for (const q of result.quotes) console.log(`    at word ${q.words}, under "${q.heading}": ${q.text}`);
+  for (const q of result.quotes) {
+    const where = `${q.place.between} paragraphs ${q.place.before ? 'before' : 'after'}${q.place.otherSection ? ', other section' : ''}`;
+    console.log(`    line at word ${q.source.words}, under "${q.heading}"; card at word ${q.words} (${where}): ${q.text}`);
+  }
 }
 
 async function main(argv) {

@@ -60,7 +60,7 @@ function resolveCandidates(parsed, picks) {
     const text = parts.map(s => s.text).join(' ');
     if (countWords(text) > MAX_WORDS || seen.has(text)) continue;
     seen.add(text);
-    out.push({ text, type: pick.type || '', score: Number(pick.score), endLine: parts[0].endLine, words: parts[0].words });
+    out.push({ text, type: pick.type || '', score: Number(pick.score), endLine: parts[0].endLine, words: parts[0].words, block: parts[0].block });
   }
   return out;
 }

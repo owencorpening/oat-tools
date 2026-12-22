@@ -27,6 +27,9 @@ const FIGURE_RE = new RegExp(`\\d|%|\\b(?:${NUMBER_WORDS})\\b`, 'i');
 // reference number, or a link. Links to Owen's own pages cite nothing.
 const OWN_PAGES_RE = /owencorpening|owensappliedthinking/i;
 
+// The series header lines that open (and sometimes close) every article.
+const HEADER_LINE_RE = /exploring the hidden logic|new to this series|it['’]s not activism/i;
+
 const BOILERPLATE_RE = /it['’]s not activism|it['’]s not theory|it['’]s engineering|subscribe|owensappliedthinking|owencorpening|conceptual analys[ei]s|nothing (?:here|published here) constitutes|licensed engineer in your/i;
 
 // Openers that point back at a sentence the card does not show.
@@ -110,13 +113,24 @@ function leansOnContext(plain) {
   return LEANING_OPENER_RE.test(plain);
 }
 
-// Returns { lines, eol, totalWords, sentences }. Each sentence carries the
-// line its paragraph ends on and the word count up to there, which is where
-// its card would sit.
+// What a run of lines is, for placing cards: headings and hidden blocks are
+// not paragraphs, media is a paragraph a card must not touch.
+function blockKind(run) {
+  const text = run.map(l => l.trim());
+  if (text.length === 1 && /^#{1,6}\s/.test(text[0])) return 'heading';
+  if (text.every(l => /^(?:(?:[-*_]\s*){3,}|={3,})$/.test(l))) return 'rule';
+  if (text.every(l => /^(?:!\[|<\/?(?:img|figure|figcaption|p|a)\b|\||&lt;)/i.test(l) || EXISTING_PULLQUOTE_RE.test(l))) return 'media';
+  return 'text';
+}
+
+// Returns { lines, eol, totalWords, sentences, blocks }. Each sentence
+// carries the line its paragraph ends on, the word count up to there and
+// the index of its block. Blocks are the draft's blank-line separated runs.
 function parseDraft(markdown) {
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
   const lines = markdown.split(/\r?\n/);
   const sentences = [];
+  const blocks = [];
   let words = 0;
   let i = 0;
   let ended = false;
@@ -131,11 +145,16 @@ function parseDraft(markdown) {
     if (!line.trim()) { i++; continue; }
     if (END_MATTER_RE.test(line.trim())) ended = true;
 
+    const skip = (to, kind) => { blocks.push({ start: i, end: Math.min(to, lines.length) - 1, words, kind, ended }); i = to; };
     const fence = /^\s*(```|~~~)/.exec(line);
-    if (fence) { i = skipPast(lines, i + 1, l => l.trim().startsWith(fence[1])); continue; }
-    if (/^\s*<!--/.test(line)) { i = skipPast(lines, i, l => l.includes('-->')); continue; }
+    if (fence) { skip(skipPast(lines, i + 1, l => l.trim().startsWith(fence[1])), 'media'); continue; }
+    if (/^\s*<!--/.test(line)) { skip(skipPast(lines, i, l => l.includes('-->')), 'hidden'); continue; }
     const block = /^\s*<(details|figure|table|style|script|div)\b/i.exec(line);
-    if (block) { i = skipPast(lines, i, l => l.toLowerCase().includes(`</${block[1].toLowerCase()}>`)); continue; }
+    if (block) {
+      const kind = /^(?:style|script)$/i.test(block[1]) ? 'hidden' : 'media';
+      skip(skipPast(lines, i, l => l.toLowerCase().includes(`</${block[1].toLowerCase()}>`)), kind);
+      continue;
+    }
 
     let end = i;
     while (end + 1 < lines.length && lines[end + 1].trim()) end++;
@@ -156,6 +175,15 @@ function parseDraft(markdown) {
       if (/ {2}$/.test(raw)) open = null;
     }
 
+    const joined = run.map(l => l.trim()).join(' ');
+    const kind = blockKind(run);
+    blocks.push({
+      start: i, end, words, kind, ended,
+      leadIn: /:[*_]*\s*$/.test(lines[end]),
+      header: HEADER_LINE_RE.test(joined) || BOILERPLATE_RE.test(toPlainText(joined)) && countWords(toPlainText(joined)) <= 20,
+      shape: kind !== 'text' ? null : /^(?:[-*+]\s|\d+[.)]\s)/.test(joined) ? 'list' : /^\*\*/.test(joined) ? 'bold'
+        : countWords(toPlainText(joined)) <= 4 ? 'short' : null
+    });
     if (!ended) {
       for (const paragraph of paragraphs) {
         if (/^(\*|_)(?!\1)[^*_]+\1$/.test(paragraph)) continue; // bylines, taglines, asides set in italics
@@ -165,14 +193,14 @@ function parseDraft(markdown) {
           const text = toPlainText(raw);
           sentences.push({
             id: sentences.length + 1, text, order, paragraph: paragraphId,
-            endLine: end, words, reject: rejectReason(raw, text)
+            endLine: end, words, block: blocks.length - 1, reject: rejectReason(raw, text)
           });
         });
       }
     }
     i = end + 1;
   }
-  return { lines, eol, totalWords: words, sentences };
+  return { lines, eol, totalWords: words, sentences, blocks };
 }
 
 function skipPast(lines, from, isEnd) {
