@@ -146,6 +146,23 @@ async function testInsertPullquoteDelegatesToTableToolsAndRestoresSelection() {
   assert.deepStrictEqual(editor.selection.end, end);
 }
 
+// A teaser card goes above the quote; table-tools says how far the quote moved.
+async function testInsertPullquoteFollowsTheQuoteWhenACardGoesAbove() {
+  const document = fakeDocument(DOC_TEXT);
+  const start = document.positionAt(DOC_TEXT.indexOf('It is not activism'));
+  const end = document.positionAt(DOC_TEXT.indexOf('It is not activism') + 'It is not activism. It is not theory. It is engineering.'.length);
+  const editor = fakeEditor(document, start, end);
+  const vscode = fakeVscode(editor, {});
+
+  const ok = await insertPullquote({ vscode, executeCommand: async () => ({ lineShift: 4 }) });
+
+  assert.strictEqual(ok, true);
+  assert.strictEqual(editor.selection.start.line, start.line + 4);
+  assert.strictEqual(editor.selection.start.character, start.character);
+  assert.strictEqual(editor.selection.end.line, end.line + 4);
+  assert.strictEqual(editor.selection.end.character, end.character);
+}
+
 async function testInsertPullquoteSurfacesMissingTableToolsDependency() {
   const document = fakeDocument(DOC_TEXT);
   const editor = fakeEditor(document, pos(4, 0), pos(4, 5));
@@ -308,6 +325,7 @@ function fakeVscode(editor, { settings = {} } = {}) {
       this.isEmpty = comparePositions(anchor, active) === 0;
     },
     Range: function (start, end) { this.start = start; this.end = end; },
+    Position: function (line, character) { this.line = line; this.character = character; },
     TextEditorRevealType: { InCenterIfOutsideViewport: 1 }
   };
 }
@@ -324,6 +342,7 @@ function comparePositions(a, b) {
   await testQuoteNotFoundVerbatimSurfacesError();
   await testInsertPullquoteRequiresSelection();
   await testInsertPullquoteDelegatesToTableToolsAndRestoresSelection();
+  await testInsertPullquoteFollowsTheQuoteWhenACardGoesAbove();
   await testInsertPullquoteSurfacesMissingTableToolsDependency();
   await testInsertAndContinueChainsFindNextAfterSuccessfulInsert();
   await testInsertAndContinueSkipsFindNextWhenInsertFails();

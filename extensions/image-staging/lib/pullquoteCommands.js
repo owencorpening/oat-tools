@@ -129,8 +129,9 @@ async function insertPullquote({ vscode, executeCommand } = {}) {
   }
 
   const preSelection = editor.selection;
+  let result;
   try {
-    await exec('oatTables.promotePullquote');
+    result = await exec('oatTables.promotePullquote');
   } catch (err) {
     vscode.window.showErrorMessage(
       `OAT: Could not run table-tools' pullquote command — is the OAT Table Tools extension installed and enabled? (${err.message})`
@@ -138,10 +139,15 @@ async function insertPullquote({ vscode, executeCommand } = {}) {
     return false;
   }
 
-  // table-tools inserts the rendered embed after the quote's paragraph, so
-  // the original selection is still valid — restore it explicitly so the
-  // cursor doesn't drift even if that insertion point ever changes.
-  editor.selection = preSelection;
+  // table-tools puts the card at least two paragraphs away from the quote
+  // (sop-pullquote-placement.md). When that's above the quote (a teaser), it
+  // says how many lines the quote moved down. Restore the selection explicitly,
+  // moved by that much, so the next scan carries on from the quote.
+  const shift = (result && Number.isInteger(result.lineShift)) ? result.lineShift : 0;
+  const moved = p => new vscode.Position(p.line + shift, p.character);
+  editor.selection = shift
+    ? new vscode.Selection(moved(preSelection.anchor || preSelection.start), moved(preSelection.active || preSelection.end))
+    : preSelection;
   return true;
 }
 

@@ -1,0 +1,130 @@
+'use strict';
+
+// The pull quote placement rule (oat-standards
+// sops/formatting/sop-pullquote-placement.md): a card never sits within two
+// paragraphs of the sentence it quotes.
+
+const assert = require('assert');
+const { parseBlocks, findSlot, checkPlacement, isBlockquoteSource } = require('../lib/pullquotePlacement');
+
+const para = n => `Paragraph ${n} says something.`;
+const CARD = '<figure>\n  <img class="oat-pullquote" src="https://x/a-pullquote-b.png" width="600" alt="x">\n</figure>';
+
+// Build a draft from a list of items: numbers are paragraphs, strings are lines as given.
+function draft(items) {
+  return items.map(item => (typeof item === 'number' ? para(item) : item)).join('\n\n').split('\n');
+}
+const lineOf = (lines, n) => lines.indexOf(para(n));
+// Index of the paragraph a card inserted after `afterLine` would follow.
+const paragraphBefore = (lines, afterLine) => Number(/Paragraph (\d+)/.exec(lines[afterLine])[1]);
+
+// The rule itself: whatever the draft, the chosen place has at least two
+// whole paragraphs between the card and its sentence's paragraph.
+function assertRule(lines, sourceLine, slot) {
+  assert(slot, 'expected a place for the card');
+  const out = lines.slice();
+  out.splice(slot.afterLine + 1, 0, '', ...CARD.split('\n'));
+  const shifted = sourceLine > slot.afterLine ? sourceLine + CARD.split('\n').length + 1 : sourceLine;
+  const check = checkPlacement(out, slot.afterLine + 2, shifted);
+  assert(check.ok, `card has only ${check.between} paragraphs between it and its sentence`);
+  assert(check.between >= 2);
+}
+
+// 1. Never the paragraph right after (the Christmas Final bug), nor right before.
+{
+  const lines = draft(['# Title', 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  for (let n = 1; n <= 9; n++) {
+    const slot = findSlot(lines, lineOf(lines, n));
+    if (!slot) continue;
+    assertRule(lines, lineOf(lines, n), slot);
+    const after = paragraphBefore(lines, slot.afterLine);
+    assert.notStrictEqual(after, n, `card for paragraph ${n} placed right after it`);
+    assert.notStrictEqual(after, n - 1, `card for paragraph ${n} placed right before it`);
+  }
+}
+
+// 2. Prefers a teaser a few paragraphs ahead, in another section.
+{
+  const lines = draft(['# Title', 1, 2, 3, 4, '## Two', 5, 6, 7, 8]);
+  const slot = findSlot(lines, lineOf(lines, 6));
+  assertRule(lines, lineOf(lines, 6), slot);
+  assert.strictEqual(slot.before, true);
+  assert.strictEqual(slot.sameSection, false);
+  assert.strictEqual(paragraphBefore(lines, slot.afterLine), 3); // 4 and 5 stand between
+}
+
+// 3. When nothing ahead works, it goes well after, still out of the section if it can.
+{
+  const lines = draft(['# Title', 1, 2, 3, '## Two', 4, 5, 6]);
+  const slot = findSlot(lines, lineOf(lines, 1));
+  assertRule(lines, lineOf(lines, 1), slot);
+  assert.strictEqual(slot.before, false);
+  assert.strictEqual(slot.sameSection, false);
+}
+
+// 4. A draft too short for the rule gets no place rather than a bad one.
+{
+  const lines = draft(['# Title', 1, 2, 3]);
+  assert.strictEqual(findSlot(lines, lineOf(lines, 2)), null);
+}
+
+// 5. Never between a heading and its first line, never in Sources or the sign-off.
+{
+  const lines = draft(['# Title', 1, 2, 3, 4, 5, 6, '## Sources', 7, 8, 9, 10, '---', '*Where reasoning meets the real world.*']);
+  for (let n = 1; n <= 6; n++) {
+    const slot = findSlot(lines, lineOf(lines, n));
+    if (!slot) continue;
+    assert(slot.afterLine < lines.indexOf('## Sources'), `card for ${n} landed in Sources`);
+    assert(!/^#/.test(lines[slot.afterLine]));
+  }
+}
+
+// 5b. Never after a lead-in line ("What happened:") or inside a list.
+{
+  const lines = draft(['# Title', 1, 2, 3, '**What happened:**', '- one item here', '- two item here', '- three item', 4, 5, 6, 7]);
+  for (let n = 1; n <= 7; n++) {
+    const slot = findSlot(lines, lineOf(lines, n));
+    if (!slot) continue;
+    assert(!/:\**$/.test(lines[slot.afterLine]), `card for ${n} after a lead-in`);
+    assert(!/^- (one|two)/.test(lines[slot.afterLine]), `card for ${n} inside a list`);
+  }
+}
+
+// 6. Two cards never land side by side: an existing card and a reserved one both count.
+{
+  const lines = draft(['# Title', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  const first = findSlot(lines, lineOf(lines, 6));
+  const second = findSlot(lines, lineOf(lines, 7), { reserved: [first.afterLine] });
+  assertRule(lines, lineOf(lines, 7), second);
+  const gap = Math.abs(paragraphBefore(lines, first.afterLine) - paragraphBefore(lines, second.afterLine));
+  assert(gap >= 2, 'two cards too close together');
+
+  const withCard = draft(['# Title', 1, 2, 3, CARD, 4, 5, 6, 7, 8, 9, 10]);
+  const slot = findSlot(withCard, lineOf(withCard, 7));
+  assert.notStrictEqual(paragraphBefore(withCard, slot.afterLine), 4);
+  assert.notStrictEqual(paragraphBefore(withCard, slot.afterLine), 3);
+}
+
+// 7. checkPlacement catches the echo the old commands made.
+{
+  const lines = draft(['# Title', 1, 2, 3, CARD, 4]);
+  const card = lines.findIndex(l => l.includes('oat-pullquote'));
+  assert.strictEqual(checkPlacement(lines, card, lineOf(lines, 3)).ok, false);
+  assert.strictEqual(checkPlacement(lines, card, lineOf(lines, 4)).ok, false);
+  assert.strictEqual(checkPlacement(lines, card, lineOf(lines, 1)).ok, true);
+}
+
+// 8. A > blockquote is the exception: its card stands in for it.
+{
+  const lines = draft(['# Title', 1, '> A quoted line from a source.', 2]);
+  assert.strictEqual(isBlockquoteSource(lines, lines.indexOf('> A quoted line from a source.')), true);
+  assert.strictEqual(isBlockquoteSource(lines, lineOf(lines, 1)), false);
+}
+
+// 9. Blocks: front matter skipped, multi-line paragraphs and cards are one block each.
+{
+  const lines = ['---', 'title: x', '---', '# T', '', 'One', 'still one.', '', ...CARD.split('\n'), '', 'Two.'];
+  assert.deepStrictEqual(parseBlocks(lines).map(b => b.kind), ['heading', 'text', 'card', 'text']);
+}
+
+console.log('pullquotePlacement tests passed');

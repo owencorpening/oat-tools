@@ -1,0 +1,218 @@
+'use strict';
+
+// Where a pull quote card goes in a markdown draft.
+//
+// The rule (oat-standards sops/formatting/sop-pullquote-placement.md):
+// a card never sits right beside the sentence it quotes, where it reads as an
+// echo. At least MIN_BETWEEN whole paragraphs stand between the card and the
+// paragraph its sentence is in, in a different section where the draft has
+// one, preferably a few paragraphs before the line (a teaser) or well after it.
+//
+// Pure functions over an array of lines, so the VS Code command and the batch
+// tool (tools/pullquotes) place cards the same way. A blockquote is the one
+// exception: a card made from a `>` quote stands in for it (sop-blockquote-image.md),
+// so it still goes right after the quote.
+
+const MIN_BETWEEN = 2;        // whole paragraphs between a card and its sentence
+const MIN_BETWEEN_CARDS = 2;  // whole paragraphs between two cards
+const TEASER_REACH = 4;       // a teaser this many paragraphs ahead or nearer costs nothing
+const AFTER_REACH = 6;        // nor does a card this many paragraphs after the line
+const FAR = 10;               // past this, a card has lost its line: only when nothing nearer works
+
+const PULLQUOTE_CARD_RE =
+  /class="oat-pullquote"|<img\b[^>]*\bsrc="[^"]*(?:pullquote-|\/blockquotes\/blockquote-)[^"]*"|!\[[^\]]*\]\([^)]*(?:pullquote-|\/blockquotes\/blockquote-)[^)]*\)/;
+
+const END_MATTER_RE =
+  /^(?:#{1,6}\s*|\*\*)[^\p{L}\p{N}]*(?:sources?|references?|bibliography|citations?|further reading|works cited|endnotes|footnotes|about the author|professional standard of practice)\b/iu;
+
+const RULE_RE = /^\s*(?:[-*_]\s*){3,}$/;
+const HEADING_RE = /^\s{0,3}#{1,6}\s/;
+const HTML_BLOCK_RE = /^\s*<(figure|details|table|style|script|div|picture)\b/i;
+
+// Splits the draft into blocks: { start, end, kind, section, endMatter }.
+// kind is text (a paragraph or list), quote (a > blockquote), heading, rule,
+// card (a pull quote card), or other (images, tables, code, html).
+function parseBlocks(lines) {
+  const blocks = [];
+  let section = 0;
+  let endMatter = false;
+  let i = 0;
+  if (lines[0] === '---') {
+    const close = lines.indexOf('---', 1);
+    if (close > 0) i = close + 1;
+  }
+  const push = (start, end, kind) => {
+    if (kind === 'heading' || kind === 'rule') section++;
+    if (kind === 'heading' && END_MATTER_RE.test(lines[start].trim())) endMatter = true;
+    if (kind === 'text' && start === end && END_MATTER_RE.test(lines[start].trim())) endMatter = true;
+    const list = kind === 'text' && /^\s*(?:[-*+]|\d+[.)])\s/.test(lines[start]);
+    const leadIn = kind === 'text' && /:\**\s*$/.test(lines[end]);
+    blocks.push({ start, end, kind, section, endMatter, list, leadIn });
+  };
+
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+
+    const fence = /^\s*(```|~~~)/.exec(line);
+    if (fence) {
+      const end = scanTo(lines, i + 1, l => l.trim().startsWith(fence[1]));
+      push(i, end, 'other');
+      i = end + 1;
+      continue;
+    }
+    if (/^\s*<!--/.test(line)) { i = scanTo(lines, i, l => l.includes('-->')) + 1; continue; }
+    const html = HTML_BLOCK_RE.exec(line);
+    if (html) {
+      const end = scanTo(lines, i, l => l.toLowerCase().includes(`</${html[1].toLowerCase()}>`));
+      push(i, end, isCard(lines.slice(i, end + 1).join('\n')) ? 'card' : 'other');
+      i = end + 1;
+      continue;
+    }
+
+    // A run of non-blank lines; headings and rules inside it stand alone.
+    let runEnd = i;
+    while (runEnd + 1 < lines.length && lines[runEnd + 1].trim()) runEnd++;
+    let start = null;
+    for (let j = i; j <= runEnd; j++) {
+      const text = lines[j];
+      if (HEADING_RE.test(text) || RULE_RE.test(text)) {
+        if (start !== null) push(start, j - 1, kindOf(lines, start, j - 1));
+        push(j, j, HEADING_RE.test(text) ? 'heading' : 'rule');
+        start = null;
+      } else if (start === null) start = j;
+    }
+    if (start !== null) push(start, runEnd, kindOf(lines, start, runEnd));
+    i = runEnd + 1;
+  }
+  markFooter(lines, blocks);
+  return blocks;
+}
+
+const FOOTER_RE = /it['’]s not activism|subscribe|where reasoning meets the real world|owensappliedthinking|substack\.com/i;
+
+// The sign-off after the last rule (italic notes, the tagline, a subscribe
+// line) is not the article: no card goes there.
+function markFooter(lines, blocks) {
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const block = blocks[i];
+    if (block.kind === 'rule') {
+      for (let j = i; j < blocks.length; j++) blocks[j].endMatter = true;
+      return;
+    }
+    const text = lines.slice(block.start, block.end + 1).join(' ').trim();
+    const signOff = block.kind === 'other' || /^[*_].*[*_]$/.test(text) || FOOTER_RE.test(text);
+    if (!signOff) return;
+  }
+}
+
+function kindOf(lines, start, end) {
+  const text = lines.slice(start, end + 1).join('\n');
+  if (isCard(text)) return 'card';
+  if (lines.slice(start, end + 1).every(l => /^\s*(?:>|&gt;)/.test(l))) return 'quote';
+  if (lines.slice(start, end + 1).every(l => /^\s*(?:!\[|<img\b|\|)/.test(l))) return 'other';
+  return 'text';
+}
+
+function isCard(text) {
+  return PULLQUOTE_CARD_RE.test(text);
+}
+
+function scanTo(lines, from, isEnd) {
+  let i = from;
+  while (i < lines.length && !isEnd(lines[i])) i++;
+  return Math.min(i, lines.length - 1);
+}
+
+const isParagraph = block => block.kind === 'text' || block.kind === 'quote';
+
+function blockAt(blocks, line) {
+  return blocks.findIndex(b => b.start <= line && line <= b.end);
+}
+
+// Whole paragraphs strictly between two positions. A block sits at its index;
+// a card that goes after block b sits at b + 0.5.
+function paragraphsBetween(blocks, a, b) {
+  const [lo, hi] = a < b ? [a, b] : [b, a];
+  let count = 0;
+  for (let i = Math.floor(lo) + 1; i < hi; i++) if (isParagraph(blocks[i])) count++;
+  return count;
+}
+
+// Every place a card could go: after block b, scored by the rule. Lower is
+// better; null when nothing in the draft is far enough away.
+//
+// sourceLine is any line of the paragraph the quoted sentence is in.
+// options.reserved: line numbers after which other new cards will be inserted
+// (cards not in `lines` yet), so two cards never land side by side.
+function findSlot(lines, sourceLine, options = {}) {
+  const minBetween = options.minBetween ?? MIN_BETWEEN;
+  const minBetweenCards = options.minBetweenCards ?? MIN_BETWEEN_CARDS;
+  const blocks = options.blocks || parseBlocks(lines);
+  const s = blockAt(blocks, sourceLine);
+  if (s < 0) return null;
+  const source = blocks[s];
+  const firstParagraph = blocks.findIndex(isParagraph);
+
+  const cards = blocks.map((b, i) => (b.kind === 'card' ? i : null)).filter(i => i !== null);
+  for (const line of options.reserved || []) {
+    const b = blockEndingAt(blocks, line);
+    if (b >= 0) cards.push(b + 0.5);
+  }
+
+  let best = null;
+  for (let b = firstParagraph; b >= 0 && b < blocks.length; b++) {
+    const here = blocks[b];
+    const next = blocks[b + 1];
+    if (here.endMatter) break;
+    if (here.kind === 'heading' || here.kind === 'card') continue; // never between a heading and its first line
+    if (next && next.kind === 'card') continue;
+    if (here.leadIn) continue;                   // "What happened:" belongs with what follows
+    if (here.list && next && next.list) continue; // never inside a list
+    const at = b + 0.5;
+    const between = paragraphsBetween(blocks, at, s);
+    if (between < minBetween) continue;
+    if (cards.some(c => c === at || paragraphsBetween(blocks, at, c) < minBetweenCards)) continue;
+
+    const before = at < s;
+    const sameSection = here.section === source.section;
+    const score = (sameSection ? 100 : 0) +
+      (before ? Math.max(0, between - TEASER_REACH) * 3 : 2 + Math.max(0, between - AFTER_REACH) * 3) +
+      (between > FAR ? 200 : 0) +
+      between * 0.1; // nearer wins a tie
+    if (!best || score < best.score) {
+      best = { afterLine: here.end, between, before, sameSection, score };
+    }
+  }
+  return best;
+}
+
+function blockEndingAt(blocks, line) {
+  for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i].start <= line) return i;
+  return -1;
+}
+
+// Is a card already in the draft far enough from its sentence?
+// cardLine is any line of the card; sourceLine any line of the sentence's paragraph.
+function checkPlacement(lines, cardLine, sourceLine, options = {}) {
+  const minBetween = options.minBetween ?? MIN_BETWEEN;
+  const blocks = parseBlocks(lines);
+  const c = blockAt(blocks, cardLine);
+  const s = blockAt(blocks, sourceLine);
+  if (c < 0 || s < 0) return { ok: false, between: 0, sameSection: true };
+  const between = paragraphsBetween(blocks, c, s);
+  return { ok: between >= minBetween, between, sameSection: blocks[c].section === blocks[s].section };
+}
+
+// True when the source is a > blockquote: the card stands in for it and goes
+// right after it (sop-blockquote-image.md).
+function isBlockquoteSource(lines, sourceLine) {
+  const blocks = parseBlocks(lines);
+  const s = blockAt(blocks, sourceLine);
+  return s >= 0 && blocks[s].kind === 'quote';
+}
+
+module.exports = {
+  parseBlocks, findSlot, checkPlacement, isBlockquoteSource, isCard,
+  MIN_BETWEEN, MIN_BETWEEN_CARDS, PULLQUOTE_CARD_RE
+};
