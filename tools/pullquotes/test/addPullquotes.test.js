@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { parseDraft, toPlainText, hasPullquotes, insertEmbeds, splitSentences } = require('../lib/draftText');
-const { resolveCandidates, chooseSpread, parseNumbers } = require('../lib/pickQuotes');
+const { resolveCandidates, chooseSpread, dropFailures } = require('../lib/pickQuotes');
 const { collectDrafts, assetLocation } = require('../lib/draftFiles');
 const { parseArgs, processDraft } = require('../add-pullquotes');
 
@@ -56,7 +56,10 @@ assert.deepStrictEqual(spread([at(0, 7), at(300, 9), at(600, 7), at(1200, 7)]), 
 assert.deepStrictEqual(spread([0, 1, 2, 3, 4, 5].map(n => at(n * 600, 7))).length, 4);
 assert.deepStrictEqual(spread([at(0, 9), at(700, 5)]), [0]);
 assert.deepStrictEqual(spread([at(0, 9), at(700, 9)], { taken: [500] }), []);
-assert.deepStrictEqual(parseNumbers('Passing: [1, 4]'), [1, 4]);
+assert.deepStrictEqual(
+  dropFailures([{ text: 'We replaced them.' }, { text: 'Pipes leak.' }], [{ line: 1, word: 'them' }, { line: 2, word: 'they' }]).map(c => c.text),
+  ['Pipes leak.']
+);
 
 // Placement: own block, one blank line each side, everything else untouched.
 const source = 'One.\n\nTwo\nstill two.\n\nThree.\n';
@@ -101,13 +104,16 @@ assert.throws(() => parseArgs([]), /Usage/);
     const rendered = [];
     let asked = 0;
     const deps = {
-      ask: async ({ userText }) => { asked++; return userText.includes('ARTICLE START') ? '[{"ids":[1],"score":8},{"ids":[2],"score":8}]' : '[1, 2]'; },
+      ask: async ({ userText }) => { asked++; return userText.includes('ARTICLE START') ? '[{"ids":[1],"score":8},{"ids":[2],"score":8}]' : '[]'; },
       render: async (quote, variant, png) => rendered.push(png)
     };
     const planned = await processDraft(draft, options, deps);
     assert.strictEqual(planned.status, 'planned');
     assert.strictEqual(fs.readFileSync(draft, 'utf8'), text, 'a dry run changes nothing');
     assert.strictEqual(rendered.length, 0);
+
+    const vetoed = await processDraft(draft, { ...options, not: ['Every leak'] }, deps);
+    assert.strictEqual(vetoed.status, 'skipped');
 
     const added = await processDraft(draft, { ...options, dryRun: false }, deps);
     assert.strictEqual(asked, 2, 'the real run reuses the dry run\'s picks');

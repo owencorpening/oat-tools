@@ -10,12 +10,13 @@ const path = require('path');
 const { promisify } = require('util');
 const execFile = promisify(require('child_process').execFile);
 const { parseDraft, hasPullquotes, insertEmbeds, EXISTING_PULLQUOTE_RE } = require('./lib/draftText');
-const { buildPrompt, parseResponse, resolveCandidates, buildStandalonePrompt, parseNumbers, chooseSpread } = require('./lib/pickQuotes');
+const { buildPrompt, parseResponse, resolveCandidates, buildStandalonePrompt, parseFailures, dropFailures, chooseSpread } = require('./lib/pickQuotes');
 const { collectDrafts, assetLocation } = require('./lib/draftFiles');
 const { callClaudeCli } = require('../../extensions/image-staging/lib/claudeCliClient');
 const { PULLQUOTE_VARIANTS, generateQuoteDescriptor, pullquoteEmbed } = require('../../extensions/table-tools/lib/pullquoteCard');
 
 const TABLE_TOOLS = path.join(__dirname, '../../extensions/table-tools');
+const STANDALONE_CHECK = path.join(__dirname, 'standalone-check.md');
 const RAW_BASE = 'https://raw.githubusercontent.com/owencorpening/oat-assets/main';
 const DEV = path.join(os.homedir(), 'dev');
 const MIN_QUOTES = 2;
@@ -27,6 +28,7 @@ const USAGE = `Usage: npm run add-pullquotes -- <draft.md | folder>... [options]
   --dry-run         list the picks; render nothing, change nothing
   --force           also run drafts that already have pull quotes (keeps them,
                     adds new ones in the gaps, never more than ${MAX_QUOTES} in all)
+  --not="WORDS"     never pick a line containing these words (repeatable)
   --fresh           pick again instead of reusing the last picks for this text
   --variant=NAME    light (default) or navy
   --gap=600         words between two cards; a short draft may go down to 90% of it
@@ -38,7 +40,7 @@ const USAGE = `Usage: npm run add-pullquotes -- <draft.md | folder>... [options]
 
 function parseArgs(argv) {
   const options = {
-    paths: [], dryRun: false, force: false, fresh: false, variant: 'light', gap: 600, jobs: 6,
+    paths: [], not: [], dryRun: false, force: false, fresh: false, variant: 'light', gap: 600, jobs: 6,
     model: 'claude-sonnet-5-6', assets: path.join(DEV, 'oat-assets'),
     draftsRoot: path.join(DEV, 'oat-content', 'drafts'), report: null,
     sop: path.join(DEV, 'oat-standards', 'sops', 'guardrails', 'sop-pullquote-selection.md'),
@@ -52,6 +54,7 @@ function parseArgs(argv) {
   for (const arg of argv) {
     const [name, ...rest] = arg.split('=');
     if (flags[arg]) options[flags[arg]] = true;
+    else if (name === '--not' && rest.length) options.not.push(rest.join('='));
     else if (values[name] && rest.length) options[values[name]] = rest.join('=');
     else if (arg.startsWith('--')) throw new Error(`Unknown option ${arg}\n\n${USAGE}`);
     else options.paths.push(path.resolve(arg));
@@ -67,22 +70,22 @@ function parseArgs(argv) {
 
 // Answers are kept per question, so the run after a dry run places exactly
 // what the dry run listed and costs nothing.
-async function askOnce(userText, options, ask, parse) {
-  const sop = fs.readFileSync(options.sop, 'utf8');
-  const key = crypto.createHash('sha256').update([options.model, sop, userText].join('\0')).digest('hex');
+async function askOnce(systemPromptFile, userText, options, ask, parse) {
+  const system = fs.readFileSync(systemPromptFile, 'utf8');
+  const key = crypto.createHash('sha256').update([options.model, system, userText].join('\0')).digest('hex');
   const file = path.join(options.cache, `${key}.json`);
   if (!options.fresh && fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  const answer = parse(await ask({ model: options.model, systemPromptFile: options.sop, userText }));
+  const answer = parse(await ask({ model: options.model, systemPromptFile, userText }));
   fs.mkdirSync(options.cache, { recursive: true });
   fs.writeFileSync(file, JSON.stringify(answer));
   return answer;
 }
 
 async function candidatesFor(parsed, options, ask) {
-  const candidates = resolveCandidates(parsed, await askOnce(buildPrompt(parsed), options, ask, parseResponse));
+  const candidates = resolveCandidates(parsed, await askOnce(options.sop, buildPrompt(parsed), options, ask, parseResponse));
   if (!candidates.length) return [];
-  const passed = new Set(await askOnce(buildStandalonePrompt(candidates), options, ask, parseNumbers));
-  return candidates.filter((_, i) => passed.has(i + 1));
+  return dropFailures(candidates,
+    await askOnce(STANDALONE_CHECK, buildStandalonePrompt(candidates), options, ask, parseFailures));
 }
 
 function existingCardPositions(parsed) {
@@ -126,7 +129,8 @@ async function processDraft(file, options, { ask = callClaudeCli, render = rende
     return { file, status: 'skipped', reason: `too short for two quotes about ${options.gap} words apart` };
   }
 
-  const candidates = await candidatesFor(parsed, options, ask);
+  const candidates = (await candidatesFor(parsed, options, ask))
+    .filter(c => !options.not.some(text => c.text.includes(text)));
   let picks = chooseSpread(candidates, { gap: options.gap, max: room, taken });
   if (picks.length < least) picks = chooseSpread(candidates, { gap: options.gap * CLOSEST, max: room, taken });
   if (picks.length < least) {

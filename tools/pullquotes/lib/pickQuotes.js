@@ -33,13 +33,16 @@ function buildPrompt(parsed) {
   return `${PROMPT_HEADER}${blocks.join('\n\n')}\n--- ARTICLE END ---`;
 }
 
-function parseResponse(responseText) {
+function parseArray(responseText) {
   const text = String(responseText || '');
   const start = text.indexOf('[');
   const end = text.lastIndexOf(']');
   if (start === -1 || end < start) throw new Error(`No JSON array in the model's answer: ${text.slice(0, 200)}`);
-  const parsed = JSON.parse(text.slice(start, end + 1));
-  return parsed.filter(c => c && Array.isArray(c.ids) && Number.isFinite(Number(c.score)));
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+function parseResponse(responseText) {
+  return parseArray(responseText).filter(c => c && Array.isArray(c.ids) && Number.isFinite(Number(c.score)));
 }
 
 // Turns the model's sentence numbers back into the draft's text, dropping
@@ -66,19 +69,23 @@ function resolveCandidates(parsed, picks) {
 // someone scrolling past meets a card.
 function buildStandalonePrompt(candidates) {
   const list = candidates.map((c, i) => `${i + 1}. ${c.text}`).join('\n');
-  return `Each numbered line below will be printed alone on a pull quote card. You have not seen the article. For each line, decide whether a stranger understands it completely from the line itself.
+  return `Check these lines.
 
-Fail a line if a word in it needs an earlier sentence to be understood: a "them", "it", "that", "then", "the plan", "the industry" or "the exam" whose meaning the line does not give. General "we", "you" and "I" are fine. Fail a line that is flat, a plain transition, a disclaimer or an advertisement.
+${list}
 
-Respond with ONLY a JSON array of the numbers that pass, no prose and no code fence, for example [1, 4].
-
-${list}`;
+Respond with ONLY a JSON array of the lines that fail, no prose and no code fence. "word" is the word or phrase, copied from the line, that leaves the reader lost:
+[{"line": 3, "word": "them"}]
+If every line passes, respond with [].`;
 }
 
-function parseNumbers(responseText) {
-  const match = /\[[\d,\s]*\]/.exec(String(responseText || ''));
-  if (!match) throw new Error(`No list of numbers in the model's answer: ${String(responseText).slice(0, 200)}`);
-  return JSON.parse(match[0]);
+function parseFailures(responseText) {
+  return parseArray(responseText).filter(f => f && Number.isInteger(f.line) && typeof f.word === 'string');
+}
+
+// A failure counts only if the word it blames is really in the line.
+function dropFailures(candidates, failures) {
+  return candidates.filter((c, i) => !failures.some(f =>
+    f.line === i + 1 && f.word.trim() && c.text.toLowerCase().includes(f.word.trim().toLowerCase())));
 }
 
 // The best-scoring set of up to `max` quotes whose cards sit at least `gap`
@@ -100,4 +107,4 @@ function chooseSpread(candidates, { gap, max, taken = [] }) {
   return best.picks;
 }
 
-module.exports = { buildPrompt, parseResponse, resolveCandidates, buildStandalonePrompt, parseNumbers, chooseSpread };
+module.exports = { buildPrompt, parseResponse, resolveCandidates, buildStandalonePrompt, parseFailures, dropFailures, chooseSpread };
