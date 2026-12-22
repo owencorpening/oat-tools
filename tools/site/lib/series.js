@@ -4,8 +4,14 @@
 //
 //   site/series.json
 //   [
-//     { "id": "water", "name": "Water Resilience", "description": "...", "order": 1 }
+//     { "id": "water", "name": "Water Resilience", "description": "...", "order": 1,
+//       "sort": "oldest" }
 //   ]
+//
+// `sort` (optional) is how a series page lists articles that have no part
+// number: "newest" first (the default) or "oldest" first, for a series whose
+// pieces build on each other and read best in the order they came out.
+// Numbered parts always come first, in part order.
 //
 // Only metadata lives here. A series is shown only if it has at least one
 // published article, so a planned series stays invisible.
@@ -13,6 +19,7 @@
 const { execFileSync } = require('child_process');
 
 const SERIES_FILE = 'site/series.json';
+const SORTS = ['newest', 'oldest'];
 
 // Articles with no `series` field belong to this series. It was called
 // "standalone" until 2026-11-21; the old id still works everywhere (front
@@ -24,7 +31,8 @@ const DEFAULT_RECORD = {
   id: DEFAULT_SERIES,
   name: 'Vectors',
   description: 'Single pieces outside a series.',
-  order: 1000
+  order: 1000,
+  sort: 'newest'
 };
 
 // Series id for a front matter value or a tag segment.
@@ -63,9 +71,12 @@ function readSeries(repoDir, mainRef = 'main') {
     if (LEGACY_SERIES.has(s.id)) {
       throw new Error(`${SERIES_FILE}: "${s.id}" is an old series id; use "${LEGACY_SERIES.get(s.id)}"`);
     }
-    records.set(s.id, { id: s.id, name: s.name, description: s.description, order: s.order });
+    if (s.sort !== undefined && !SORTS.includes(s.sort)) {
+      throw new Error(`${SERIES_FILE}: series "${s.id}" has sort "${s.sort}"; use "newest" or "oldest"`);
+    }
+    records.set(s.id, { id: s.id, name: s.name, description: s.description, order: s.order, sort: s.sort || 'newest' });
   }
   return records;
 }
 
-module.exports = { readSeries, SERIES_FILE, DEFAULT_SERIES, LEGACY_SERIES, normalizeSeriesId };
+module.exports = { readSeries, SERIES_FILE, SORTS, DEFAULT_SERIES, LEGACY_SERIES, normalizeSeriesId };

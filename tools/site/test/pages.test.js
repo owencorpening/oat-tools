@@ -668,6 +668,27 @@ test('product pages have share descriptions LinkedIn accepts (100 to 160 charact
   }
 });
 
+test('a series set to "oldest" lists unnumbered articles oldest first, and pages through them that way', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  const series = new Map([...SERIES,
+    ['science', { id: 'science', name: 'Science', description: 'Builds on itself.', order: 4, sort: 'oldest' }],
+    ['notes', { id: 'notes', name: 'Notes', description: 'Default order.', order: 5 }]]);
+  await writeSite([
+    art('science', 'third', { published: '2026-06-01' }),
+    art('science', 'first', { published: '2026-05-08' }),
+    art('science', 'second', { published: '2026-05-23' }),
+    art('notes', 'old', { published: '2026-01-01' }),
+    art('notes', 'new', { published: '2026-02-01' })
+  ], out, { series });
+  const sci = read(out, 'writing/science/index.html');
+  const order = ['first/', 'second/', 'third/'].map((s) => sci.indexOf(`href="${s}"`));
+  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], 'oldest first');
+  const second = read(out, 'writing/science/second/index.html');
+  assert.ok(second.includes('class="prev" href="../first/"') && second.includes('class="next" href="../third/"'), 'Previous is the older piece, Next the newer');
+  const notes = read(out, 'writing/notes/index.html');
+  assert.ok(notes.indexOf('href="new/"') < notes.indexOf('href="old/"'), 'a series with no sort stays newest first');
+});
+
 test('fails on an article whose series is not in the series file', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await assert.rejects(
@@ -750,6 +771,16 @@ test('reads the series file from main', () => {
   git('commit', '-q', '-m', 'series');
   const s = readSeries(dir);
   assert.deepStrictEqual([...s.keys()].sort(), ['vectors', 'water']);
+
+  assert.strictEqual(s.get('water').sort, 'newest', 'newest first unless the record says otherwise');
+
+  fs.writeFileSync(path.join(dir, 'site/series.json'), JSON.stringify([{ id: 'water', name: 'Water', description: 'W', order: 1, sort: 'oldest' }]));
+  git('commit', '-q', '-am', 'oldest');
+  assert.strictEqual(readSeries(dir).get('water').sort, 'oldest');
+
+  fs.writeFileSync(path.join(dir, 'site/series.json'), JSON.stringify([{ id: 'water', name: 'Water', description: 'W', order: 1, sort: 'backwards' }]));
+  git('commit', '-q', '-am', 'bad sort');
+  assert.throws(() => readSeries(dir), /use "newest" or "oldest"/);
 
   fs.writeFileSync(path.join(dir, 'site/series.json'), JSON.stringify([{ id: 'standalone', name: 'S', description: 'S', order: 9 }]));
   git('commit', '-q', '-am', 'old id');
