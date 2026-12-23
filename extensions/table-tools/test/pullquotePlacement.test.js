@@ -229,4 +229,15 @@ function assertRule(lines, sourceLine, slot) {
   assert(!parseBlocks(draft([1, '<!-- note to self -->', 2])).some(b => b.kind === 'other'));
 }
 
+// Never between a list and the line that introduces it, colon or not
+// ("Messy, but not absent." then its list, Water Part XI).
+{
+  const lines = draft(['# Title', 1, 2, 3, 4, '---', 'Messy, but not absent at all here.', '- one item here', '- two item here', 5, 6, 7]);
+  const intro = lines.indexOf('Messy, but not absent at all here.');
+  for (let n = 1; n <= 7; n++) {
+    const slot = findSlot(lines, lineOf(lines, n));
+    if (slot) assert.notStrictEqual(slot.afterLine, intro, `card for ${n} between the intro and its list`);
+  }
+}
+
 console.log('pullquotePlacement tests passed');
