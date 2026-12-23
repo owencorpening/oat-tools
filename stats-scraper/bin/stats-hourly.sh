@@ -38,6 +38,8 @@ rc=0
   python3 -I "$HERE/../goatcounter_recent.py" || { echo "goatcounter FAILED"; rc=1; }
   python3 -I "$HERE/../goatcounter_refs.py" || { echo "goatcounter refs FAILED"; rc=1; }
   python3 -I "$HERE/../kit_stats.py" || { echo "kit FAILED"; rc=1; }
+  # Site comments waiting: never fails the job (a missing token or an error is logged once and shows on the tile).
+  python3 -I "$HERE/../comments_stats.py" || { echo "comments FAILED"; rc=1; }
   python3 -I "$HERE/../stripe_stats.py" || { echo "stripe FAILED"; rc=1; }
   python3 -I "$HERE/../ghost_tracker_stats.py" || { echo "ghost tracker FAILED"; rc=1; }
   python3 -I "$HERE/../bmc_stats.py" || { echo "bmc FAILED"; rc=1; }

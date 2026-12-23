@@ -15,7 +15,10 @@
 //   POST /admin/{id}/approve|reject   Authorization: Bearer <ADMIN_TOKEN>
 //   GET  /health                      {"ok": true}
 //
-// Secrets: TURNSTILE_SECRET, ADMIN_TOKEN, IP_SALT. Binding: DB (D1, migrations/).
+// Secrets: TURNSTILE_SECRET, ADMIN_TOKEN, IP_SALT, NTFY_TOPIC (optional). Binding: DB (D1, migrations/).
+//
+// Each comment saved as pending sends Owen a phone push through ntfy.sh (topic NTFY_TOPIC): a fixed text, never the
+// name, email, comment or article. With no topic set there is no push; a failed push never fails the post.
 
 export const LIMITS = { name: 60, email: 254, body: 2000, slug: 200 };
 const SLUG = /^[a-z0-9][a-z0-9-]*(\/[a-z0-9][a-z0-9-]*){0,5}$/;
@@ -106,6 +109,19 @@ export async function turnstileOk(token, ip, env, cfg, fetchImpl = fetch) {
   }
 }
 
+// The push: always this, whatever was posted. Anyone who knows the topic can read it, so it names nothing.
+export const PUSH = { title: "OAT comments", body: "1 new comment on your site" };
+
+function notifyPending(env, deps) {
+  const topic = String(env.NTFY_TOPIC || "").trim();
+  if (!topic) return;
+  const send = deps.fetch || fetch;
+  const push = Promise.resolve()
+    .then(() => send("https://ntfy.sh/" + topic, { method: "POST", headers: { Title: PUSH.title }, body: PUSH.body }))
+    .catch(() => {});   // a lost push is only a lost push
+  if (deps.ctx && typeof deps.ctx.waitUntil === "function") deps.ctx.waitUntil(push);
+}
+
 const iso = (d) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 
 async function listApproved(env, slug) {
@@ -141,6 +157,7 @@ async function handlePost(request, env, cfg, cors, now, deps) {
   await env.DB.prepare(
     "INSERT INTO comments (slug, name, email, body, created_at, status, ip_hash) VALUES (?1, ?2, ?3, ?4, ?5, 'pending', ?6)"
   ).bind(v.slug, v.name, v.email, v.body, iso(now), ipHash).run();
+  notifyPending(env, deps);
   return reply({ ok: true, status: "pending" }, 201, cors);
 }
 
@@ -265,4 +282,4 @@ export async function handle(request, env, deps = {}) {
   return reply({ error: "method_not_allowed" }, 405, cors);
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+export default { fetch: (request, env, ctx) => handle(request, env, { ctx }) };

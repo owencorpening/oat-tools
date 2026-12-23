@@ -54,6 +54,8 @@ GH_REFS = os.path.join(HOME, "oat-data/stats/github-traffic-referrers.csv")
 CWS_DIR = os.environ.get("OAT_CWS_DIR") or os.path.join(HOME, "oat-data/stats/cws")
 GC_RECENT = os.environ.get("OAT_GC_RECENT") or os.path.join(HOME, "oat-data/stats/goatcounter-recent.json")
 VSCODE_DIR = os.environ.get("OAT_VSCODE_DIR") or os.path.join(HOME, "oat-data/stats/vscode")
+COMMENTS_FILE = os.environ.get("OAT_COMMENTS") or os.path.join(HOME, "oat-data/stats/comments.json")
+COMMENTS_ADMIN = "https://oat-comments.owencorpening.workers.dev/admin"   # never with the token
 KIT_FILE = os.environ.get("OAT_KIT") or os.path.join(HOME, "oat-data/stats/kit.json")
 BMC_FILE = os.environ.get("OAT_BMC") or os.path.join(HOME, "oat-data/stats/bmc.json")
 STRIPE_FILE = os.environ.get("OAT_STRIPE") or os.path.join(HOME, "oat-data/stats/stripe.json")
@@ -642,6 +644,18 @@ def load_bmc():
     except Exception:
         return {"status": "no-key", "missingFile": True}
 
+def load_comments():
+    """Site comments waiting for approval, from comments_stats.py: the count
+    and when it was taken, nothing else. A missing file reads as no-token:
+    the pull has never run with one."""
+    try:
+        with open(COMMENTS_FILE) as f:
+            d = json.load(f)
+    except Exception:
+        return {"status": "no-token", "missingFile": True, "admin": COMMENTS_ADMIN}
+    keep = ("status", "pending", "countedAt", "error", "errorAt", "failingSince", "fetched")
+    return {**{k: d[k] for k in keep if k in d}, "admin": COMMENTS_ADMIN}
+
 def load_kit():
     """Newsletter subscriber counts from kit_stats.py (Kit API v4). A missing
     file reads as no-key: the pull has never run with a key."""
@@ -875,6 +889,7 @@ DATA = {
     "cws": load_cws(),
     "vscode": load_vscode(),
     "kit": load_kit(),
+    "comments": load_comments(),
     "stripe": load_stripe(),
     "gt": load_gt(),
     "bmc": load_bmc(),
@@ -951,6 +966,7 @@ TILE_SCHEDULE = {
     "substack": ("stats-weekly-pull.timer", None),   # the weekly Claude pull
     "site":     ("stats-hourly.timer", None),        # goatcounter_recent.py
     "kit":      ("stats-hourly.timer", None),        # kit_stats.py
+    "comments": ("stats-hourly.timer", None),        # comments_stats.py
     "cws":      ("stats-dashboard.timer", None),     # cws_stats.py (--with-cws)
     "vscode":   ("stats-vscode.timer", None),        # vscode_stats.py pull
     "fallacy":  ("stats-hourly.timer", None),        # fallacy_stats.py worker
@@ -1059,6 +1075,8 @@ def tile_pulls():
     got["substack"] = (sub_last, _failures_after("stats pull FAILED", sub_last))
     got["site"] = _fetched_file(GC_RECENT)
     got["kit"] = _fetched_file(KIT_FILE)
+    cm = _json(COMMENTS_FILE) or {}
+    got["comments"] = (cm.get("countedAt"), cm.get("errorAt") if cm.get("status") not in (None, "ok") else None)
     pulled = _json(os.path.join(CWS_DIR, "pulled.json")) or {}
     cws_last = pulled.get("at") or pulled.get("pulled")
     got["cws"] = (cws_last, _failures_after("cws pull FAILED", cws_last))
@@ -1247,6 +1265,12 @@ HTML = r"""<!doctype html>
   .lxget .rmsg{text-align:left;max-width:none}
   .lxget .lxsteps{font-size:12px;color:var(--muted);margin-top:4px}
   .xline{color:var(--p0);font-weight:600;font-size:13px;margin:6px 0}
+  .clist{list-style:none;padding:0;margin:8px 0}
+  .clist li{border:1px solid var(--grid,#d8dadc);border-radius:6px;padding:8px 10px;margin:8px 0}
+  .chead{font-size:12px;opacity:.8} .chead a{color:inherit}
+  .cbody{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+  .cbtn{font:inherit;font-size:13px;padding:3px 12px;margin-right:6px;border-radius:4px;border:1px solid currentColor;background:transparent;cursor:pointer}
+  .cbtn.approve{color:#2d7d46} .cbtn.reject{color:#b42318} .cbtn:disabled{opacity:.5;cursor:default}
   .steps{list-style:none;margin:0;padding:0;font-size:12px;color:var(--muted);max-width:360px}
   .steps li{display:grid;grid-template-columns:16px 1fr;gap:6px;align-items:baseline;padding:1px 0}
   .steps .st{text-align:center;font-weight:700}
@@ -2359,6 +2383,75 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
     big:lk?fmt(lk.refWeek+lk.campaignsWeek):null,label:lk?'from LinkedIn · last 7 days (referrer + tagged links)':'no referrer pull yet',
     second:lk?`referrer <b>${fmt(lk.refWeek)}</b> · tagged links <b>${fmt(lk.campaignsWeek)}</b>`+(direct!=null?` · direct <b>${fmt(direct)}</b>`:''):null,
     rows,warn});
+})();
+
+// Site comments waiting for approval: the hourly count (comments_stats.py),
+// and, when the page is served by dashboard-server.py, the comments
+// themselves with Approve and Reject. The server makes those calls to the
+// comments Worker with the admin token from ~/.oat-comments-admin-token; the
+// token never reaches this page. Commenters' words are shown with textContent.
+(function(){
+  const cm=DATA.comments||{status:'no-token'}, name='Site comments';
+  const n=typeof cm.pending==='number'?cm.pending:null;
+  const pre=[];
+  const xline=t=>{ const x=document.createElement('div'); x.className='xline'; x.textContent=t; return x; };
+  if(cm.status==='no-token') pre.push(xline('✗ No admin token in ~/.oat-comments-admin-token — the count is not being pulled'));
+  else if(cm.status==='error') pre.push(xline(`✗ Last count failed ${ctWhen(cm.errorAt)}: ${cm.error||'error'}`+(n!=null?` — showing the count from ${ctWhen(cm.countedAt)}`:'')));
+  const box=document.createElement('div'); box.className='cmts';
+  const link=document.createElement('a'); link.href=cm.admin; link.target='_blank'; link.rel='noreferrer';
+  link.textContent='Open the moderation page'; 
+  const top=document.createElement('div'); top.className='cnote';
+  top.append(link,' (it asks for the token; the list here needs no token in the page)');
+  const msg=document.createElement('div'); msg.className='wnote'; msg.setAttribute('aria-live','polite');
+  const list=document.createElement('ul'); list.className='clist';
+  box.append(top,msg,list);
+  grid.appendChild(card({id:'comments',name,color:C.site,
+    meta:'Comments Worker · held for approval · counted hourly',
+    pre,tileDefs:[{l:'Waiting for approval',v:n!=null?fmt(n):'—'}],head:[box],top:null}));
+  sumTile({id:'comments',name,color:C.site,big:n!=null?fmt(n):null,
+    label:n===1?'comment waiting':'comments waiting',
+    second:n?'open to approve or reject':null,
+    warn:cm.status==='no-token'?{level:'red',text:'no admin token'}:cm.status==='error'?{level:'red',text:'last count failed'}:null});
+  // Live list: only from the dashboard server (same checks as Refresh now).
+  if(!/^https?:$/.test(location.protocol)){ msg.textContent='Open the dashboard from its server (127.0.0.1:8790) to see and approve comments here.'; return; }
+  const H={'X-OAT-Refresh':'1'};
+  const setCount=c=>{ if(typeof c!=='number') return;
+    document.querySelectorAll('#p-comments .tile .n, a.stile[href="#p-comments"] .sn').forEach(e=>{ e.textContent=fmt(c); }); };
+  const el=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; };
+  async function load(){
+    msg.textContent='Loading…';
+    let r, d;
+    try{ r=await fetch('/comments/pending',{headers:H,cache:'no-store'}); d=await r.json(); }
+    catch(e){ msg.textContent='The dashboard server did not answer.'; return; }
+    if(!r.ok){ msg.textContent=d.error||('HTTP '+r.status); return; }
+    list.textContent='';
+    setCount(d.count);
+    msg.textContent=d.count?`${d.count} waiting`:'Nothing waiting.';
+    for(const p of d.pending){
+      const li=el('li');
+      const head=el('div','chead');
+      const a=el('a',null,p.slug); a.href='https://owensappliedthinking.com/'+p.slug+'/'; a.target='_blank'; a.rel='noreferrer';
+      head.append(el('b',null,p.name),' · ',el('span',null,new Date(p.created_at).toLocaleString()),' · ',a);
+      li.append(head,el('p','cbody',p.body));
+      const act=el('div','cact');
+      for(const [what,label] of [['approve','Approve'],['reject','Reject']]){
+        const b=el('button','cbtn '+what,label);
+        b.onclick=async()=>{
+          act.querySelectorAll('button').forEach(x=>x.disabled=true);
+          try{
+            const res=await fetch('/comments/'+encodeURIComponent(p.id)+'/'+what,{method:'POST',headers:H,cache:'no-store'});
+            const out=await res.json().catch(()=>({}));
+            if(!res.ok) throw new Error(out.error||('HTTP '+res.status));
+            li.remove(); setCount(out.count);
+            msg.textContent=`${what==='approve'?'Approved':'Rejected'}.`+(typeof out.count==='number'?` ${out.count} waiting.`:'');
+          }catch(e){ msg.textContent=e.message; act.querySelectorAll('button').forEach(x=>x.disabled=false); }
+        };
+        act.append(b);
+      }
+      li.append(act); list.append(li);
+    }
+  }
+  fetch('/status',{cache:'no-store'}).then(r=>{ if(r.ok) load(); else msg.textContent=''; }).catch(()=>{ msg.textContent=''; });
 })();
 
 // Newsletter (Kit): subscribers to the site's signup box (form 10310461).

@@ -466,6 +466,29 @@ secret-tool lookup service oat-stats account bmc-webhook-secret | wrangler secre
 
 Run `wrangler` from `bmc-worker/`. Worker tests: `npm test` there.
 
+## Site comments
+
+`comments_stats.py` runs hourly and in Refresh now. It reads the admin token
+from `~/.oat-comments-admin-token` and asks the comments Worker
+(`comments-worker/`) for `GET /admin/pending`, keeping only how many are
+waiting and when it counted: `~/oat-data/stats/comments.json`. Names, emails,
+comment text and articles are never saved. When the count goes up it pops up
+a desktop notice, "OAT comments: N comment(s) waiting". (The Worker also
+sends a phone push through ntfy for each new comment; see its README.)
+
+A missing token file or a failed request (network, refused token) is logged
+once, on the change, to the stats failures log, and the tile shows a red ✗
+until it works again, with the last good count. It never fails the hourly
+job; in Refresh now (`--strict`) it shows as a failed step.
+
+The **Site comments** tile shows the count. Its panel, when the page comes
+from the dashboard server, lists each waiting comment (article, name, time,
+text, shown as plain text) with Approve and Reject. The server does those
+calls itself, with the token from the file, so the token never reaches the
+page; the list leaves out emails. After a click the server counts again, so
+the tile and `comments.json` agree. The panel also links to the Worker's own
+`/admin` page, which asks for the token.
+
 ## Site referrers
 
 `goatcounter_refs.py` runs hourly and in Refresh now, using the same keyring
@@ -780,6 +803,7 @@ after 0.0.40. Since this runs a globally installed binary rather than
 | `github_traffic.py` | Hourly GitHub traffic capture (see [GitHub traffic](#github-traffic)) |
 | `cws_stats.py` | Daily Chrome Web Store stats through the official API (see [Chrome Web Store](#chrome-web-store)) |
 | `goatcounter_recent.py` | Hourly OAT site visitor counts from GoatCounter's stats API (see [Live site counts](#live-site-counts)) |
+| `comments_stats.py` | Hourly count of site comments waiting for approval, with a desktop pop-up when it goes up (see [Site comments](#site-comments)) |
 | `kit_stats.py` | Hourly newsletter subscriber counts from Kit's API v4 (see [Newsletter (Kit)](#newsletter-kit)) |
 | `vscode_stats.py` | Daily OAT Cheatsheets downloads (and Marketplace installs) from the VS Code Marketplace and Open VSX (see [VS Code extension](#vs-code-extension-oat-cheatsheets)) |
 | `fallacy_stats.py` | Fallacy Detector: the demo Worker's `/stats` hourly and PyPI daily (see [Fallacy Detector](#fallacy-detector)) |
