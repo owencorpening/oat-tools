@@ -231,7 +231,10 @@ function slotProblem(lines, blocks, b) {
   const after = blocks[b + 2];
   const textOf = block => lines.slice(block.start, block.end + 1).join(' ').trim();
   const bold = block => block && block.kind === 'text' && textOf(block).startsWith('**');
-  const short = block => block && block.kind === 'text' && (textOf(block).match(/[\p{L}\p{N}][\p{L}\p{N}'’.,-]*/gu) || []).length <= 3;
+  // An all-bold line ("**Honest limits.**") heads what follows, like a heading:
+  // a card may sit above it, so it is not a one-line punch however short.
+  const allBold = block => block && block.kind === 'text' && /^\*\*[^*]+\*\*[.:]?$/.test(textOf(block));
+  const short = block => block && block.kind === 'text' && !allBold(block) && (textOf(block).match(/[\p{L}\p{N}][\p{L}\p{N}'’.,-]*/gu) || []).length <= 3;
   if (!here || here.header || here.endMatter) return 'header or end matter';
   if (here.kind === 'heading') return 'between a heading and its first line';
   if (here.kind === 'rule') return 'right after a rule, which opens a section';
@@ -243,7 +246,7 @@ function slotProblem(lines, blocks, b) {
   if (bold(next) && bold(after)) return 'between a run of bold-led items and its intro';
   if (short(next)) return 'before a one-line punch';
   if (here.kind === 'quote' || (next && next.kind === 'quote')) return 'touching a blockquote';
-  if (here.kind === 'text' && /^\*\*[^*]+\*\*[.:]?$/.test(textOf(here))) return 'after an all-bold line, which heads what follows';
+  if (allBold(here)) return 'after an all-bold line, which heads what follows';
   if ([here, next].some(block => block && SERIES_NOTE_RE.test(textOf(block)))) return 'beside a series note';
   return null;
 }

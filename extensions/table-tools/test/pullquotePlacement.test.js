@@ -211,6 +211,17 @@ function assertRule(lines, sourceLine, slot) {
   }
 }
 
+// A short all-bold line heads what follows (oat-tools #150): a card may sit
+// right above it, though never right under it.
+{
+  const placed = draft(['# Title', 1, 2, 3, 4, '---', 5, 6, CARD, '**Honest limits.**', '- War economies have beneficiaries.', '- Spillover is not automatic.', 7]);
+  const card = placed.findIndex(l => l.includes('oat-pullquote'));
+  assert.strictEqual(checkPlacement(placed, card, lineOf(placed, 1)).ok, true);
+  const under = draft(['# Title', 1, 2, 3, 4, '---', 5, '**Honest limits.**', CARD, 6, 7]);
+  const c2 = under.findIndex(l => l.includes('oat-pullquote'));
+  assert.match(checkPlacement(under, c2, lineOf(under, 1)).problem, /all-bold/);
+}
+
 // A <!-- FIGURE: ... --> placeholder is a figure to come: no card beside it,
 // and checkPlacement flags a card already there. Other comments take no part.
 {
