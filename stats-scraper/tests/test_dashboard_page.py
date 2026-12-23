@@ -495,6 +495,20 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertNotIn("innerHTML=p.", js)
         self.assertNotIn("#token=", js)
 
+    def test_comments_label_follows_the_count(self):
+        """After Approve or Reject the tile's label changes with the number, so
+        0 reads "comments waiting", not the label built for the old count."""
+        js = next(b for a, b, _ in self.scripts if "application/json" not in a)
+        self.assertIn("label:commentsLabel(n),", js)
+        self.assertIn(""".sl').forEach(e=>{ e.textContent=commentsLabel(c); })""", js)
+        if not self.node:
+            self.skipTest("node not on PATH")
+        start = js.index("const commentsLabel=")
+        fn = js[start:js.index("\n", start)]
+        out = subprocess.run([self.node, "-e", fn + "console.log([0,1,2].map(commentsLabel).join('|'))"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(out, "comments waiting|comment waiting|comments waiting")
+
     def test_every_inline_script_parses(self):
         failures = []
         for i, (attrs, body, start) in enumerate(self.scripts, 1):

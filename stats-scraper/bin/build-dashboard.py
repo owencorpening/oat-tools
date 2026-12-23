@@ -2385,6 +2385,8 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
     rows,warn});
 })();
 
+// One comment waiting, any other count comments; the tile and the count after a click both use it.
+const commentsLabel=n=>n===1?'comment waiting':'comments waiting';
 // Site comments waiting for approval: the hourly count (comments_stats.py),
 // and, when the page is served by dashboard-server.py, the comments
 // themselves with Approve and Reject. The server makes those calls to the
@@ -2409,14 +2411,15 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
     meta:'Comments Worker · held for approval · counted hourly',
     pre,tileDefs:[{l:'Waiting for approval',v:n!=null?fmt(n):'—'}],head:[box],top:null}));
   sumTile({id:'comments',name,color:C.site,big:n!=null?fmt(n):null,
-    label:n===1?'comment waiting':'comments waiting',
+    label:commentsLabel(n),
     second:n?'open to approve or reject':null,
     warn:cm.status==='no-token'?{level:'red',text:'no admin token'}:cm.status==='error'?{level:'red',text:'last count failed'}:null});
   // Live list: only from the dashboard server (same checks as Refresh now).
   if(!/^https?:$/.test(location.protocol)){ msg.textContent='Open the dashboard from its server (127.0.0.1:8790) to see and approve comments here.'; return; }
   const H={'X-OAT-Refresh':'1'};
   const setCount=c=>{ if(typeof c!=='number') return;
-    document.querySelectorAll('#p-comments .tile .n, a.stile[href="#p-comments"] .sn').forEach(e=>{ e.textContent=fmt(c); }); };
+    document.querySelectorAll('#p-comments .tile .n, a.stile[href="#p-comments"] .sn').forEach(e=>{ e.textContent=fmt(c); });
+    document.querySelectorAll('a.stile[href="#p-comments"] .sl').forEach(e=>{ e.textContent=commentsLabel(c); }); };
   const el=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; };
   async function load(){
     msg.textContent='Loading…';
