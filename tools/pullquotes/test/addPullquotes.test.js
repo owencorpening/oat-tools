@@ -88,7 +88,7 @@ assert.throws(() => parseArgs([]), /Usage/);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pullquotes-test-'));
   try {
     const filler = 'filler '.repeat(620).trim();
-    const text = `Pipes outlast the people who lay them.\n\n*Aside a.*\n\n*Aside b.*\n\n*Aside c.*\n\n- ${filler}\n\n## Later\n\n*Aside d.*\n\n*Aside e.*\n\nEvery leak is a decision somebody postponed.\n\n*Aside f.*\n\n*Aside g.*\n\n*Aside h.*\n`;
+    const text = `Pipes outlast the people who lay them.\n\n*Aside a runs on for a while.*\n\n*Aside b runs on for a while.*\n\n*Aside c runs on for a while.*\n\n- ${filler}\n\n## Later\n\n*Aside d runs on for a while.*\n\n*Aside e runs on for a while.*\n\nEvery leak is a decision somebody postponed.\n\n*Aside f runs on for a while.*\n\n*Aside g runs on for a while.*\n\n*Aside h runs on for a while.*\n`;
     const draft = path.join(root, 'leaks.md');
     fs.writeFileSync(draft, text);
     fs.writeFileSync(path.join(root, 'leaks-carousel.md'), 'x');

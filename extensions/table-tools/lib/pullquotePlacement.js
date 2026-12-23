@@ -237,6 +237,7 @@ function slotProblem(lines, blocks, b) {
   if (here.kind === 'rule') return 'right after a rule, which opens a section';
   if (here.leadIn) return 'after a lead-in line';
   if (here.list && next && next.list) return 'inside a list';
+  if (next && next.list) return 'between a list and the line that introduces it';
   if (here.kind === 'other' || (next && next.kind === 'other')) return 'touching an image, table or code block';
   if (bold(here) && bold(next)) return 'inside a run of bold-led items';
   if (bold(next) && bold(after)) return 'between a run of bold-led items and its intro';
