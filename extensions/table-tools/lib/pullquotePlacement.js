@@ -29,6 +29,7 @@ const PULLQUOTE_CARD_RE =
 const END_MATTER_RE =
   /^(?:#{1,6}\s*|\*\*)[^\p{L}\p{N}]*(?:sources?|references?|bibliography|citations?|further reading|works cited|endnotes|footnotes|about the author|professional standard of practice)\b/iu;
 
+const FIGURE_PLACEHOLDER_RE = /^\s*<!--\s*(?:FIGURE|IMAGE|CHART|DIAGRAM|MAP|TABLE)\b/i;
 const RULE_RE = /^\s*(?:[-*_]\s*){3,}$/;
 const HEADING_RE = /^\s{0,3}#{1,6}\s/;
 const HTML_BLOCK_RE = /^\s*<(figure|details|table|style|script|div|picture)\b/i;
@@ -70,7 +71,14 @@ function parseBlocks(lines) {
       i = end + 1;
       continue;
     }
-    if (/^\s*<!--/.test(line)) { i = scanTo(lines, i, l => l.includes('-->')) + 1; continue; }
+    if (/^\s*<!--/.test(line)) {
+      // A figure placeholder is a figure to come: no card goes beside it.
+      // Other comments are invisible and take no part.
+      const end = scanTo(lines, i, l => l.includes('-->'));
+      if (FIGURE_PLACEHOLDER_RE.test(line)) push(i, end, 'other');
+      i = end + 1;
+      continue;
+    }
     const html = HTML_BLOCK_RE.exec(line);
     if (html) {
       const end = scanTo(lines, i, l => l.toLowerCase().includes(`</${html[1].toLowerCase()}>`));
