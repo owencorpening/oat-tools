@@ -22,3 +22,8 @@ for every option.
 Moves each card that sits within two paragraphs of its sentence to a place the
 rule allows. Only the card moves; no words change. Cards that already meet the
 rule stay where they are.
+
+- Never into the header (title, cover, tagline lines and the rule under them), directly after a rule, or into the end matter (which starts at the rule above it).
+- Quote marks are matched loosely: a card with ‘nested’ single quotes finds a sentence that has “double” ones.
+- A card whose words are not in the text is reported as a card-only line: it cannot echo anything, so there is nothing to check.
+- A draft whose long paragraphs are split by single newlines (3 or more) is left alone: Markdown renders those runs as one paragraph. Add blank lines first. add-pullquotes skips such drafts too.

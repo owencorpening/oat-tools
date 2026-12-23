@@ -14,7 +14,7 @@ const { buildPrompt, parseResponse, resolveCandidates, buildStandalonePrompt, pa
 const { collectDrafts, assetLocation } = require('./lib/draftFiles');
 const { callClaudeCli } = require('../../extensions/image-staging/lib/claudeCliClient');
 const { PULLQUOTE_VARIANTS, generateQuoteDescriptor, pullquoteEmbed } = require('../../extensions/table-tools/lib/pullquoteCard');
-const { findSlot, parseBlocks } = require('../../extensions/table-tools/lib/pullquotePlacement');
+const { findSlot, parseBlocks, singleNewlineBreaks } = require('../../extensions/table-tools/lib/pullquotePlacement');
 
 const TABLE_TOOLS = path.join(__dirname, '../../extensions/table-tools');
 const STANDALONE_CHECK = path.join(__dirname, 'standalone-check.md');
@@ -119,6 +119,10 @@ async function processDraft(file, options, { ask = callClaudeCli, render = rende
   if (already && !options.force) return { file, status: 'skipped', reason: 'already has pull quotes' };
 
   const parsed = parseDraft(markdown);
+  const breaks = singleNewlineBreaks(parsed.lines);
+  if (breaks.length) {
+    return { file, status: 'skipped', reason: `paragraphs split by single newlines (from line ${breaks[0] + 1}): add blank lines between paragraphs first` };
+  }
   const taken = already ? existingCardPositions(parsed) : [];
   const room = MAX_QUOTES - taken.length;
   const least = already ? 1 : MIN_QUOTES;

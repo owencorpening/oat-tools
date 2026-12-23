@@ -43,7 +43,12 @@ function parseBlocks(lines) {
   }
   const push = (start, end, kind) => {
     if (kind === 'heading' || kind === 'rule') section++;
-    if (kind === 'heading' && END_MATTER_RE.test(lines[start].trim())) endMatter = true;
+    if (kind === 'heading' && END_MATTER_RE.test(lines[start].trim())) {
+      endMatter = true;
+      // The rule that opens the end matter belongs to it.
+      const last = blocks[blocks.length - 1];
+      if (last && last.kind === 'rule') last.endMatter = true;
+    }
     if (kind === 'text' && start === end && END_MATTER_RE.test(lines[start].trim())) endMatter = true;
     const list = kind === 'text' && /^\s*(?:[-*+]|\d+[.)])\s/.test(lines[start]);
     const leadIn = kind === 'text' && /:\**\s*$/.test(lines[end]);
@@ -85,8 +90,28 @@ function parseBlocks(lines) {
     if (start !== null) push(start, runEnd, kindOf(lines, start, runEnd));
     i = runEnd + 1;
   }
+  markHeader(lines, blocks);
   markFooter(lines, blocks);
   return blocks;
+}
+
+const HEADER_RE = /exploring the hidden logic|it['’]s not activism|new to this series/i;
+
+// The series header before the article (title, subtitle, cover image, the
+// italic tagline lines, the rule under them) is not the article: no card goes
+// there, and the first place for a card is after the first body paragraph.
+function markHeader(lines, blocks) {
+  let k = 0;
+  while (k < blocks.length) {
+    const block = blocks[k];
+    const text = lines.slice(block.start, block.end + 1).join(' ').trim();
+    const header = block.kind !== 'text' && block.kind !== 'quote'
+      || /^[*_][^*_].*[*_]$/.test(text) || HEADER_RE.test(text);
+    if (!header || block.kind === 'card') break;
+    k++;
+  }
+  if (k === blocks.length) return; // nothing but header-like lines: leave it alone
+  for (let i = 0; i < k; i++) blocks[i].header = true;
 }
 
 const FOOTER_RE = /it['’]s not activism|subscribe|where reasoning meets the real world|owensappliedthinking|substack\.com/i;
@@ -152,7 +177,7 @@ function findSlot(lines, sourceLine, options = {}) {
   const s = blockAt(blocks, sourceLine);
   if (s < 0) return null;
   const source = blocks[s];
-  const firstParagraph = blocks.findIndex(isParagraph);
+  const firstParagraph = blocks.findIndex(b => isParagraph(b) && !b.header);
 
   const cards = blocks.map((b, i) => (b.kind === 'card' ? i : null)).filter(i => i !== null);
   for (const line of options.reserved || []) {
@@ -168,6 +193,7 @@ function findSlot(lines, sourceLine, options = {}) {
     if (here.kind === 'heading' || here.kind === 'card') continue; // never between a heading and its first line
     if (next && next.kind === 'card') continue;
     if (here.leadIn) continue;                   // "What happened:" belongs with what follows
+    if (here.kind === 'rule') continue;          // a rule opens a section, as a heading does
     if (here.list && next && next.list) continue; // never inside a list
     const at = b + 0.5;
     const between = paragraphsBetween(blocks, at, s);
@@ -204,6 +230,31 @@ function checkPlacement(lines, cardLine, sourceLine, options = {}) {
   return { ok: between >= minBetween, between, sameSection: blocks[c].section === blocks[s].section };
 }
 
+// Long prose paragraphs separated by a single newline render as one
+// paragraph, so a draft written that way cannot be placed by paragraph count.
+// Returns the line numbers (0-based) where one long prose line runs straight
+// into the next, but only when there are at least MIN_BREAKS of them: a single
+// slip, a run-in bold label or a short rhetorical line does not count.
+const MIN_BREAKS = 3;
+const LONG_LINE = 120;
+const SENTENCE_END_RE = /[.!?…:]["”’)*_]*$/;
+const NOT_PROSE_RE = /^\s*(?:[-*+]\s|\d+[.)]\s|>|&gt;|\||<|!\[|#|\*\*)/;
+function singleNewlineBreaks(lines, blocks = parseBlocks(lines)) {
+  const found = [];
+  for (const block of blocks) {
+    if (block.kind !== 'text') continue;
+    for (let j = block.start; j < block.end; j++) {
+      const line = lines[j].trim();
+      const next = lines[j + 1].trim();
+      if (line.length < LONG_LINE || next.length < LONG_LINE) continue;
+      if (NOT_PROSE_RE.test(line) || NOT_PROSE_RE.test(next)) continue;
+      if (/ {2}$|\\$/.test(lines[j])) continue; // a deliberate hard line break
+      if (SENTENCE_END_RE.test(line) && /^[*_“"‘']*[\p{Lu}\p{N}]/u.test(next)) found.push(j);
+    }
+  }
+  return found.length >= MIN_BREAKS ? found : [];
+}
+
 // True when the source is a > blockquote: the card stands in for it and goes
 // right after it (sop-blockquote-image.md).
 function isBlockquoteSource(lines, sourceLine) {
@@ -213,6 +264,6 @@ function isBlockquoteSource(lines, sourceLine) {
 }
 
 module.exports = {
-  parseBlocks, findSlot, checkPlacement, isBlockquoteSource, isCard,
+  parseBlocks, findSlot, checkPlacement, isBlockquoteSource, isCard, singleNewlineBreaks,
   MIN_BETWEEN, MIN_BETWEEN_CARDS, PULLQUOTE_CARD_RE
 };
