@@ -81,6 +81,7 @@ function renderBody(article, { bySubstackSlug, linkTo }) {
   }
   let html = marked.parse(joinMultilineImgTags(dropLeadingTitle(article.body, article.title)), { async: false });
   html = html.replace(/<img\b[^>]*>/gi, (tag) => tag.replace(/src="([^"]*)"/, (all, url) => `src="${rawGithubUrl(url)}"`));
+  html = html.replace(/<source\b[^>]*>/gi, (tag) => tag.replace(/srcset="([^"]*)"/, (all, url) => `srcset="${rawGithubUrl(url)}"`));
   const escaped = escapedHtmlProblem(html);
   if (escaped) problems.push(`${article.tag}: raw HTML would show as text ("${escaped}…"); fix the tag in the article`);
   html = html.replace(/href="([^"]*)"/g, (all, url) => {

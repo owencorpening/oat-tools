@@ -141,6 +141,10 @@ Each copied image gets its own `width` and `height` (read from the file),
 so the page doesn't jump while images load; a tag with only a width gets
 the matching height.
 
+A phone version of an image: wrap the `<img>` in `<picture>` with
+`<source media="(max-width:40rem)" srcset="..." width="...">` before it. The
+source is copied and sized like any other image; its `srcset` must be one URL.
+
 Content-Security-Policy: every page carries one, as a `<meta>` tag right
 after `<meta charset>` (GitHub Pages can't send headers, so
 `frame-ancestors`, which only works as a header, is left out). The build

@@ -53,11 +53,20 @@ function imageSize(b) {
   return null;
 }
 
+// The images a page uses: every <img src>, and every <source srcset> (the
+// <picture> way to give phones their own image). A srcset must be one plain
+// URL: a list of candidates ("a.png 1x, b.png 2x") stops the build, because
+// the site's CSP would block the uncopied ones.
 function imageSources(html) {
   const out = [];
-  const re = /<img\b[^>]*\bsrc="([^"]+)"/gi;
+  const re = /<img\b[^>]*\bsrc="([^"]+)"|<source\b[^>]*\bsrcset="([^"]+)"/gi;
   let m;
-  while ((m = re.exec(html)) !== null) out.push(m[1].replace(/&amp;/g, '&'));
+  while ((m = re.exec(html)) !== null) {
+    if (m[2] && /\s/.test(m[2].trim())) {
+      throw new Error(`image ${m[2]}: <source srcset> must be a single URL`);
+    }
+    out.push((m[1] || m[2].trim()).replace(/&amp;/g, '&'));
+  }
   return out;
 }
 
@@ -127,14 +136,14 @@ async function copyImages(pages, outDir, fetchImpl = fetch, retryDelaysMs) {
   return map;
 }
 
-// Rewrites <img src> in one page; `rootPrefix` is "../../" etc. Adds the
+// Rewrites <img src> and <source srcset> in one page; `rootPrefix` is "../../" etc. Adds the
 // image's width and height when the tag has neither, or the height that
 // keeps the shape when it has only a width (the stylesheet's height:auto
 // still scales it to fit).
 function pointAtCopies(html, map, rootPrefix) {
-  return html.replace(/<img\b[^>]*>/gi, (tag) => {
-    const m = /(\bsrc=")([^"]+)(")/i.exec(tag);
-    const local = m && map.get(m[2].replace(/&amp;/g, '&'));
+  return html.replace(/<(?:img|source)\b[^>]*>/gi, (tag) => {
+    const m = (/^<img/i.test(tag) ? /(\bsrc=")([^"]+)(")/i : /(\bsrcset=")([^"]+)(")/i).exec(tag);
+    const local = m && map.get(m[2].trim().replace(/&amp;/g, '&'));
     if (!local) return tag;
     let out = tag.replace(m[0], `${m[1]}${rootPrefix}${local}${m[3]}`);
     const size = map.sizes && map.sizes.get(local);
