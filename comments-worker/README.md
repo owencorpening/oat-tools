@@ -23,10 +23,16 @@ Worker with a D1 database, and Cloudflare Turnstile as the bot check.
   comments with Approve and Reject buttons. Those call
   `GET /admin/pending` and `POST /admin/<id>/approve|reject` with
   `Authorization: Bearer <token>`. A wrong token gets 404.
+- **Telling Owen:** each comment saved as pending sends a phone push through
+  [ntfy](https://ntfy.sh) to the topic in `NTFY_TOPIC`, titled "OAT comments",
+  always the same text: "1 new comment on your site". It never carries the
+  name, email, comment or article. No topic set: no push. A failed push never
+  fails the post. (The hourly stats job also pops up a desktop notice and
+  shows the count on the dashboard: `stats-scraper/comments_stats.py`.)
 
 Code: `src/index.js`. Schema: `migrations/0001_comments.sql`. Tests:
-`npm test` (D1 is stood in for by Node's built-in SQLite; Turnstile is
-stubbed; no network).
+`npm test` (D1 is stood in for by Node's built-in SQLite; Turnstile and
+ntfy are stubbed; no network).
 
 ## Settings
 
@@ -40,6 +46,7 @@ Secrets (`wrangler secret put`, never in a file):
 | `TURNSTILE_SECRET` | The Turnstile widget's secret key |
 | `ADMIN_TOKEN` | The moderation token; Owen keeps a copy in `~/.oat-comments-admin-token` (mode 600) |
 | `IP_SALT` | A random value mixed into the IP hash. Changing it resets the posting limits |
+| `NTFY_TOPIC` | The ntfy topic for the phone push; Owen keeps a copy in `~/.oat-comments-ntfy-topic` (mode 600). A secret because ntfy.sh topics are public: anyone who knows the name can read the pushes (and send to it). Optional: unset means no push |
 
 ## Turnstile widget
 
@@ -72,6 +79,27 @@ npx wrangler deploy
 
 Then set `TURNSTILE_SITEKEY` in `tools/site/build-site.js` and publish the
 site.
+
+## Phone push (ntfy), once
+
+From `comments-worker/`, make a hard-to-guess topic and give it to the Worker:
+
+```
+echo "oat-comments-$(openssl rand -hex 12)" > ~/.oat-comments-ntfy-topic && chmod 600 ~/.oat-comments-ntfy-topic
+tr -d "\n" < ~/.oat-comments-ntfy-topic | npx wrangler secret put NTFY_TOPIC
+npx wrangler deploy
+cat ~/.oat-comments-ntfy-topic      # the topic to subscribe to
+```
+
+On the phone: install **ntfy** (Play Store, F-Droid or the App Store), tap
+**+** (Subscribe to topic), type the topic exactly, leave the server as
+`ntfy.sh`, and subscribe. Allow its notifications. On iPhone, ntfy.sh
+delivers through Apple's push service, so it works with the app closed. A test
+comment (post one, then reject it in `/admin`) should buzz the phone within
+seconds.
+
+To change the topic, repeat the three commands and resubscribe; the old
+topic then gets nothing.
 
 ## Moderating
 

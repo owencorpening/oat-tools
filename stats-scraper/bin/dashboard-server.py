@@ -43,6 +43,22 @@ free pulls on request, so the page's "Refresh now" button works.
                                the page shows changes from now on (see
                                tile_changes.py). 409 while a refresh runs.
 
+  GET  /comments/pending       the site comments waiting for approval:
+                               {"pending": [{"id", "slug", "name",
+                               "created_at", "body"}], "count"}. The server
+                               asks the comments Worker (GET /admin/pending)
+                               with the admin token from
+                               ~/.oat-comments-admin-token; the token never
+                               reaches the page, and emails are left out.
+  POST /comments/<id>/approve  or .../reject: the same, through the Worker's
+                               POST /admin/<id>/approve|reject; then the
+                               count is pulled again (comments_stats.py, so
+                               comments.json and the tile agree):
+                               {"ok", "id", "status", "count"}.
+                               The comments routes, GET included, answer only
+                               the dashboard page (the same checks as
+                               /refresh): the list holds names and text.
+
 Bound to 127.0.0.1 only (stdlib, no dependencies). One refresh at a time, and
 at most one every COOLDOWN seconds, remembered across restarts, so the APIs
 aren't hammered. A web page in the browser can also send requests to
@@ -69,6 +85,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import tile_changes  # noqa: E402  (stats-scraper/tile_changes.py)
+import comments_stats  # noqa: E402  (stats-scraper/comments_stats.py: the Worker's address and the token file)
+import urllib.error  # noqa: E402
+import urllib.request  # noqa: E402
 
 HOME = Path.home()
 HERE = Path(__file__).resolve().parent
@@ -85,7 +104,7 @@ LOCK_WAIT = 300                                                   # wait this lo
 # for its current list (--list) and uses this only if that fails, so a step
 # added by a git pull runs without restarting the server.
 STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"), ("refs", "Site referrers"),
-         ("kit", "Newsletter (Kit)"), ("stripe", "Money (Stripe)"), ("gt", "Ghost Tracker usage"), ("bmc", "Money (Buy Me a Coffee)"),
+         ("kit", "Newsletter (Kit)"), ("comments", "Site comments"), ("stripe", "Money (Stripe)"), ("gt", "Ghost Tracker usage"), ("bmc", "Money (Buy Me a Coffee)"),
          ("cws", "Chrome Web Store"), ("vscode", "Cheatsheets (VS Code stores)"),
          ("fdworker", "Fallacy Detector (Worker)"), ("fdpypi", "Fallacy Detector (PyPI)"),
          ("linkedin", "LinkedIn exports"), ("rebuild", "Rebuild dashboard")]
@@ -339,6 +358,62 @@ def _lx_start(opener=subprocess.Popen):
     return _iso(_lx_until[0])
 
 
+# ---------- site comments (the comments Worker's admin API) ----------
+COMMENT_ACTION = re.compile(r"^/comments/(\d{1,12})/(approve|reject)$")
+COMMENT_FIELDS = ("id", "slug", "name", "created_at", "body")   # never the email
+
+
+class CommentsError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def _worker(path, method="GET"):
+    """A call to the comments Worker's admin API with the token from its file."""
+    token = comments_stats.read_token()
+    if not token:
+        raise CommentsError(503, f"no admin token in {comments_stats.TOKEN_FILE}")
+    req = urllib.request.Request(f"{comments_stats.API}{path}", method=method, data=b"" if method == "POST" else None,
+                                 headers={"Authorization": f"Bearer {token}", "Accept": "application/json",
+                                          "User-Agent": "oat-dashboard"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        e.close()
+        if path.startswith("/admin/pending") and e.code == 404:
+            raise CommentsError(502, "the comments Worker didn't accept the admin token") from None
+        if e.code == 404:
+            raise CommentsError(404, "no such comment (already handled?)") from None
+        raise CommentsError(502, f"the comments Worker answered {e.code}") from None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise CommentsError(502, f"couldn't reach the comments Worker: {getattr(e, 'reason', e)}") from None
+
+
+def _comments_pending():
+    d = _worker("/admin/pending")
+    items = d.get("pending") if isinstance(d, dict) else None
+    if not isinstance(items, list):
+        raise CommentsError(502, "the comments Worker's answer had no pending list")
+    pending = [{k: c.get(k) for k in COMMENT_FIELDS} for c in items if isinstance(c, dict)]
+    return {"pending": pending, "count": len(pending)}
+
+
+def _comments_recount():
+    """Pull the count again the way the hourly job does, so comments.json (and
+    the tile) match. Its output goes nowhere: it names nothing personal anyway."""
+    import contextlib
+    import io
+    with contextlib.redirect_stdout(io.StringIO()):
+        comments_stats.main([])
+    try:
+        d = json.loads((comments_stats.DEFAULT_OUT / comments_stats.FILE).read_text())
+        return d.get("pending") if d.get("status") == "ok" else None
+    except (OSError, ValueError):
+        return None
+
+
 def _status():
     last = _last_start()
     return {"running": _running, "lastRefresh": _iso(last), "nextAllowed": _iso(last + COOLDOWN) if last else None}
@@ -381,6 +456,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/refresh/status":
             job = _job or {"started": None, "finished": None, "steps": []}
             return self._send(200, {**job, **_status()})
+        if path == "/comments/pending":
+            if not self._from_page():
+                return self._send(403, {"error": "only from the dashboard page itself"})
+            try:
+                return self._send(200, _comments_pending())
+            except CommentsError as e:
+                return self._send(e.status, {"error": str(e)})
         return self._send(404, {"error": "not found"})
 
     def _from_page(self):
@@ -419,6 +501,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(202, {"ok": True, "until": until})
         if path == "/baseline":
             return self._mark_seen()
+        m = COMMENT_ACTION.match(path)
+        if m:
+            if not self._from_page():
+                return self._send(403, {"error": "only from the dashboard page itself"})
+            try:
+                r = _worker(f"/admin/{m.group(1)}/{m.group(2)}", method="POST")
+            except CommentsError as e:
+                return self._send(e.status, {"error": str(e)})
+            return self._send(200, {"ok": True, "id": int(m.group(1)), "status": r.get("status"),
+                                    "count": _comments_recount()})
         if path != "/refresh":
             return self._send(404, {"error": "not found"})
         if not self._from_page():

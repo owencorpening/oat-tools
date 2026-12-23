@@ -1,6 +1,6 @@
 # OAT comments Worker: comments on the site's article pages, held for Owen's
 # approval. Secrets (never put them here): TURNSTILE_SECRET, ADMIN_TOKEN,
-# IP_SALT. See README.md for setup.
+# IP_SALT, NTFY_TOPIC (optional). See README.md for setup.
 name = "oat-comments"
 main = "src/index.js"
 compatibility_date = "2025-09-01"

@@ -166,6 +166,11 @@ def make_site_fixtures(home):
         {"fetched": "2026-12-10T01:53:10Z", "status": "ok", "confirmed": 1, "unconfirmed": 1,
          "form": {"id": 10310461, "total": 2},
          "daily": [{"day": "2026-12-08", "n": 0}, {"day": "2026-12-09", "n": 1}]}))
+    # Site comments: a good count of 2, then a failed pull (the tile's red ✗).
+    (home / "oat-data" / "stats" / "comments.json").write_text(json.dumps(
+        {"pending": 2, "countedAt": "2026-12-22T15:00:00Z", "fetched": "2026-12-22T16:00:00Z", "status": "error",
+         "error": "the comments Worker answered 503", "errorAt": "2026-12-22T16:00:00Z",
+         "failingSince": "2026-12-22T16:00:00Z"}))
     # Stripe: never had a key, so the Money tile must show the red ✗.
     (home / "oat-data" / "stats" / "stripe.json").write_text(json.dumps(
         {"fetched": "2026-12-10T15:00:00Z", "status": "no-key", "noKeySince": "2026-12-10T15:00:00Z"}))
@@ -373,7 +378,8 @@ class DashboardPageScripts(unittest.TestCase):
         cards = set(re.findall(r"card\(\{id:'([\w-]+)'", js)) | {"work", "jobs"}
         tiles = set(re.findall(r"sumTile\(\{id:'([\w-]+)'", js))
         boxes = set(re.findall(r"moreBox\('([\w-]+)'", js)) | cards
-        self.assertEqual(cards, {"work", "jobs", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt"})
+        self.assertEqual(cards, {"work", "jobs", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
+                                 "comments"})
         # Extra tiles open another tile's panel (panel:'...').
         extra = dict(re.findall(r"sumTile\(\{id:'([\w-]+)',panel:'([\w-]+)'", js))
         self.assertEqual(extra, {"gtusers": "gt", "sources": "site"})
@@ -389,7 +395,7 @@ class DashboardPageScripts(unittest.TestCase):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         p = data["pulls"]
         self.assertEqual(set(p), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
-                                  "gtusers", "sources", "jobs"})
+                                  "gtusers", "sources", "jobs", "comments"})
         # Wording comes from the timers in systemd/.
         self.assertEqual(p["kit"]["every"], "hourly")
         self.assertEqual(p["vscode"]["every"], "daily at 4:15 AM")
@@ -473,6 +479,21 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertTrue(data["site"]["exportStale"])
         self.assertEqual(data["site"]["source"], "local", "no git clone here: the working tree, said so")
         self.assertIn("export stale", self.page)
+
+    def test_comments_tile_has_the_count_only(self):
+        """The page carries the count and when; the comments themselves come
+        from the dashboard server at view time, never baked into the page."""
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        cm = data["comments"]
+        self.assertEqual((cm["status"], cm["pending"], cm["countedAt"]), ("error", 2, "2026-12-22T15:00:00Z"))
+        self.assertEqual(cm["admin"], "https://oat-comments.owencorpening.workers.dev/admin")
+        self.assertEqual(set(cm) - {"status", "pending", "countedAt", "error", "errorAt", "failingSince", "fetched", "admin"}, set())
+        self.assertEqual((data["pulls"]["comments"]["last"], data["pulls"]["comments"]["failedAt"]),
+                         ("2026-12-22T15:00:00Z", "2026-12-22T16:00:00Z"))
+        js = next(b for a, b, _ in self.scripts if "application/json" not in a)
+        self.assertIn("fetch('/comments/pending',{headers:H", js)
+        self.assertNotIn("innerHTML=p.", js)
+        self.assertNotIn("#token=", js)
 
     def test_every_inline_script_parses(self):
         failures = []

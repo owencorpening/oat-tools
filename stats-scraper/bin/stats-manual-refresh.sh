@@ -7,7 +7,7 @@
 # most one every 5 minutes. With no arguments it runs every step in order
 # (for use from a terminal). Never the Substack pull, and nothing here
 # touches LinkedIn: its numbers come from exports Owen downloads by hand.
-#   --step github|goatcounter|refs|kit|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild   run just that step
+#   --step github|goatcounter|refs|kit|comments|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild   run just that step
 #   --list   print each step as "key<TAB>name" and run nothing; the server
 #            reads it at every refresh, so a new step shows up after a git
 #            pull without restarting the server
@@ -18,6 +18,9 @@
 #                    7 days, campaigns; 3 stats API requests)
 #   Kit              kit_stats.py --require-key (newsletter subscribers; a
 #                    missing key counts as a failure)
+#   Site comments    comments_stats.py --strict (how many wait for approval,
+#                    from the comments Worker; a missing token file or an
+#                    error counts as a failure here, never in the hourly job)
 #   Stripe           stripe_stats.py --require-key (Ghost Tracker charges,
 #                    read-only key; a missing key counts as a failure)
 #   Ghost Tracker    ghost_tracker_stats.py --require-token (usage counts
@@ -49,8 +52,8 @@ case "${1:-}" in
   "") ;;
   --list) LIST=1 ;;
   --step) ONLY="${2:-}"
-    case "$ONLY" in github|goatcounter|refs|kit|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild) ;; *) echo "usage: $0 [--step github|goatcounter|refs|kit|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;; esac ;;
-  *) echo "usage: $0 [--step github|goatcounter|refs|kit|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;;
+    case "$ONLY" in github|goatcounter|refs|kit|comments|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild) ;; *) echo "usage: $0 [--step github|goatcounter|refs|kit|comments|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;; esac ;;
+  *) echo "usage: $0 [--step github|goatcounter|refs|kit|comments|stripe|gt|bmc|cws|vscode|fdworker|fdpypi|linkedin|rebuild]" >&2; exit 2 ;;
 esac
 [ -z "$LIST" ] && mkdir -p "$HOME/.local/state/stats-scraper"
 # The same lock as the hourly and 04:00 jobs: wait for one that's running.
@@ -83,6 +86,7 @@ step github "GitHub traffic" python3 -I "$HERE/../github_traffic.py"
 step goatcounter "GoatCounter" python3 -I "$HERE/../goatcounter_recent.py" --require-key
 step refs "Site referrers" python3 -I "$HERE/../goatcounter_refs.py" --require-key
 step kit "Newsletter (Kit)" python3 -I "$HERE/../kit_stats.py" --require-key
+step comments "Site comments" python3 -I "$HERE/../comments_stats.py" --strict
 step stripe "Money (Stripe)" python3 -I "$HERE/../stripe_stats.py" --require-key
 step gt "Ghost Tracker usage" python3 -I "$HERE/../ghost_tracker_stats.py" --require-token
 step bmc "Money (Buy Me a Coffee)" python3 -I "$HERE/../bmc_stats.py" --require-key

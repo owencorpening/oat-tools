@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { handle, validate, clean, LIMITS } from "../src/index.js";
+import { handle, validate, clean, LIMITS, PUSH } from "../src/index.js";
 
 const MIGRATION = readFileSync(new URL("../migrations/0001_comments.sql", import.meta.url), "utf8");
 
@@ -25,17 +25,24 @@ const ORIGIN = "https://owensappliedthinking.com";
 const SLUG = "writing/water/part-02-last-mile";
 function setup(vars = {}) {
   const env = { DB: fakeD1(), TURNSTILE_SECRET: "ts-secret", ADMIN_TOKEN: "admin-s3cret", IP_SALT: "salt", ...vars };
-  const verifies = [];
-  let pass = true;
+  const verifies = [], pushes = [], waits = [];
+  let pass = true, pushFails = false;
   const fetch = async (url, init) => {
+    if (String(url).startsWith("https://ntfy.sh/")) {
+      pushes.push({ url: String(url), method: init.method, headers: init.headers, body: init.body });
+      if (pushFails) throw new TypeError("network down");
+      return new Response("{}");
+    }
     verifies.push({ url: String(url), secret: init.body.get("secret"), response: init.body.get("response"), ip: init.body.get("remoteip") });
     return new Response(JSON.stringify(pass ? { success: true, hostname: "owensappliedthinking.com" } : { success: false }), { headers: { "content-type": "application/json" } });
   };
   let clock = new Date("2026-12-12T15:00:00Z");
-  const deps = { fetch, now: () => clock };
+  const deps = { fetch, now: () => clock, ctx: { waitUntil: (p) => waits.push(p) } };
   return {
-    env, deps, verifies,
+    env, deps, verifies, pushes, waits,
     fail: () => { pass = false; },
+    failPushes: () => { pushFails = true; },
+    settled: () => Promise.all(waits),
     advance: (ms) => { clock = new Date(clock.getTime() + ms); },
     call: (req) => handle(req, env, deps),
   };
@@ -224,4 +231,58 @@ test("escaping: comment text is stored and returned as typed, and only ever show
 
 test("limits match the brief", () => {
   assert.deepEqual([LIMITS.name, LIMITS.body], [60, 2000]);
+});
+
+test("push: one per pending comment, with only the fixed text", async () => {
+  const t = setup({ NTFY_TOPIC: "oat-comments-test" });
+  const r = await t.call(post({ name: "Dana Secret", email: "dana@example.com", body: "My private words" }));
+  assert.equal(r.status, 201);
+  await t.settled();
+  assert.equal(t.waits.length, 1, "sent with ctx.waitUntil");
+  assert.deepEqual(t.pushes, [{ url: "https://ntfy.sh/oat-comments-test", method: "POST", headers: { Title: "OAT comments" }, body: "1 new comment on your site" }]);
+  assert.deepEqual(PUSH, { title: "OAT comments", body: "1 new comment on your site" });
+  const sent = JSON.stringify(t.pushes);
+  for (const secret of ["Dana", "dana@example.com", "private", SLUG, "part-02"]) assert.ok(!sent.includes(secret), `push leaks ${secret}`);
+  await t.call(post({ body: "A second one." }));
+  await t.settled();
+  assert.equal(t.pushes.length, 2, "one push per comment");
+});
+
+test("push: none for a refused or invalid post", async () => {
+  const t = setup({ NTFY_TOPIC: "oat-comments-test" });
+  assert.equal((await t.call(post({ name: "" }))).status, 400);
+  assert.equal((await t.call(post({}, { raw: "{not json" }))).status, 400);
+  assert.equal((await t.call(post({}, { origin: "https://evil.example" }))).status, 403);
+  t.fail();
+  assert.equal((await t.call(post({}))).status, 403, "Turnstile refused");
+  await t.settled();
+  assert.equal(t.pushes.length, 0);
+});
+
+test("push: none over the limit", async () => {
+  const t = setup({ NTFY_TOPIC: "oat-comments-test", POSTS_PER_HOUR: "1" });
+  assert.equal((await t.call(post({}))).status, 201);
+  assert.equal((await t.call(post({}))).status, 429);
+  await t.settled();
+  assert.equal(t.pushes.length, 1);
+});
+
+test("push: none without NTFY_TOPIC, and the post still works", async () => {
+  for (const topic of [undefined, "", "  "]) {
+    const t = setup(topic === undefined ? {} : { NTFY_TOPIC: topic });
+    assert.equal((await t.call(post({}))).status, 201);
+    await t.settled();
+    assert.equal(t.pushes.length, 0);
+    assert.equal(t.waits.length, 0);
+  }
+});
+
+test("push: a failed push never fails the post", async () => {
+  const t = setup({ NTFY_TOPIC: "oat-comments-test" });
+  t.failPushes();
+  const r = await t.call(post({}));
+  assert.equal(r.status, 201);
+  await t.settled();
+  assert.equal(t.pushes.length, 1);
+  assert.equal(t.env.DB.raw.prepare("SELECT COUNT(*) AS n FROM comments WHERE status = 'pending'").get().n, 1);
 });

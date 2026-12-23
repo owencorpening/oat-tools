@@ -36,7 +36,13 @@ class RefreshSteps(unittest.TestCase):
         self.assertIn("refs", keys)
         self.assertIn("stripe", keys)
         self.assertIn("bmc", keys)
+        self.assertIn("comments", keys)
         self.assertEqual(keys[-1], "rebuild")
+
+    def test_the_server_fallback_list_matches_the_script(self):
+        srv = load_server()
+        run = subprocess.run(["bash", str(SCRIPT), "--list"], capture_output=True, text=True, timeout=30)
+        self.assertEqual([k for k, _ in srv.STEPS], [line.split("\t")[0] for line in run.stdout.splitlines()])
 
     def test_server_uses_the_scripts_list(self):
         srv = load_server()
