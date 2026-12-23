@@ -380,8 +380,8 @@ async function promotePullquote() {
     );
   }
 
-  // Where the card goes, settled before anything is rendered: never within
-  // two paragraphs of its sentence (sop-pullquote-placement.md). A card made
+  // Where the card goes, settled before anything is rendered: at least three
+  // paragraphs from its sentence, in another section (sop-pullquote-placement.md). A card made
   // from a > blockquote stands in for it, so it goes right after it.
   const lines = editor.document.getText().split(/\r?\n/);
   let insertLine;

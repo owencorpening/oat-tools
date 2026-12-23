@@ -88,7 +88,7 @@ assert.throws(() => parseArgs([]), /Usage/);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pullquotes-test-'));
   try {
     const filler = 'filler '.repeat(620).trim();
-    const text = `Pipes outlast the people who lay them.\n\n*Aside a.*\n\n*Aside b.*\n\n- ${filler}\n\n*Aside c.*\n\n*Aside d.*\n\nEvery leak is a decision somebody postponed.\n\n*Aside e.*\n\n*Aside f.*\n`;
+    const text = `Pipes outlast the people who lay them.\n\n*Aside a.*\n\n*Aside b.*\n\n*Aside c.*\n\n- ${filler}\n\n## Later\n\n*Aside d.*\n\n*Aside e.*\n\nEvery leak is a decision somebody postponed.\n\n*Aside f.*\n\n*Aside g.*\n\n*Aside h.*\n`;
     const draft = path.join(root, 'leaks.md');
     fs.writeFileSync(draft, text);
     fs.writeFileSync(path.join(root, 'leaks-carousel.md'), 'x');
@@ -121,13 +121,15 @@ assert.throws(() => parseArgs([]), /Usage/);
     assert.deepStrictEqual(added.quotes.map(q => q.text), planned.quotes.map(q => q.text));
     assert.strictEqual(rendered.length, 2);
     const after = fs.readFileSync(draft, 'utf8');
-    // Never beside its line (sop-pullquote-placement.md): two paragraphs stand between.
-    assert(after.startsWith('Pipes outlast the people who lay them.\n\n*Aside a.*\n\n*Aside b.*\n\n<figure>\n  <img class="oat-pullquote" src="https://raw.githubusercontent.com/owencorpening/oat-assets/main/generated/standalone/leaks/leaks-pullquote-pipesOutlastThePeopleWhoLay.png" width="600" alt="Pipes outlast the people who lay them.">\n</figure>\n\n- filler'));
-    assert(after.endsWith('*Aside e.*\n\n*Aside f.*\n\n<figure>\n  <img class="oat-pullquote" src="https://raw.githubusercontent.com/owencorpening/oat-assets/main/generated/standalone/leaks/leaks-pullquote-everyLeakIsADecisionSomebody.png" width="600" alt="Every leak is a decision somebody postponed.">\n</figure>\n'));
+    // Never beside its line (sop-pullquote-placement.md): three paragraphs
+    // stand between, and each card is in the other section.
+    const sectionOf = (all, i) => all.slice(0, i).filter(l => l.startsWith('## ')).length;
     const lines = after.split('\n');
     for (const quote of ['Pipes outlast', 'Every leak']) {
       const card = lines.findIndex(l => l.includes('oat-pullquote') && l.includes(`alt="${quote}`));
-      assert(checkPlacement(lines, card, lines.findIndex(l => l.startsWith(quote))).ok, `${quote} card is beside its line`);
+      const source = lines.findIndex(l => l.startsWith(quote));
+      assert(checkPlacement(lines, card, source).ok, `${quote} card is beside its line`);
+      assert.notStrictEqual(sectionOf(lines, card), sectionOf(lines, source), `${quote} card is in its own section`);
     }
 
     // A draft with no place far enough from the line gets no card at all.

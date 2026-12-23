@@ -38,4 +38,14 @@ const paras = n => Array.from({ length: n }, (_, i) => `Paragraph ${i + 1} says 
   assert.strictEqual(result.text, markdown);
 }
 
+// A card made from a > blockquote stays right after its quote.
+{
+  const body = paras(8);
+  body.splice(4, 0, '> The river does not negotiate.', card('The river does not negotiate.'));
+  const markdown = ['# T', ...body].join('\n\n');
+  const result = placeCards(markdown);
+  assert.strictEqual(result.moves.length, 0);
+  assert.strictEqual(result.text, markdown);
+}
+
 console.log('placePullquotes tests passed');
