@@ -211,4 +211,22 @@ function assertRule(lines, sourceLine, slot) {
   }
 }
 
+// A <!-- FIGURE: ... --> placeholder is a figure to come: no card beside it,
+// and checkPlacement flags a card already there. Other comments take no part.
+{
+  const lines = draft(['# Title', 1, 2, 3, 4, '<!-- FIGURE: corridor map -->', '---', 5, 6, 7, 8]);
+  const placeholder = lines.indexOf('<!-- FIGURE: corridor map -->');
+  assert.strictEqual(parseBlocks(lines).find(b => b.start === placeholder).kind, 'other');
+  for (let n = 1; n <= 8; n++) {
+    const slot = findSlot(lines, lineOf(lines, n));
+    if (slot) assert.notStrictEqual(slot.afterLine, lineOf(lines, 4), `card for ${n} beside the placeholder`);
+  }
+  const placed = draft(['# Title', 1, 2, 3, 4, CARD, '<!-- FIGURE: corridor map -->', '---', 5, 6, 7, 8]);
+  const card = placed.findIndex(l => l.includes('oat-pullquote'));
+  const check = checkPlacement(placed, card, lineOf(placed, 8));
+  assert.strictEqual(check.ok, false);
+  assert.match(check.problem, /image/);
+  assert(!parseBlocks(draft([1, '<!-- note to self -->', 2])).some(b => b.kind === 'other'));
+}
+
 console.log('pullquotePlacement tests passed');
