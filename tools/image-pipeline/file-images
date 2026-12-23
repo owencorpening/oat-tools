@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""file-images: file captured images from the oat-assets inbox into the
+folder of the draft that uses them.
+
+The image watcher puts every capture in <oat-assets>/_inbox/<imageName>/
+(the image plus url.txt, license.txt, photographer.txt). Once a draft in
+<oat-content>/drafts/ mentions an image's file name, this script moves that
+image's folder to the draft's asset folder:
+
+    drafts/<series>/<article-folder>/<file>.md -> <series>/<part-NN or article-folder>/
+    drafts/<series>/<file>.md                  -> <series>/<file name without .md>/
+
+(the same rule as the OAT Image Staging VS Code extension, so
+part-10-gwetc-execution files into part-10).
+
+Default is a dry run that prints the planned moves. --apply moves the
+folders and rewrites links in drafts that point at the inbox address
+(.../_inbox/<imageName>/...); the diff of each rewrite is printed first.
+Nothing under published/ is ever moved or rewritten, and an image that a
+published article mentions stays where it is. The script does not commit
+or push: oat-assets and oat-content changes are yours to review and push.
+
+Python 3 standard library only.
+"""
+
+import argparse
+import difflib
+import re
+import shutil
+import sys
+from pathlib import Path
+
+IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg', '.avif'}
+TEXT_EXTS = {'.md', '.html', '.htm', '.json', '.txt', '.yml', '.yaml'}
+PART_RE = re.compile(r'^(part-\d+)', re.IGNORECASE)
+
+
+def image_files(folder):
+    return sorted(p.name for p in folder.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
+
+
+def name_pattern(file_name):
+    # The file name as a whole token: not part of a longer name.
+    return re.compile(r'(?<![A-Za-z0-9_.\-])' + re.escape(file_name) + r'(?![A-Za-z0-9_])')
+
+
+def text_files(root, exts):
+    if not root.is_dir():
+        return []
+    out = []
+    for p in sorted(root.rglob('*')):
+        rel = p.relative_to(root)
+        if any(part.startswith('.') or part.startswith('_') for part in rel.parts):
+            continue  # hidden folders and _archive-style folders
+        if p.is_file() and p.suffix.lower() in exts:
+            out.append(p)
+    return out
+
+
+def target_folder(drafts_root, draft):
+    """The draft's asset folder relative to oat-assets, or None."""
+    parts = draft.relative_to(drafts_root).parts
+    if len(parts) < 2:
+        return None  # a draft directly in drafts/ has no series
+    series = parts[0]
+    if len(parts) == 2:
+        return Path(series) / Path(parts[1]).stem
+    article = parts[1]
+    m = PART_RE.match(article)
+    return Path(series) / (m.group(1).lower() if m else article)
+
+
+def read(p):
+    try:
+        return p.read_text(encoding='utf-8')
+    except (UnicodeDecodeError, OSError):
+        return ''
+
+
+def plan(assets, drafts_root, published_root):
+    inbox = assets / '_inbox'
+    drafts = [(p, read(p)) for p in text_files(drafts_root, {'.md', '.html', '.htm'})]
+    published = [(p, read(p)) for p in text_files(published_root, TEXT_EXTS)]
+    moves, still, warnings = [], [], []
+    if not inbox.is_dir():
+        return moves, still, warnings
+    for folder in sorted(p for p in inbox.iterdir() if p.is_dir()):
+        names = image_files(folder)
+        pats = [name_pattern(n) for n in names]
+        users = [d for d, text in drafts if any(pt.search(text) for pt in pats)]
+        if not users:
+            still.append(folder.name)
+            continue
+        pub = [p for p, text in published if any(pt.search(text) for pt in pats)]
+        if pub:
+            warnings.append(f'{folder.name}: a published article uses it ({pub[0].relative_to(published_root.parent)}); left in _inbox')
+            still.append(folder.name)
+            continue
+        first = users[0]
+        rel = target_folder(drafts_root, first)
+        if rel is None:
+            warnings.append(f'{folder.name}: used by {first.relative_to(drafts_root.parent)}, which is not in a series folder; left in _inbox')
+            still.append(folder.name)
+            continue
+        dest = assets / rel / folder.name
+        if dest.exists():
+            warnings.append(f'{folder.name}: {dest.relative_to(assets)} already exists (already filed?); left in _inbox')
+            still.append(folder.name)
+            continue
+        for other in users[1:]:
+            warnings.append(f'{folder.name}: also used by {other.relative_to(drafts_root.parent)}; filed with {first.relative_to(drafts_root.parent)}')
+        moves.append({'stem': folder.name, 'src': folder, 'dest': dest, 'rel': rel, 'draft': first, 'users': users})
+    return moves, still, warnings
+
+
+def rewrites(move):
+    """Drafts that link to the inbox address: (path, old text, new text)."""
+    old = f'/_inbox/{move["stem"]}/'
+    new = f'/{move["rel"].as_posix()}/{move["stem"]}/'
+    out = []
+    for d in move['users']:
+        text = read(d)
+        if old in text:
+            out.append((d, text, text.replace(old, new)))
+    return out
+
+
+def main(argv=None):
+    home = Path.home()
+    ap = argparse.ArgumentParser(description='File inbox images into the folder of the draft that uses them.')
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument('--dry-run', action='store_true', help='print the planned moves only (the default)')
+    mode.add_argument('--apply', action='store_true', help='move the folders and rewrite inbox links in drafts')
+    ap.add_argument('--assets', type=Path, default=home / 'dev' / 'oat-assets')
+    ap.add_argument('--content', type=Path, default=home / 'dev' / 'oat-content')
+    args = ap.parse_args(argv)
+
+    assets, content = args.assets, args.content
+    drafts_root, published_root = content / 'drafts', content / 'published'
+    if not (assets / '_inbox').is_dir():
+        print(f'No inbox at {assets / "_inbox"}; nothing to file.')
+        return 0
+
+    moves, still, warnings = plan(assets, drafts_root, published_root)
+    verb = 'Moved' if args.apply else 'Would move'
+    for m in moves:
+        print(f'{verb}: _inbox/{m["stem"]}/ -> {m["rel"].as_posix()}/{m["stem"]}/  (used by {m["draft"].relative_to(content)})')
+        for path, before, after in rewrites(m):
+            diff = difflib.unified_diff(before.splitlines(keepends=True), after.splitlines(keepends=True),
+                                        fromfile=str(path.relative_to(content)), tofile=str(path.relative_to(content)))
+            sys.stdout.writelines(diff)
+            if args.apply:
+                path.write_text(after, encoding='utf-8')
+        if args.apply:
+            m['dest'].parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(m['src']), str(m['dest']))
+    for w in warnings:
+        print(f'Warning: {w}')
+    print(f'\nSummary: {"filed" if args.apply else "to file"} {len(moves)}, still in inbox {len(still)}, warnings {len(warnings)}'
+          + ('' if args.apply else ' (dry run; nothing moved. Use --apply to move.)'))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
