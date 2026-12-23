@@ -27,9 +27,31 @@ Custom pullquote marker (default `>>`):
 npm run report:blockiness -- path/to/article.md --pullquote-marker=">>"
 ```
 
-Accepts a single markdown file or a directory (recursed, skipping
-`node_modules` and dotfolders). Ranks results by blockiness score, highest
-first, and lists the top 5 candidates for `add-pullquotes`.
+Accepts one or more markdown files or directories (directories are recursed,
+skipping `node_modules` and dotfolders); every path given is scored. A path
+that doesn't exist is an error that names it, and nothing is scored. Ranks
+results by blockiness score, highest first, and lists the top 5 candidates
+for `add-pullquotes`. `node tools/blockiness/blockiness-report.js` with no
+path prints the full option list.
+
+## Pass/fail: the blockiness line (`--max-run`)
+
+```bash
+npm run report:blockiness -- path/to/a.md path/to/b.md --max-run=300
+```
+
+The report alone only ranks articles. `--max-run=<words>` adds a PASS or
+FAIL per file: a file fails when its longest unbroken run of prose ("Worst
+unbroken stretch") is over `<words>`, and passes at or under it. The command
+exits 1 if any file fails, so it can gate a script or CI step. With `--json`,
+each result also carries `maxRun` and `pass`. Without the flag, the output
+and exit code are unchanged.
+
+The line to use is the **blockiness line, 300 words**, from
+[`oat-standards/sops/guardrails/sop-pullquote-selection.md`](https://github.com/owencorpening/oat-standards/blob/main/sops/guardrails/sop-pullquote-selection.md).
+The SOP's other line, the **image-gap line (800 words)**, is checked by
+`--image-gaps --limit=800` below, not by `--max-run`; the two can't be
+combined in one run.
 
 ## Bullet list classification (opt-in)
 

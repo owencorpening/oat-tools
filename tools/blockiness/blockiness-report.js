@@ -10,12 +10,20 @@
  * would benefit most from add-pullquotes, before reprocessing everything.
  *
  * Usage:
- *   node blockiness-report.js <file-or-directory> [--json] [--pullquote-marker=">>"]
- *     [--classify-lists] [--model=claude-sonnet-5] [--image-gaps [--limit=800]]
+ *   node blockiness-report.js <file-or-directory>... [--json] [--pullquote-marker=">>"]
+ *     [--max-run=300] [--classify-lists] [--model=claude-sonnet-5]
+ *     [--image-gaps [--limit=800]]
+ *
+ * Every path given is scored; a path that doesn't exist is an error.
  *
  * Exit behavior: prints a human-readable report by default; --json emits
  * machine-readable output suitable for piping into the VS Code extension
- * or a CI step.
+ * or a CI step. Exits 0 unless --max-run is given and a file fails it.
+ *
+ * Two lines from oat-standards/sops/guardrails/sop-pullquote-selection.md:
+ * --max-run=<words> checks the blockiness line (300 words of unbroken
+ * prose); --image-gaps --limit=<words> checks the image-gap line (800 words
+ * with no image). See USAGE below.
  *
  * --classify-lists is a separate, opt-in pass: for every bullet list found,
  * it calls Claude (via `claude -p`, drawing on your Claude Code login rather
@@ -380,6 +388,28 @@ function collectMarkdownFiles(target) {
   return results;
 }
 
+// ---- Pass/fail line (--max-run) -----------------------------------------------
+
+// A file passes when its worst unbroken stretch is at most maxRun words.
+function checkMaxRun(results, maxRun) {
+  for (const r of results) {
+    r.maxRun = maxRun;
+    r.pass = r.longestUnbrokenStretch.words <= maxRun;
+  }
+  return results.every((r) => r.pass);
+}
+
+function renderMaxRunSummary(results, maxRun) {
+  const failed = results.filter((r) => !r.pass);
+  const lines = [`PASS/FAIL against --max-run=${maxRun} (longest unbroken stretch, in words):`];
+  for (const r of results) {
+    lines.push(`  ${r.pass ? 'PASS' : 'FAIL'}  ${String(r.longestUnbrokenStretch.words).padStart(5)} words  ${r.file}`);
+  }
+  lines.push(`${failed.length} of ${results.length} file(s) fail.`);
+  lines.push('');
+  return lines.join('\n');
+}
+
 // ---- Report rendering ---------------------------------------------------------
 
 function renderHumanReport(results) {
@@ -393,6 +423,9 @@ function renderHumanReport(results) {
     lines.push('');
     lines.push(`${r.file}`);
     lines.push(`  Blockiness score:        ${r.blockinessScore}`);
+    if (r.maxRun !== undefined) {
+      lines.push(`  Max-run check:           ${r.pass ? 'PASS' : 'FAIL'} (${r.longestUnbrokenStretch.words} ${r.pass ? '<=' : '>'} ${r.maxRun} words)`);
+    }
     lines.push(`  Worst unbroken stretch:  ${r.longestUnbrokenStretch.words} words across ${r.longestUnbrokenStretch.paragraphs} paragraphs${r.worstStretchStartLine ? ` (starts ~line ${r.worstStretchStartLine})` : ''}`);
     lines.push(`  Avg paragraph length:    ${r.avgParagraphWords} words (variance ${r.paragraphWordVariance})`);
     lines.push(`  Break density:           ${r.breakDensityPer1000Words} breaks / 1000 words`);
@@ -430,50 +463,106 @@ function renderHumanReport(results) {
 
 // ---- CLI entry point ---------------------------------------------------------
 
+const USAGE = `Usage: node blockiness-report.js <file-or-directory>... [options]
+
+Scores every path given (files, or directories searched for .md files).
+
+Options:
+  --json                     Machine-readable output.
+  --max-run=<words>          Pass/fail on the blockiness line: a file FAILS when its
+                             longest unbroken run of prose is over <words>. Exits 1
+                             if any file fails. The SOP's line is 300
+                             (oat-standards sops/guardrails/sop-pullquote-selection.md).
+  --image-gaps [--limit=<words>]
+                             Report the longest run with no image instead, marking
+                             runs over the image-gap line OVER (default and SOP line:
+                             800). Report only; doesn't change the exit code.
+  --pullquote-marker=">>"    Marker for markdown pull quotes.
+  --classify-lists [--model=claude-sonnet-5]
+                             Ask Claude to classify every bullet list (slow).`;
+
+// Parses argv (without node and script). Returns { error } on bad input.
+function parseCliArgs(args) {
+  const opt = (name) => {
+    const a = args.find((x) => x === `--${name}` || x.startsWith(`--${name}=`));
+    if (a === undefined) return undefined;
+    return a.includes('=') ? a.slice(a.indexOf('=') + 1) : '';
+  };
+  const parsed = {
+    targets: args.filter((a) => !a.startsWith('--')),
+    jsonOutput: args.includes('--json'),
+    classifyLists: args.includes('--classify-lists'),
+    imageGaps: args.includes('--image-gaps'),
+    pullquoteMarker: opt('pullquote-marker') || DEFAULT_PULLQUOTE_MARKER,
+    model: opt('model') || 'claude-sonnet-5',
+    limit: opt('limit') ? Number(opt('limit')) : 800,
+    maxRun: null,
+  };
+  if (parsed.targets.length === 0) return { error: USAGE };
+
+  const maxRun = opt('max-run');
+  if (maxRun !== undefined) {
+    if (!/^\d+$/.test(maxRun) || Number(maxRun) <= 0) {
+      return { error: `--max-run needs a whole number of words, e.g. --max-run=300 (got "${maxRun}").` };
+    }
+    if (parsed.imageGaps) {
+      return { error: '--max-run checks the blockiness line and --image-gaps --limit checks the image-gap line; run them separately.' };
+    }
+    parsed.maxRun = Number(maxRun);
+  }
+  return parsed;
+}
+
+// Returns the markdown files under every target, in order, without repeats,
+// or { error } naming each target that doesn't exist.
+function collectAllTargets(targets) {
+  const missing = targets.filter((t) => !fs.existsSync(t));
+  if (missing.length) {
+    return { error: missing.map((t) => `No such file or directory: ${t}`).join('\n') };
+  }
+  const files = [...new Set(targets.flatMap((t) => collectMarkdownFiles(t)))];
+  if (files.length === 0) return { error: `No markdown files found at: ${targets.join(', ')}` };
+  return { files };
+}
+
 async function main() {
-  const args = process.argv.slice(2);
-  const target = args.find((a) => !a.startsWith('--'));
-  const jsonOutput = args.includes('--json');
-  const classifyLists = args.includes('--classify-lists');
-  const markerArg = args.find((a) => a.startsWith('--pullquote-marker='));
-  const pullquoteMarker = markerArg ? markerArg.split('=')[1] : DEFAULT_PULLQUOTE_MARKER;
-  const modelArg = args.find((a) => a.startsWith('--model='));
-  const model = modelArg ? modelArg.split('=')[1] : 'claude-sonnet-5';
-
-  if (!target) {
-    console.error('Usage: node blockiness-report.js <file-or-directory> [--json] [--pullquote-marker=">>"] [--classify-lists] [--model=claude-sonnet-5] [--image-gaps [--limit=800]]');
+  const opts = parseCliArgs(process.argv.slice(2));
+  if (opts.error) {
+    console.error(opts.error);
     process.exit(1);
   }
 
-  const files = collectMarkdownFiles(target);
-  if (files.length === 0) {
-    console.error(`No markdown files found at: ${target}`);
+  const { files, error } = collectAllTargets(opts.targets);
+  if (error) {
+    console.error(error);
     process.exit(1);
   }
 
-  if (args.includes('--image-gaps')) {
-    const limitArg = args.find((a) => a.startsWith('--limit='));
-    const limit = limitArg ? Number(limitArg.split('=')[1]) : 800;
+  if (opts.imageGaps) {
     const gaps = files.map((f) => imageGapsForFile(fs.readFileSync(f, 'utf8'), f));
-    console.log(jsonOutput ? JSON.stringify(gaps, null, 2) : renderImageGapReport(gaps, limit));
+    console.log(opts.jsonOutput ? JSON.stringify(gaps, null, 2) : renderImageGapReport(gaps, opts.limit));
     return;
   }
 
-  const results = files.map((f) => scoreFile(fs.readFileSync(f, 'utf8'), f, pullquoteMarker));
+  const results = files.map((f) => scoreFile(fs.readFileSync(f, 'utf8'), f, opts.pullquoteMarker));
 
-  if (classifyLists) {
+  if (opts.classifyLists) {
     process.stderr.write(`Classifying bullet lists across ${files.length} file(s) — one Claude call per list, this may take a while...\n`);
     for (const result of results) {
       const markdown = fs.readFileSync(result.file, 'utf8');
-      result.listClassifications = await classifyListsInFile(markdown, result.file, { model });
+      result.listClassifications = await classifyListsInFile(markdown, result.file, { model: opts.model });
     }
   }
 
-  if (jsonOutput) {
+  const allPass = opts.maxRun === null ? true : checkMaxRun(results, opts.maxRun);
+
+  if (opts.jsonOutput) {
     console.log(JSON.stringify(results, null, 2));
   } else {
     console.log(renderHumanReport(results));
+    if (opts.maxRun !== null) console.log(renderMaxRunSummary(results, opts.maxRun));
   }
+  if (!allPass) process.exitCode = 1;
 }
 
 if (require.main === module) {
@@ -485,5 +574,6 @@ if (require.main === module) {
 
 module.exports = {
   scoreFile, parseBlocks, classifyBlock, collectMarkdownFiles, imageGapsForFile,
-  findListBlocksWithContext, classifyListsInFile
+  findListBlocksWithContext, classifyListsInFile,
+  checkMaxRun, parseCliArgs, collectAllTargets
 };

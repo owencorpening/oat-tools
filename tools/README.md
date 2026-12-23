@@ -11,7 +11,7 @@ scripts.
 |------|---------|
 | `assets/validate-provenance.js` | Checks final asset folders for required provenance files. |
 | `carousels/export-carousel.js` | Exports Marp carousel markdown to PDF with the OAT content standards theme. |
-| `blockiness/blockiness-report.js` | Scores articles for text-blockiness to triage pullquote candidates; optional `--classify-lists` pass flags bullet lists that are actually disguised tables/arguments/paragraphs. |
+| `blockiness/blockiness-report.js` | Scores articles for text-blockiness to triage pullquote candidates; `--max-run=300` gives pass/fail against the SOP blockiness line; optional `--classify-lists` pass flags bullet lists that are actually disguised tables/arguments/paragraphs. |
 | `pullquotes/add-pullquotes.js` | Picks verbatim pull quotes for a draft or a folder of drafts, renders the cards into oat-assets and places them. See `pullquotes/README.md`. |
 | `brand-kit/` | Builds a product's brand kit (icon, wordmark, banners, 3D hero, platform exports, motion loops) from its entry in `products.py`. See `brand-kit/README.md`. |
 | `site/build-site.js` | Builds the public OAT site from published, tagged articles in oat-content, behind the publish gate. See `site/README.md`. |
