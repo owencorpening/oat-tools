@@ -5,7 +5,7 @@
 // paragraphs of the sentence it quotes.
 
 const assert = require('assert');
-const { parseBlocks, findSlot, checkPlacement, isBlockquoteSource } = require('../lib/pullquotePlacement');
+const { parseBlocks, findSlot, checkPlacement, isBlockquoteSource, singleNewlineBreaks } = require('../lib/pullquotePlacement');
 
 const para = n => `Paragraph ${n} says something.`;
 const CARD = '<figure>\n  <img class="oat-pullquote" src="https://x/a-pullquote-b.png" width="600" alt="x">\n</figure>';
@@ -125,6 +125,46 @@ function assertRule(lines, sourceLine, slot) {
 {
   const lines = ['---', 'title: x', '---', '# T', '', 'One', 'still one.', '', ...CARD.split('\n'), '', 'Two.'];
   assert.deepStrictEqual(parseBlocks(lines).map(b => b.kind), ['heading', 'text', 'card', 'text']);
+}
+
+// Never in the series header: nothing before the first body paragraph
+// (armand-bayou-protest put a card under the tagline).
+{
+  const lines = draft(['# Title', "*Exploring the hidden logic of everyday life.*", "*It's not activism. It's not theory. It's engineering.*", '---', 1, 2, 3, 4, 5, 6, 7, 8]);
+  const first = lineOf(lines, 1);
+  for (let n = 1; n <= 8; n++) {
+    const slot = findSlot(lines, lineOf(lines, n));
+    if (slot) assert(slot.afterLine >= first, `card for ${n} went into the header`);
+  }
+  assert(parseBlocks(lines).slice(0, 4).every(b => b.header));
+  assert(!parseBlocks(lines)[4].header);
+}
+
+// Never directly after a rule, and the rule that opens the end matter is end
+// matter (medi-ai-hearing put a card between that rule and its heading).
+{
+  const lines = draft([1, 2, 3, '---', 4, 5, 6, 7, 8, '---', '## ⚖️ Professional Standard of Practice', 'A note about the analysis.']);
+  const rules = lines.map((l, i) => (l === '---' ? i : -1)).filter(i => i >= 0);
+  for (let n = 1; n <= 8; n++) {
+    const slot = findSlot(lines, lineOf(lines, n));
+    if (!slot) continue;
+    assert(!rules.includes(slot.afterLine), `card for ${n} placed right after a rule`);
+    assert(slot.afterLine < rules[1], `card for ${n} placed in the end matter`);
+  }
+  const blocks = parseBlocks(lines);
+  assert(blocks.find(b => b.start === rules[1]).endMatter);
+  assert(!blocks.find(b => b.start === rules[0]).endMatter);
+}
+
+// Prose paragraphs split by single newlines (pipeline-lies) are found; a slip
+// or two, run-in bold labels and short lines are not.
+{
+  const long = n => `Sentence ${n} goes on for long enough to be a whole paragraph of prose, the way a real draft paragraph runs on and on for a while.`;
+  assert.deepStrictEqual(singleNewlineBreaks([long(1), long(2), long(3), long(4)]), [0, 1, 2]);
+  assert.deepStrictEqual(singleNewlineBreaks([long(1), long(2), '', long(3), long(4)]), []);
+  assert.deepStrictEqual(singleNewlineBreaks(['**The fire drill.**', long(1), '**The commute.**', long(2), '**Lunch.**', long(3)]), []);
+  assert.deepStrictEqual(singleNewlineBreaks(['Why are children dying?', 'Unsafe water.', 'Who pays?', 'Nobody.']), []);
+  assert.deepStrictEqual(singleNewlineBreaks([`${long(1)}  `, long(2), `${long(3)}  `, long(4), `${long(5)}  `, long(6)]), [], 'hard breaks are deliberate');
 }
 
 console.log('pullquotePlacement tests passed');

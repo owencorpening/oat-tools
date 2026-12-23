@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { toPlainText, insertEmbeds } = require('./lib/draftText');
 const { collectDrafts } = require('./lib/draftFiles');
-const { parseBlocks, findSlot, checkPlacement } = require('../../extensions/table-tools/lib/pullquotePlacement');
+const { parseBlocks, findSlot, checkPlacement, singleNewlineBreaks } = require('../../extensions/table-tools/lib/pullquotePlacement');
 
 const USAGE = `Usage: npm run place-pullquotes -- <draft.md | folder>... [--dry-run]
 
@@ -19,8 +19,10 @@ const USAGE = `Usage: npm run place-pullquotes -- <draft.md | folder>... [--dry-
 
 const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'" };
 
+// Quote marks are folded to one: a card may set nested quotes as single
+// (‘software engineer’) where the text has double (“software engineer”).
 function normalize(text) {
-  return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
+  return text.replace(/[‘’“”"']/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 function altOf(text) {
@@ -39,27 +41,41 @@ function sourceLineFor(lines, blocks, quote) {
   return null;
 }
 
-// Returns { lines, moves, unplaced } for one draft's text.
+// Returns { text, moves, unplaced, cardOnly, refused } for one draft's text.
 function placeCards(markdown) {
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
   let lines = markdown.split(/\r?\n/);
   const moves = [];
   const unplaced = [];
+  const cardOnly = [];
+
+  let blocks = parseBlocks(lines);
+  if (!blocks.some(b => b.kind === 'card')) return { text: markdown, moves, unplaced, cardOnly };
+
+  // 0. Paragraphs split by single newlines render as one: counting them would
+  // put cards in the wrong place, so the draft is left alone.
+  const breaks = singleNewlineBreaks(lines, blocks);
+  if (breaks.length) {
+    return {
+      text: markdown, moves, unplaced, cardOnly,
+      refused: `paragraphs split by single newlines (from line ${breaks[0] + 1}, ${breaks.length} in all): add blank lines between paragraphs first`
+    };
+  }
 
   // 1. Which cards break the rule.
-  let blocks = parseBlocks(lines);
   const wrong = [];
   for (const block of blocks.filter(b => b.kind === 'card')) {
     const embed = lines.slice(block.start, block.end + 1);
     const quote = altOf(embed.join('\n'));
     const source = quote && sourceLineFor(lines, blocks, quote);
     if (source === null || source === undefined) {
-      unplaced.push({ quote, reason: 'its sentence is not in the draft' });
+      // A line that exists only on its card cannot echo anything.
+      cardOnly.push({ quote });
       continue;
     }
     if (!checkPlacement(lines, block.start, source).ok) wrong.push({ block, embed, quote });
   }
-  if (!wrong.length) return { text: markdown, moves, unplaced };
+  if (!wrong.length) return { text: markdown, moves, unplaced, cardOnly };
 
   // 2. Take them out (with the blank line above each), last first.
   for (const { block } of [...wrong].sort((a, b) => b.block.start - a.block.start)) {
@@ -82,7 +98,7 @@ function placeCards(markdown) {
     placements.push({ endLine: slot.afterLine, embed: card.embed.join('\n') });
     moves.push({ quote: card.quote, between: slot.between, before: slot.before, sameSection: slot.sameSection });
   }
-  return { text: insertEmbeds({ lines, eol }, placements), moves, unplaced };
+  return { text: insertEmbeds({ lines, eol }, placements), moves, unplaced, cardOnly };
 }
 
 function blockEndBefore(lines, blocks, line) {
@@ -101,14 +117,19 @@ function main(argv) {
   }
   for (const file of files) {
     const before = fs.readFileSync(file, 'utf8');
-    const { text, moves, unplaced } = placeCards(before);
+    const { text, moves, unplaced, cardOnly, refused } = placeCards(before);
     const name = path.relative(process.cwd(), file);
-    if (!moves.length && !unplaced.length) continue;
+    if (refused) {
+      console.log(`${name}: left alone, ${refused}`);
+      continue;
+    }
+    if (!moves.length && !unplaced.length && !cardOnly.length) continue;
     console.log(`${name}: ${moves.length} moved`);
     for (const m of moves) {
       console.log(`    ${m.between} paragraphs ${m.before ? 'before' : 'after'} its line${m.sameSection ? '' : ', another section'}: ${m.quote}`);
     }
     for (const u of unplaced) console.log(`    not moved (${u.reason}): ${u.quote}`);
+    for (const c of cardOnly) console.log(`    card-only line, nothing to check (its words are not in the text): ${c.quote}`);
     if (!dryRun && text !== before) fs.writeFileSync(file, text);
   }
 }
