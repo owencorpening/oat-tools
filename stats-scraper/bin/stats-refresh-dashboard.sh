@@ -56,12 +56,20 @@ LOG="$LOG_DIR/dashboard-$(date +%Y-%m-%d).log"
   fi
   PV_TMP="$(mktemp 2>/dev/null)" || PV_TMP=""
   ST_TMP="$(mktemp 2>/dev/null)" || ST_TMP=""
+  # The site export: origin/main of the oat-analytics clone, fetched now. A
+  # failed fetch (GitHub answered 503 on Dec 18) still reads origin/main as of
+  # the last good fetch, at most an hour behind: before Dec 22 it fell back to
+  # the clone's working tree, which nothing pulls (stuck at Dec 10).
+  PV_SRC=remote
+  if ! git -C "$HOME/dev/oat-analytics" fetch -q origin main; then
+    PV_SRC=remote-cached
+    echo "WARN: couldn't fetch oat-analytics; using origin/main as last fetched"
+  fi
   if [ -n "$PV_TMP" ] && [ -n "$ST_TMP" ] \
-     && git -C "$HOME/dev/oat-analytics" fetch -q origin main \
      && git -C "$HOME/dev/oat-analytics" show origin/main:data/pageviews.csv >"$PV_TMP" 2>/dev/null \
      && git -C "$HOME/dev/oat-analytics" show origin/main:data/state.json >"$ST_TMP" 2>/dev/null \
      && [ -s "$PV_TMP" ] && [ -s "$ST_TMP" ]; then
-    export OAT_PAGEVIEWS="$PV_TMP" OAT_PAGEVIEWS_STATE="$ST_TMP" OAT_PAGEVIEWS_SOURCE=remote
+    export OAT_PAGEVIEWS="$PV_TMP" OAT_PAGEVIEWS_STATE="$ST_TMP" OAT_PAGEVIEWS_SOURCE="$PV_SRC"
   else
     echo "WARN: couldn't read oat-analytics origin/main; the site panel uses the local clone and says so"
   fi

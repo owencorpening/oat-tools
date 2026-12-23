@@ -15,6 +15,17 @@ Outputs (default dir ~/oat-data/stats, override with --out):
                                 14-day-total snapshots as of captured_on. A
                                 rerun on the same day replaces that day's
                                 snapshot for the repo; other days are kept.
+  github-traffic-weekly.csv     week, repo, views, uniques, full
+                                Views per week (GitHub's per=week buckets; weeks
+                                start Monday, UTC). Unlike the daily uniques,
+                                a week's uniques count each visitor once. full=1
+                                when the bucket starts on the Monday (the oldest
+                                bucket starts mid-week, where the window does).
+                                A rerun replaces a (week, repo) row unless the
+                                kept one is more complete (see merge_weekly).
+  github-traffic-totals.csv     captured_on, repo, views, uniques, clones, unique_cloners
+                                14-day totals as of captured_on (snapshots,
+                                replaced per day like the referrers).
   github-actions-clones.csv     run_id, date, workflow_repo, target_repo, clones
                                 Clones made by my own GitHub Actions runs (each
                                 checkout step, plus known `git clone` steps).
@@ -53,6 +64,8 @@ SERVER_ERROR = re.compile(r"HTTP 5\d\d")
 WORKFLOW_CACHE = Path.home() / ".local/state/stats-scraper/github-workflows.json"
 
 DAILY_FIELDS = ["date", "repo", "views", "unique_visitors", "clones", "unique_cloners"]
+WEEKLY_FIELDS = ["week", "repo", "views", "uniques", "full"]
+TOTAL_FIELDS = ["captured_on", "repo", "views", "uniques", "clones", "unique_cloners"]
 REF_FIELDS = ["captured_on", "repo", "referrer", "count", "uniques"]
 PATH_FIELDS = ["captured_on", "repo", "path", "title", "count", "uniques"]
 ACTION_FIELDS = ["run_id", "date", "workflow_repo", "target_repo", "clones"]
@@ -80,6 +93,35 @@ def traffic(repo, kind, sleep=time.sleep):
             if wait is None or not SERVER_ERROR.search(e.stderr or ""):
                 raise
             sleep(wait)
+
+
+def weekly_rows(repo, weekly):
+    """Rows for GitHub's per=week views buckets, keyed by the week's Monday.
+    The oldest bucket starts where the 14-day window does (e.g. a Tuesday),
+    so it holds only part of its week: full=0. Buckets that start on a
+    Monday cover their week (so far): full=1."""
+    rows = []
+    for w in weekly.get("views") or []:
+        start = dt.date.fromisoformat(w["timestamp"][:10])
+        monday = start - dt.timedelta(days=start.weekday())
+        rows.append({"week": monday.isoformat(), "repo": repo, "views": w["count"], "uniques": w["uniques"],
+                     "full": int(start == monday)})
+    return rows
+
+
+def merge_weekly(old, new):
+    """{(week, repo): row}: a new row replaces the kept one unless the kept one
+    is more complete: it covered the whole week (full) where the new one
+    doesn't, or, equally full, it has more uniques. A week's uniques only grow
+    while the week runs, and an older week drops out of the 14-day window a
+    few days at a time, so the larger figure is the truer one."""
+    rank = lambda r: (int(r["full"]), int(r["uniques"]))
+    merged = {(r["week"], r["repo"]): r for r in old}
+    for r in new:
+        k = (r["week"], r["repo"])
+        if k not in merged or rank(r) >= rank(merged[k]):
+            merged[k] = r
+    return merged
 
 
 def failure_line(failed):
@@ -212,12 +254,12 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
 
     today = dt.datetime.now(dt.timezone.utc).date().isoformat()
-    daily_new, refs_new, paths_new = {}, [], []
+    daily_new, refs_new, paths_new, weekly_new, totals_new = {}, [], [], [], []
     captured_repos = set()
     failed = []
 
     all_repos = list_repos()
-    kinds = ("views", "clones", "popular/referrers", "popular/paths")
+    kinds = ("views", "clones", "popular/referrers", "popular/paths", "views?per=week")
     pool = ThreadPoolExecutor(max_workers=WORKERS)
 
     def fetch(job):
@@ -236,7 +278,7 @@ def main():
             failed.append((repo, err))
             print(f"{repo}: ERROR {err}")
             continue
-        views, clones, refs, paths = (d for d, _ in got)
+        views, clones, refs, paths, weekly = (d for d, _ in got)
 
         has_traffic = views["count"] or clones["count"] or refs or paths
         if not has_traffic and repo not in ALWAYS_RECORD:
@@ -255,6 +297,10 @@ def main():
         for date, d in days.items():
             daily_new[(date, repo)] = {"date": date, "repo": repo, **d}
 
+        weekly_new += weekly_rows(repo, weekly)
+        totals_new.append({"captured_on": today, "repo": repo, "views": views["count"], "uniques": views["uniques"],
+                           "clones": clones["count"], "unique_cloners": clones["uniques"]})
+
         for r in refs:
             refs_new.append({"captured_on": today, "repo": repo, "referrer": r["referrer"],
                              "count": r["count"], "uniques": r["uniques"]})
@@ -272,6 +318,11 @@ def main():
     merged.update(daily_new)
     write_csv(daily_path, DAILY_FIELDS, sorted(merged.values(), key=lambda r: (r["date"], r["repo"])))
 
+    # Weekly: one row per (week, repo), the most complete kept.
+    weekly_path = args.out / "github-traffic-weekly.csv"
+    wmerged = merge_weekly(read_csv(weekly_path), weekly_new)
+    write_csv(weekly_path, WEEKLY_FIELDS, sorted(wmerged.values(), key=lambda r: (r["week"], r["repo"])))
+
     # My own Actions clones, from the earliest traffic day we hold.
     since = min((k[0] for k in merged), default=today)
     actions_path = args.out / "github-actions-clones.csv"
@@ -285,7 +336,8 @@ def main():
 
     # Snapshots: drop today's earlier snapshot for repos we just captured, then append.
     for name, fields, new in (("github-traffic-referrers.csv", REF_FIELDS, refs_new),
-                              ("github-traffic-paths.csv", PATH_FIELDS, paths_new)):
+                              ("github-traffic-paths.csv", PATH_FIELDS, paths_new),
+                              ("github-traffic-totals.csv", TOTAL_FIELDS, totals_new)):
         path = args.out / name
         kept = [r for r in read_csv(path)
                 if not (r["captured_on"] == today and r["repo"] in captured_repos)]

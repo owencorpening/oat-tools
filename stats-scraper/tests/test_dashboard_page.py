@@ -62,7 +62,32 @@ def make_fixtures(home):
     days = [(dt.date(2026, 11, 20) + dt.timedelta(days=i)).isoformat() for i in range(14)]
     write_csv(stats / "github-traffic-daily.csv", ["date", "repo", "views", "unique_visitors", "clones"],
               [{"date": d, "repo": "oat-tools", "views": i, "unique_visitors": 1, "clones": 2}
-               for i, d in enumerate(days)])
+               for i, d in enumerate(days)]
+              # riffkit had visitors in the Nov 30 week but has no weekly row for it.
+              + [{"date": "2026-12-01", "repo": "riffkit", "views": 2, "unique_visitors": 2, "clones": 0}])
+    # GitHub's per=week buckets: Nov 16's is cut short (the window starts
+    # mid-week), Nov 23's is whole, Nov 30's is the running week.
+    write_csv(stats / "github-traffic-weekly.csv", ["week", "repo", "views", "uniques", "full"],
+              [{"week": "2026-11-16", "repo": "oat-tools", "views": 3, "uniques": 2, "full": 0},
+               {"week": "2026-11-23", "repo": "oat-tools", "views": 20, "uniques": 5, "full": 1},
+               {"week": "2026-11-23", "repo": "riffkit", "views": 6, "uniques": 4, "full": 1},
+               {"week": "2026-11-30", "repo": "oat-tools", "views": 9, "uniques": 3, "full": 1},
+               # A whole row for one quiet repo doesn't make Nov 16 exact (oat-tools' is cut short).
+               {"week": "2026-11-16", "repo": "cheatsheets", "views": 0, "uniques": 0, "full": 1}])
+    # 14-day totals: an older snapshot, then the newest (the one ranked).
+    write_csv(stats / "github-traffic-totals.csv", ["captured_on", "repo", "views", "uniques", "clones", "unique_cloners"],
+              [{"captured_on": "2026-12-01", "repo": "Draftsman", "views": 500, "uniques": 99, "clones": 0, "unique_cloners": 0},
+               {"captured_on": "2026-12-03", "repo": "oat-tools", "views": 50, "uniques": 6, "clones": 400, "unique_cloners": 30},
+               {"captured_on": "2026-12-03", "repo": "riffkit", "views": 10, "uniques": 9, "clones": 1, "unique_cloners": 1},
+               {"captured_on": "2026-12-03", "repo": "Draftsman", "views": 0, "uniques": 0, "clones": 7, "unique_cloners": 2}])
+    ref = lambda day, repo, name, count, uniques: {"captured_on": day, "repo": repo, "referrer": name,
+                                                   "count": count, "uniques": uniques}
+    write_csv(stats / "github-traffic-referrers.csv", ["captured_on", "repo", "referrer", "count", "uniques"],
+              [ref("2026-12-01", "oat-tools", "old.example", 99, 99),
+               ref("2026-12-03", "oat-tools", "Google", 10, 4), ref("2026-12-03", "riffkit", "Google", 3, 2),
+               ref("2026-12-03", "riffkit", "news.ycombinator.com", 8, 5), ref("2026-12-03", "oat-tools", "github.com", 20, 1),
+               ref("2026-12-03", "riffkit", "reddit.com", 1, 1), ref("2026-12-03", "riffkit", "bing.com", 1, 1),
+               ref("2026-12-03", "riffkit", "duckduckgo.com", 1, 1)])
     cws = ["installs", "uninstalls", "users", "users_7d", "impressions", "page_views"]
     write_csv(stats / "cws" / "daily.csv", ["date"] + cws,
               [{"date": d, **{m: i for m in cws}} for i, d in enumerate(days)])
@@ -179,7 +204,8 @@ def make_site_fixtures(home):
     (home / "oat-data" / "stats" / "goatcounter-refs.json").write_text(json.dumps(
         {"fetched": "2026-12-10T15:00:00Z", "status": "ok",
          "today": {"from": "2026-12-10T06:00:00Z", "refs": refs, "groups": {"reddit": 5, "hn": 3}},
-         "week": {"from": "2026-12-04T06:00:00Z", "refs": refs, "groups": {"reddit": 5, "hn": 3}},
+         "week": {"from": "2026-12-04T06:00:00Z", "to": "2026-12-10T16:00:00Z", "refs": refs, "groups": {"reddit": 5, "hn": 3},
+                  "pages": [{"path": "/tools/riffkit", "title": "Riffkit", "count": 3}, {"path": EVIL_REF, "title": "", "count": 1}]},
          "campaigns": [{"name": "launch", "count": 2}, {"name": "linkedin", "count": 4},
                        {"name": "featured", "count": 1}]}))
     # Jobs in flight: the list, and the PR cache the builder falls back to
@@ -412,6 +438,42 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual((lk["refWeek"], lk["refToday"], lk["campaignsWeek"]), (2, 2, 5))
         self.assertEqual([c["name"] for c in lk["campaigns"]], ["linkedin", "featured"])
 
+    def test_github_leads_with_unique_visitors_per_week(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        uw = data["github"]["uvWeekly"]
+        self.assertTrue(uw["ok"])
+        # Nov 23's whole weekly buckets, summed over repos: GitHub's uniques, not daily ones added up.
+        self.assertEqual((uw["lastWeek"]["week"], uw["lastWeek"]["value"], uw["lastWeek"]["approx"]), ("2026-11-23", 9, False))
+        self.assertIsNone(uw["prevWeek"], "Nov 16's bucket is cut short and the daily rows start Nov 20: not a full week")
+        # Nov 30: oat-tools has a whole weekly row, riffkit (visited Dec 1) none,
+        # so the week is the daily uniques added up: 4 days of oat-tools + riffkit's 2.
+        tw = uw["thisWeek"]
+        self.assertEqual((tw["week"], tw["value"], tw["approx"], tw["days"]), ("2026-11-30", 6, True, 4))
+        self.assertTrue(all(not i["running"] for i in uw["items"]))
+        self.assertEqual(data["github"]["trend"][0], {"x": "2026-11-20", "y": 1}, "the daily line is unique visitors")
+
+    def test_github_where_visitors_came_from(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        r = data["github"]["refs"]
+        self.assertEqual(r["capturedOn"], "2026-12-03")
+        self.assertEqual([(i["label"], i["value"]) for i in r["items"]],
+                         [("Google", 6), ("news.ycombinator.com", 5), ("github.com", 1), ("bing.com", 1), ("duckduckgo.com", 1)])
+        self.assertEqual(r["items"][0]["views"], 13)
+
+    def test_github_repos_ranked_by_unique_visitors(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        self.assertEqual(data["github"]["topFrom"], "2026-12-03")
+        self.assertEqual(data["github"]["top"], [{"label": "riffkit", "value": 9, "sub": "10 views"},
+                                                 {"label": "oat-tools", "value": 6, "sub": "50 views"}])
+        self.assertNotIn("clones", json.dumps(data["github"]["top"]))
+
+    def test_stale_export_is_flagged(self):
+        """The fixture export last ran Dec 5, 2026: long past 48 hours."""
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        self.assertTrue(data["site"]["exportStale"])
+        self.assertEqual(data["site"]["source"], "local", "no git clone here: the working tree, said so")
+        self.assertIn("export stale", self.page)
+
     def test_every_inline_script_parses(self):
         failures = []
         for i, (attrs, body, start) in enumerate(self.scripts, 1):
@@ -432,6 +494,45 @@ class DashboardPageScripts(unittest.TestCase):
                 failures.append(f"script {i} ({where}):\n{err.replace(str(js), f'script-{i}.js')}")
         if failures:
             self.fail("dashboard page script doesn't parse:\n\n" + "\n\n".join(failures))
+
+
+class SiteExportSource(unittest.TestCase):
+    """Dec 22: the Top pages list said "Dec 2–Dec 8". A failed fetch (GitHub
+    503, Dec 18) made the build read the oat-analytics clone's working tree,
+    which nothing pulls (stuck at Dec 10). Built directly, with no files
+    handed over, the builder now reads origin/main as last fetched."""
+
+    def test_reads_origin_main_not_the_working_tree(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            make_fixtures(home)
+            make_site_fixtures(home)
+            clone = home / "dev" / "oat-analytics"
+            data = clone / "data"
+            git = lambda *a: subprocess.run(["git", "-C", str(clone), *a], check=True, capture_output=True, text=True,
+                                            env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                                                 "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "HOME": d})
+            fresh = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+            (data / "state.json").write_text(json.dumps({"last_run": fresh}))
+            git("init", "-q")
+            git("add", "data")
+            git("commit", "-q", "-m", "export")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            # The working tree is behind: an old export checked out.
+            (data / "state.json").write_text(json.dumps({"last_run": "2026-12-10T00:08:55.113Z"}))
+            page = build_page(home)
+            site = json.loads(next(b for a, b, _ in inline_scripts(page) if "application/json" in a))["site"]
+            self.assertEqual(site["source"], "remote-cached")
+            self.assertFalse(site["fromLocalClone"])
+            self.assertEqual(site["updated"], fresh[:19] + "Z")
+            self.assertFalse(site["exportStale"])
+
+    def test_refresh_script_reads_origin_main_after_a_failed_fetch(self):
+        sh = (ROOT / "bin" / "stats-refresh-dashboard.sh").read_text()
+        fetch, show = sh.index("fetch -q origin main"), sh.index("show origin/main:data/pageviews.csv")
+        self.assertLess(fetch, show)
+        self.assertNotIn("&& git -C \"$HOME/dev/oat-analytics\" fetch", sh, "a failed fetch must not skip reading origin/main")
+        self.assertIn("PV_SRC=remote-cached", sh)
 
 
 if __name__ == "__main__":

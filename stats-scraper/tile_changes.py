@@ -32,7 +32,7 @@ METRICS = {
     "gtusers":  ("Ghost Tracker accounts", "count", "good"),
     "sources":  ("LinkedIn visitors, last 7 days (referrer + tagged links)", "count", "good"),
     "jobs":     ("PRs merged on jobs in flight", "count", "good"),
-    "github":   ("repo page views, all days", "count", "good"),
+    "github":   ("GitHub unique visitors, daily counts added up, all days", "count", "good"),
     "linkedin": ("impressions to date", "count", "good"),
     "substack": ("views to date", "count", "good"),
     "site":     ("pageviews since the reset", "count", "good"),
@@ -41,6 +41,18 @@ METRICS = {
     "vscode":   ("downloads to date, both stores", "count", "good"),
     "fallacy":  ("Claude spend this month", "usd", "bad"),
 }
+
+# What a tile tracked before baselines recorded their metrics (Dec 22): a
+# baseline with no "metrics" is read as measuring these. A tile whose metric
+# has changed since the baseline shows as new, not as a jump between two
+# different numbers.
+LEGACY_METRICS = {"github": "repo page views, all days"}
+
+
+def metric_names():
+    """{tile: what it counts}, saved with the tile values and the baseline."""
+    return {tile: m[0] for tile, m in METRICS.items()}
+
 
 # Relative change (|change| / |baseline|) at or above which the glow is
 # medium or large; below the first it's small. A change from 0 is large.
@@ -147,7 +159,11 @@ def compare(current, baseline, ago24, now):
     or None; ago24: {tile: value 24 h ago or None}, used when there's no
     baseline. Returns {"source": "mark"|"24h", "since": iso, "tiles": {...}}."""
     if baseline and parse_time(baseline.get("at")) and isinstance(baseline.get("values"), dict):
-        since, values, source = parse_time(baseline["at"]), baseline["values"], "mark"
+        since, values, source = parse_time(baseline["at"]), dict(baseline["values"]), "mark"
+        then = baseline.get("metrics") if isinstance(baseline.get("metrics"), dict) else LEGACY_METRICS
+        for tile, label in then.items():
+            if tile in METRICS and METRICS[tile][0] != label:
+                values.pop(tile, None)   # a different number then: nothing to compare with
     else:
         since, values, source = now - timedelta(hours=24), ago24 or {}, "24h"
     tiles = {}
@@ -185,5 +201,7 @@ def mark_seen(values_path=None, baseline_path=None, now=None):
     if not cur or not isinstance(cur.get("values"), dict):
         raise ValueError(f"no tile values in {values_path} yet; rebuild the dashboard first")
     base = {"at": _iso(now or datetime.now(timezone.utc)), "valuesAt": cur.get("at"), "values": cur["values"]}
+    if isinstance(cur.get("metrics"), dict):   # values from before Dec 22 carry none: LEGACY_METRICS applies
+        base["metrics"] = cur["metrics"]
     write_json(baseline_path, base)
     return base
