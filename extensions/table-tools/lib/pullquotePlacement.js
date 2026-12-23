@@ -5,19 +5,23 @@
 // The rule (oat-standards sops/formatting/sop-pullquote-placement.md):
 // a card never sits right beside the sentence it quotes, where it reads as an
 // echo. At least MIN_BETWEEN whole paragraphs stand between the card and the
-// paragraph its sentence is in, in a different section where the draft has
-// one, preferably a few paragraphs before the line (a teaser) or well after it.
+// paragraph its sentence is in, and the card sits in a different section
+// (sections split by headings and rules), as Owen placed them by hand in The
+// Christmas Final. Only a draft with nowhere legal outside the sentence's own
+// section keeps a card in it. Preferably a few paragraphs before the line (a
+// teaser) or well after it.
 //
 // Pure functions over an array of lines, so the VS Code command and the batch
 // tool (tools/pullquotes) place cards the same way. A blockquote is the one
 // exception: a card made from a `>` quote stands in for it (sop-blockquote-image.md),
 // so it still goes right after the quote.
 
-const MIN_BETWEEN = 2;        // whole paragraphs between a card and its sentence
+const MIN_BETWEEN = 3;        // whole paragraphs between a card and its sentence
 const MIN_BETWEEN_CARDS = 2;  // whole paragraphs between two cards
 const TEASER_REACH = 4;       // a teaser this many paragraphs ahead or nearer costs nothing
 const AFTER_REACH = 6;        // nor does a card this many paragraphs after the line
 const FAR = 10;               // past this, a card has lost its line: only when nothing nearer works
+const SAME_SECTION = 1000;    // outweighs every other cost: the sentence's own section is a last resort
 
 const PULLQUOTE_CARD_RE =
   /class="oat-pullquote"|<img\b[^>]*\bsrc="[^"]*(?:pullquote-|\/blockquotes\/blockquote-)[^"]*"|!\[[^\]]*\]\([^)]*(?:pullquote-|\/blockquotes\/blockquote-)[^)]*\)/;
@@ -188,13 +192,9 @@ function findSlot(lines, sourceLine, options = {}) {
   let best = null;
   for (let b = firstParagraph; b >= 0 && b < blocks.length; b++) {
     const here = blocks[b];
-    const next = blocks[b + 1];
     if (here.endMatter) break;
-    if (here.kind === 'heading' || here.kind === 'card') continue; // never between a heading and its first line
-    if (next && next.kind === 'card') continue;
-    if (here.leadIn) continue;                   // "What happened:" belongs with what follows
-    if (here.kind === 'rule') continue;          // a rule opens a section, as a heading does
-    if (here.list && next && next.list) continue; // never inside a list
+    if (here.kind === 'card' || (blocks[b + 1] && blocks[b + 1].kind === 'card')) continue;
+    if (slotProblem(lines, blocks, b)) continue;
     const at = b + 0.5;
     const between = paragraphsBetween(blocks, at, s);
     if (between < minBetween) continue;
@@ -202,7 +202,7 @@ function findSlot(lines, sourceLine, options = {}) {
 
     const before = at < s;
     const sameSection = here.section === source.section;
-    const score = (sameSection ? 100 : 0) +
+    const score = (sameSection ? SAME_SECTION : 0) +
       (before ? Math.max(0, between - TEASER_REACH) * 3 : 2 + Math.max(0, between - AFTER_REACH) * 3) +
       (between > FAR ? 200 : 0) +
       between * 0.1; // nearer wins a tie
@@ -211,6 +211,32 @@ function findSlot(lines, sourceLine, options = {}) {
     }
   }
   return best;
+}
+
+const SERIES_NOTE_RE = /read the (?:full |\w+ )?series|coming in part|new to this series|next in (?:the|this) series|previously in/i;
+
+// Why a card cannot go right after block b, or null when it can. Shared by
+// findSlot and checkPlacement, so a card already in a bad spot gets moved.
+function slotProblem(lines, blocks, b) {
+  const here = blocks[b];
+  const next = blocks[b + 1];
+  const after = blocks[b + 2];
+  const textOf = block => lines.slice(block.start, block.end + 1).join(' ').trim();
+  const bold = block => block && block.kind === 'text' && textOf(block).startsWith('**');
+  const short = block => block && block.kind === 'text' && (textOf(block).match(/[\p{L}\p{N}][\p{L}\p{N}'’.,-]*/gu) || []).length <= 3;
+  if (!here || here.header || here.endMatter) return 'header or end matter';
+  if (here.kind === 'heading') return 'between a heading and its first line';
+  if (here.kind === 'rule') return 'right after a rule, which opens a section';
+  if (here.leadIn) return 'after a lead-in line';
+  if (here.list && next && next.list) return 'inside a list';
+  if (here.kind === 'other' || (next && next.kind === 'other')) return 'touching an image, table or code block';
+  if (bold(here) && bold(next)) return 'inside a run of bold-led items';
+  if (bold(next) && bold(after)) return 'between a run of bold-led items and its intro';
+  if (short(next)) return 'before a one-line punch';
+  if (here.kind === 'quote' || (next && next.kind === 'quote')) return 'touching a blockquote';
+  if (here.kind === 'text' && /^\*\*[^*]+\*\*[.:]?$/.test(textOf(here))) return 'after an all-bold line, which heads what follows';
+  if ([here, next].some(block => block && SERIES_NOTE_RE.test(textOf(block)))) return 'beside a series note';
+  return null;
 }
 
 function blockEndingAt(blocks, line) {
@@ -227,7 +253,14 @@ function checkPlacement(lines, cardLine, sourceLine, options = {}) {
   const s = blockAt(blocks, sourceLine);
   if (c < 0 || s < 0) return { ok: false, between: 0, sameSection: true };
   const between = paragraphsBetween(blocks, c, s);
-  return { ok: between >= minBetween, between, sameSection: blocks[c].section === blocks[s].section };
+  const sameSection = blocks[c].section === blocks[s].section;
+  // The spot itself: the card's neighbours, as if it were not there.
+  const without = blocks.filter((_, i) => i !== c);
+  const problem = c > 0 ? slotProblem(lines, without, c - 1) : 'above the first paragraph';
+  if (problem) return { ok: false, between, sameSection, problem };
+  // In the sentence's own section only when the draft's body has no other.
+  const sections = new Set(blocks.filter(b => isParagraph(b) && !b.header && !b.endMatter).map(b => b.section));
+  return { ok: between >= minBetween && (!sameSection || sections.size < 2), between, sameSection };
 }
 
 // Long prose paragraphs separated by a single newline render as one

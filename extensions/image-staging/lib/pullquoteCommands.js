@@ -139,7 +139,7 @@ async function insertPullquote({ vscode, executeCommand } = {}) {
     return false;
   }
 
-  // table-tools puts the card at least two paragraphs away from the quote
+  // table-tools puts the card at least three paragraphs away from the quote
   // (sop-pullquote-placement.md). When that's above the quote (a teaser), it
   // says how many lines the quote moved down. Restore the selection explicitly,
   // moved by that much, so the next scan carries on from the quote.

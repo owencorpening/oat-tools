@@ -12,15 +12,15 @@ for every option.
 - Sentences with a figure and no citation on the sentence are never offered.
 - Answers are saved in `~/.cache/oat-pullquotes`, so a run after a dry run places the same picks.
 - A folder run leaves out carousels, headers, stubs, `_archive`, `_source` and files in `drafts/.pullquoteignore`. Naming a file runs it anyway.
-- Each card goes at least two paragraphs from its sentence, in another section where possible, preferably a few paragraphs before it (oat-standards `sops/formatting/sop-pullquote-placement.md`). A pick with no such place is dropped.
+- Each card goes at least three paragraphs from its sentence, in another section (headings and rules split sections; the sentence's own section only when nothing else works), preferably a few paragraphs before it (oat-standards `sops/formatting/sop-pullquote-placement.md`). A pick with no such place is dropped.
 - It never commits. Push the cards before the drafts, or the image links 404.
 
 ## Move cards already placed
 
     npm run place-pullquotes -- <draft.md | folder>... [--dry-run]
 
-Moves each card that sits within two paragraphs of its sentence to a place the
-rule allows. Only the card moves; no words change. Cards that already meet the
+Moves each card that sits fewer than three paragraphs from its sentence, or in
+its sentence's section when the draft has another, to a place the rule allows. Only the card moves; no words change. Cards that already meet the
 rule stay where they are.
 
 - Never into the header (title, cover, tagline lines and the rule under them), directly after a rule, or into the end matter (which starts at the rule above it).

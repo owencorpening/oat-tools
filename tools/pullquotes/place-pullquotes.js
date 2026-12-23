@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Moves pull quote cards already in drafts so none sits within two paragraphs
+// Moves pull quote cards already in drafts so none sits fewer than three paragraphs
 // of the sentence it quotes (oat-standards sops/formatting/sop-pullquote-placement.md).
 // Only the card's place changes: the card's markup and the draft's words stay
 // as they are. A card that already meets the rule is left alone.
@@ -10,11 +10,12 @@ const fs = require('fs');
 const path = require('path');
 const { toPlainText, insertEmbeds } = require('./lib/draftText');
 const { collectDrafts } = require('./lib/draftFiles');
-const { parseBlocks, findSlot, checkPlacement, singleNewlineBreaks } = require('../../extensions/table-tools/lib/pullquotePlacement');
+const { parseBlocks, findSlot, checkPlacement, singleNewlineBreaks, isBlockquoteSource } = require('../../extensions/table-tools/lib/pullquotePlacement');
 
 const USAGE = `Usage: npm run place-pullquotes -- <draft.md | folder>... [--dry-run]
 
-  Moves each pull quote card that sits within two paragraphs of its sentence.
+  Moves each pull quote card closer than three paragraphs to its sentence, or in
+  its sentence's section when the draft has another.
   --dry-run   list the moves; change nothing`;
 
 const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'" };
@@ -73,6 +74,7 @@ function placeCards(markdown) {
       cardOnly.push({ quote });
       continue;
     }
+    if (isBlockquoteSource(lines, source)) continue; // a > quote's card stands in for it, right after it
     if (!checkPlacement(lines, block.start, source).ok) wrong.push({ block, embed, quote });
   }
   if (!wrong.length) return { text: markdown, moves, unplaced, cardOnly };

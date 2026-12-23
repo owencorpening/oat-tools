@@ -161,7 +161,7 @@ async function processDraft(file, options, { ask = callClaudeCli, render = rende
   return { file, status: options.dryRun ? 'planned' : 'added', totalWords: parsed.totalWords, quotes };
 }
 
-// Where each card goes: never within two paragraphs of its sentence
+// Where each card goes: at least three paragraphs from its sentence, in another section
 // (oat-standards sops/formatting/sop-pullquote-placement.md). A pick with no
 // such place is dropped rather than put beside its line.
 function placeAll(parsed, picks) {

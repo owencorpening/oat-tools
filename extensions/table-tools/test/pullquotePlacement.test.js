@@ -27,7 +27,7 @@ function assertRule(lines, sourceLine, slot) {
   const shifted = sourceLine > slot.afterLine ? sourceLine + CARD.split('\n').length + 1 : sourceLine;
   const check = checkPlacement(out, slot.afterLine + 2, shifted);
   assert(check.ok, `card has only ${check.between} paragraphs between it and its sentence`);
-  assert(check.between >= 2);
+  assert(check.between >= 3);
 }
 
 // 1. Never the paragraph right after (the Christmas Final bug), nor right before.
@@ -50,7 +50,7 @@ function assertRule(lines, sourceLine, slot) {
   assertRule(lines, lineOf(lines, 6), slot);
   assert.strictEqual(slot.before, true);
   assert.strictEqual(slot.sameSection, false);
-  assert.strictEqual(paragraphBefore(lines, slot.afterLine), 3); // 4 and 5 stand between
+  assert.strictEqual(paragraphBefore(lines, slot.afterLine), 2); // 3, 4 and 5 stand between
 }
 
 // 3. When nothing ahead works, it goes well after, still out of the section if it can.
@@ -105,13 +105,29 @@ function assertRule(lines, sourceLine, slot) {
   assert.notStrictEqual(paragraphBefore(withCard, slot.afterLine), 3);
 }
 
-// 7. checkPlacement catches the echo the old commands made.
+// 7. checkPlacement catches the echo the old commands made, and two paragraphs
+// is still too close.
 {
-  const lines = draft(['# Title', 1, 2, 3, CARD, 4]);
+  const lines = draft(['# Title', 1, 2, 3, 4, CARD, 5]);
   const card = lines.findIndex(l => l.includes('oat-pullquote'));
-  assert.strictEqual(checkPlacement(lines, card, lineOf(lines, 3)).ok, false);
   assert.strictEqual(checkPlacement(lines, card, lineOf(lines, 4)).ok, false);
-  assert.strictEqual(checkPlacement(lines, card, lineOf(lines, 1)).ok, true);
+  assert.strictEqual(checkPlacement(lines, card, lineOf(lines, 5)).ok, false);
+  assert.strictEqual(checkPlacement(lines, card, lineOf(lines, 2)).ok, false, 'two paragraphs between is too close');
+  assert.strictEqual(checkPlacement(lines, card, lineOf(lines, 1)).ok, true, 'one section only: three paragraphs is enough');
+}
+
+// 7b. The Christmas Final rule: in a draft with sections, the card goes in
+// another section, even when a same-section teaser is nearer.
+{
+  const lines = draft(['# Title', 1, 2, 3, 4, 5, 6, 7, 8, '---', 9, 10, 11, 12]);
+  const slot = findSlot(lines, lineOf(lines, 5));
+  assertRule(lines, lineOf(lines, 5), slot);
+  assert.strictEqual(slot.sameSection, false);
+
+  const withCard = draft(['# Title', 1, 2, 3, 4, CARD, 5, 6, 7, 8, '---', 9, 10]);
+  const card = withCard.findIndex(l => l.includes('oat-pullquote'));
+  assert.strictEqual(checkPlacement(withCard, card, lineOf(withCard, 8)).ok, false, 'same section fails when another exists');
+  assert.strictEqual(checkPlacement(withCard, card, lineOf(withCard, 9)).ok, true);
 }
 
 // 8. A > blockquote is the exception: its card stands in for it.
@@ -165,6 +181,34 @@ function assertRule(lines, sourceLine, slot) {
   assert.deepStrictEqual(singleNewlineBreaks(['**The fire drill.**', long(1), '**The commute.**', long(2), '**Lunch.**', long(3)]), []);
   assert.deepStrictEqual(singleNewlineBreaks(['Why are children dying?', 'Unsafe water.', 'Who pays?', 'Nobody.']), []);
   assert.deepStrictEqual(singleNewlineBreaks([`${long(1)}  `, long(2), `${long(3)}  `, long(4), `${long(5)}  `, long(6)]), [], 'hard breaks are deliberate');
+}
+
+// Never inside a run of bold-led items, before a one-line punch, or touching a
+// table; and checkPlacement flags a card already sitting in such a spot.
+{
+  const lines = draft(['# Title', 1, 2, 3, '**Stage 1.** The barge arrives at the port.', '**Stage 2.** Rail moves the water inland.', '**Stage 3.** Towers hold it.', 4, 'One ship.', 'One day.', 5, '| a | b |\n|---|---|\n| 1 | 2 |', 6, '---', 7, 8, 9, 10]);
+  const at = text => lines.findIndex(l => l.startsWith(text));
+  const bad = [at('**Stage 1.**'), at('**Stage 2.**'), lineOf(lines, 3), at('One ship.'), lineOf(lines, 4), lineOf(lines, 5), at('| 1 | 2 |')];
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    const slot = findSlot(lines, lineOf(lines, n));
+    if (slot) assert(!bad.includes(slot.afterLine), `card for ${n} after line ${slot.afterLine}: ${lines[slot.afterLine]}`);
+  }
+  const placed = draft(['# Title', 1, 2, 3, 4, '---', 5, 'One ship.', CARD, 'One day.', 6, 7]);
+  const card = placed.findIndex(l => l.includes('oat-pullquote'));
+  const check = checkPlacement(placed, card, lineOf(placed, 1));
+  assert.strictEqual(check.ok, false);
+  assert.match(check.problem, /punch/);
+}
+
+// Not beside series notes or blockquotes, not under an all-bold line.
+{
+  const lines = draft(['# Title', 1, 2, 3, '> A quoted example from the spec.', 4, '**The design variable is siting.**', 5, 6, '---', 7, 8, 9, '*Coming in Part 2: the worker transition.*', '**Read the full series:**', '---', '*Sign-off.*']);
+  const at = text => lines.findIndex(l => l.startsWith(text));
+  const bad = [lineOf(lines, 3), at('> A quoted'), at('**The design'), lineOf(lines, 9), at('*Coming in Part 2')];
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    const slot = findSlot(lines, lineOf(lines, n));
+    if (slot) assert(!bad.includes(slot.afterLine), `card for ${n} after: ${lines[slot.afterLine]}`);
+  }
 }
 
 console.log('pullquotePlacement tests passed');
