@@ -14,7 +14,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const sharp = require('sharp');
 
 const WIDTH = 1200;
 const HEIGHT = 675;
@@ -41,6 +40,7 @@ function buildSvg() {
 }
 
 async function main() {
+  const sharp = require('sharp'); // here, so buildSvg can be tested without it
   const oatContentRoot = process.argv[2] || path.resolve(__dirname, '../../../../oat-content');
   const outDir = path.join(oatContentRoot, '.draftsman');
   const outPath = path.join(outDir, 'placeholder-image-needed.png');
