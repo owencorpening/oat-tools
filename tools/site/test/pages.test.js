@@ -981,6 +981,27 @@ test('article images get their width and height; articles get schema.org data', 
   }
 });
 
+test('a phone version of an image in <picture> is copied, sized and served from the site', async () => {
+  const img = await startImageServer();
+  try {
+    const out = path.join(tmpDir('oat-picture-'), 'site');
+    const picture = (srcset) => `Opening paragraph that is long enough to describe the piece.\n\n<figure>\n  <picture>\n    <source media="(max-width:40rem)" srcset="${srcset}" width="10">\n    <img src="${img.base}/logo.png" alt="table" width="20">\n  </picture>\n</figure>\n\nEnd.`;
+    await writeSite([art('vectors', 'a', { body: picture(`${img.base}/chart.png`) })], out, { series: SERIES });
+    const page = read(out, 'writing/vectors/a/index.html');
+    const m = /<source media="\(max-width:40rem\)" srcset="\.\.\/\.\.\/\.\.\/(assets\/[0-9a-f]{16}\.png)" width="10" height="\d+">/.exec(page);
+    assert.ok(m, 'the source points at the site copy, with a matching height');
+    assert.ok(fs.existsSync(path.join(out, m[1])), 'the phone image is in assets/');
+    assert.ok(!page.includes(img.base), 'nothing loads from the original host, which the CSP blocks');
+
+    await assert.rejects(
+      writeSite([art('vectors', 'a', { body: picture(`${img.base}/chart.png 1x, ${img.base}/logo.png 2x`) })], path.join(tmpDir('oat-picture-'), 'site'), { series: SERIES }),
+      /<source srcset> must be a single URL/
+    );
+  } finally {
+    await img.close();
+  }
+});
+
 test('home, Writing, About, Free tools and series pages have search descriptions of 100 to 160 characters', async () => {
   const out = path.join(tmpDir('oat-desc-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' }), art('vectors', 'essay')], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
