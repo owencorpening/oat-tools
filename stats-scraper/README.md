@@ -279,7 +279,13 @@ download an export (picked up within the hour). Every run goes through
 [`bin/stats-refresh-dashboard.sh`](bin/stats-refresh-dashboard.sh), which
 fetches the latest pageviews from `oat-analytics`'s remote (read-only `git show
 origin/main:…` into a temp file — never touches that repo's working tree) and
-regenerates. The hourly run passes `--no-commit`; the 04:00 run commits **only
+regenerates. If the fetch fails (GitHub answers 5xx now and then), it still
+reads `origin/main` as last fetched, at most an hour behind; the clone's own
+working tree, which nothing pulls, is only the last resort and the site panel
+says so. Run by hand, `build-dashboard.py` reads `origin/main` the same way.
+The site tile turns **red** when the daily export is more than 48 hours old
+(it's scheduled for 03:17 Central, but GitHub has started it up to ~17 hours
+late). The hourly run passes `--no-commit`; the 04:00 run commits **only
 if the data changed** (the dashboard plus the GitHub traffic CSVs,
 `github-actions-clones.csv`, `goatcounter-recent.json` and `cws/`, which
 nothing else backs up), so that's at most one backup commit a day. The weekly
@@ -463,9 +469,10 @@ Run `wrangler` from `bmc-worker/`. Worker tests: `npm test` there.
 ## Site referrers
 
 `goatcounter_refs.py` runs hourly and in Refresh now, using the same keyring
-key as the live counts. It makes 3 stats API requests: `GET /stats/toprefs`
-for today (from local midnight) and for the last 7 days, and
-`GET /stats/campaigns` (utm_campaign) for the last 7 days. It writes
+key as the live counts. It makes 4 stats API requests: `GET /stats/toprefs`
+for today (from local midnight) and for the last 7 days,
+`GET /stats/campaigns` (utm_campaign) for the last 7 days, and `GET
+/stats/hits` (top pages, events left out) for the same 7 days. It writes
 `~/oat-data/stats/goatcounter-refs.json`. Reddit (reddit.com, old.reddit.com,
 other `*.reddit.com`, redd.it) and Hacker News (news.ycombinator.com) are added
 up by name for the site tile ("Reddit N · HN N today"), and so is LinkedIn
@@ -477,10 +484,11 @@ The **Site pages & sources** tile (it opens the site panel) shows visitors
 from LinkedIn in the last 7 days: LinkedIn referrers plus visitors on
 LinkedIn-tagged links, the utm_campaign values `linkedin`, `linkedin-*` and
 `featured` (`linkedin_campaign()` in `goatcounter_refs.py`). Under that: the
-top 3 pages over the last 7 complete exported days (the same window as the
-site tile, from the daily export), the top 3 referrers other than direct, and
-the LinkedIn campaigns. The site panel's Details add the top 10 pages for
-that week.
+top 3 pages over the last 7 days (visitors, the same window and hourly pull as
+the referrers), the top 3 referrers other than direct, and the LinkedIn
+campaigns. The site panel's Details list the top pages for that window. Until
+the first pull with pages, both fall back to the daily export's last 7
+complete days (pageviews).
 
 ## Jobs in flight
 
@@ -557,6 +565,15 @@ It writes to `~/oat-data/stats/` (`--out` to change), outside this repo:
 | `github-traffic-daily.csv` | `date, repo, views, unique_visitors, clones, unique_cloners`. One row per repo per day. A rerun replaces matching rows, because today's numbers are partial. Older rows are never deleted. |
 | `github-traffic-referrers.csv` | `captured_on, repo, referrer, count, uniques`. A **snapshot** of the 14-day totals on `captured_on`, not a daily count. |
 | `github-traffic-paths.csv` | `captured_on, repo, path, title, count, uniques`. The same kind of snapshot, for the most-viewed pages. |
+| `github-traffic-weekly.csv` | `week, repo, views, uniques, full`. GitHub's `per=week` buckets, keyed by the week's Monday (UTC): a week's uniques count each visitor once, unlike the daily ones added up. The oldest bucket starts mid-week, where the 14-day window does (`full=0`); a rerun keeps the most complete row per week. Older rows are never deleted. |
+| `github-traffic-totals.csv` | `captured_on, repo, views, uniques, clones, unique_cloners`. A snapshot of each repo's 14-day totals, like the referrers. |
+
+The dashboard's GitHub tile leads with **unique visitors per week** (the last
+full week, Monday to Sunday UTC, summed over repos), from the weekly file;
+weeks from before it existed are the daily uniques added up, marked ≈. Its
+panel lists where visitors came from (the newest referrer snapshot, summed
+over repos, top 5 by unique visitors) and ranks repos by their 14-day unique
+visitors. Clones get one line: they're mostly automated.
 
 Repos with no traffic in the window are skipped, except `riffkit`, which
 always gets daily rows.

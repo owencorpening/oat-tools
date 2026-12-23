@@ -70,7 +70,7 @@ class ChangeTest(unittest.TestCase):
 
 class CompareTest(unittest.TestCase):
     def test_against_a_mark_seen_baseline(self):
-        base = {"at": "2026-12-16T15:00:00Z", "values": {"github": 100, "fallacy": 0.5}}
+        base = {"at": "2026-12-16T15:00:00Z", "values": {"github": 100, "fallacy": 0.5}, "metrics": tc.metric_names()}
         out = tc.compare({"github": 110, "fallacy": 0.5}, base, {}, NOW)
         self.assertEqual((out["source"], out["since"]), ("mark", "2026-12-16T15:00:00Z"))
         self.assertEqual(out["tiles"]["github"]["per"], "day")
@@ -81,6 +81,18 @@ class CompareTest(unittest.TestCase):
         base = {"at": "2026-12-18T09:00:00Z", "values": {"github": 100}}
         out = tc.compare({"github": 100, "kit": 12}, base, {"kit": 3}, NOW)
         self.assertEqual(out["tiles"]["kit"]["state"], "new", "a tile the baseline never saw is new, not compared with 24 h ago")
+
+    def test_a_tile_whose_metric_changed_reads_as_new(self):
+        """GitHub went from repo page views to unique visitors on Dec 22: a
+        baseline of views isn't compared with a count of visitors."""
+        old = {"at": "2026-12-18T09:00:00Z", "values": {"github": 2000, "kit": 10}}   # no metrics: the old names
+        out = tc.compare({"github": 400, "kit": 12}, old, {}, NOW)
+        self.assertEqual(out["tiles"]["github"]["state"], "new")
+        self.assertEqual(out["tiles"]["kit"]["delta"], 2, "other tiles still compare")
+        named = {**old, "metrics": {**tc.metric_names(), "github": "repo page views, all days"}}
+        self.assertEqual(tc.compare({"github": 400}, named, {}, NOW)["tiles"]["github"]["state"], "new")
+        same = {**old, "metrics": tc.metric_names()}
+        self.assertEqual(tc.compare({"github": 2100}, same, {}, NOW)["tiles"]["github"]["delta"], 100)
 
     def test_missing_baseline_uses_24_hours_ago(self):
         out = tc.compare({"github": 120, "kit": 12, "work": 4}, None, {"github": 100, "kit": 12, "work": None}, NOW)
@@ -122,6 +134,9 @@ class MarkSeenTest(unittest.TestCase):
             self.assertEqual(saved, out)
             self.assertEqual(saved["at"], "2026-12-18T15:00:00Z")
             self.assertEqual(saved["values"], {"github": 155, "fallacy": 0.02})
+            self.assertNotIn("metrics", saved, "old values: their metrics are the legacy ones, not today's")
+            tc.write_json(vals, {"at": "2026-12-22T14:00:00Z", "values": {"github": 40}, "metrics": tc.metric_names()})
+            self.assertEqual(tc.mark_seen(vals, base, now=NOW)["metrics"], tc.metric_names())
 
     def test_no_values_yet_is_an_error(self):
         with tempfile.TemporaryDirectory() as d:

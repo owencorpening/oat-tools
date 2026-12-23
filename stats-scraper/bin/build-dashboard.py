@@ -25,7 +25,7 @@ Design per the data-viz skill: one coherent system, categorical hue per
 platform, light/dark aware, charts drawn in inline SVG (offline-safe).
 Run with -I; no third-party deps.
 """
-import csv, json, os, re, html, subprocess, sys
+import csv, io, json, os, re, html, subprocess, sys
 from zoneinfo import ZoneInfo
 from collections import defaultdict, OrderedDict
 from datetime import datetime, date, timedelta, timezone
@@ -33,12 +33,24 @@ from datetime import datetime, date, timedelta, timezone
 HOME = os.path.expanduser("~")
 STATS = os.path.join(HOME, "oat-data/stats/stats-log.csv")
 GH = os.path.join(HOME, "oat-data/stats/github-traffic-daily.csv")
-PV = os.environ.get("OAT_PAGEVIEWS") or os.path.join(HOME, "dev/oat-analytics/data/pageviews.csv")
-PV_STATE = os.environ.get("OAT_PAGEVIEWS_STATE") or os.path.join(HOME, "dev/oat-analytics/data/state.json")
-# Set by stats-refresh-dashboard.sh when it read the export from origin/main.
-# Unset means the builder fell back to the local clone, which may be stale.
-PV_FROM_REMOTE = os.environ.get("OAT_PAGEVIEWS_SOURCE") == "remote"
+# The site export (oat-analytics data/). Nothing pulls the local clone's
+# working tree, so it stops at whatever was last checked out (Dec 10 when the
+# Top pages list read "Dec 2–Dec 8"). The export is read from origin/main
+# instead, which stats-refresh-dashboard.sh fetches before each build; the
+# working tree is only the last resort. See _pv_files().
+PV_CLONE = os.path.join(HOME, "dev/oat-analytics")
+PV = os.environ.get("OAT_PAGEVIEWS") or os.path.join(PV_CLONE, "data/pageviews.csv")
+PV_STATE = os.environ.get("OAT_PAGEVIEWS_STATE") or os.path.join(PV_CLONE, "data/state.json")
+# remote: origin/main, fetched just now. remote-cached: origin/main as of the
+# last good fetch (this one failed). local: the clone's working tree.
+PV_SOURCE = os.environ.get("OAT_PAGEVIEWS_SOURCE") or ("given" if os.environ.get("OAT_PAGEVIEWS") else None)
+# A daily export older than this shows red on the site tile. Scheduled 3:17am
+# Central, but GitHub has started it up to ~17 h late, so 41 h apart is normal.
+EXPORT_STALE_HOURS = 48
 ACTIONS = os.path.join(HOME, "oat-data/stats/github-actions-clones.csv")
+GH_WEEKLY = os.path.join(HOME, "oat-data/stats/github-traffic-weekly.csv")
+GH_TOTALS = os.path.join(HOME, "oat-data/stats/github-traffic-totals.csv")
+GH_REFS = os.path.join(HOME, "oat-data/stats/github-traffic-referrers.csv")
 CWS_DIR = os.environ.get("OAT_CWS_DIR") or os.path.join(HOME, "oat-data/stats/cws")
 GC_RECENT = os.environ.get("OAT_GC_RECENT") or os.path.join(HOME, "oat-data/stats/goatcounter-recent.json")
 VSCODE_DIR = os.environ.get("OAT_VSCODE_DIR") or os.path.join(HOME, "oat-data/stats/vscode")
@@ -332,9 +344,81 @@ def load_stats():
     return li, sb
 
 # ---------- GitHub ----------
+def _csv_or_empty(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f))
+
+def _gh_uv_weekly(rows, weekly, today, weeks=8):
+    """Unique visitors per week (Monday to Sunday, UTC), summed over repos.
+    A week's figure is GitHub's per=week uniques when every repo's row for
+    it covered the whole week; otherwise (before the weekly pull existed, or
+    the oldest bucket of the 14-day window) the daily uniques added up,
+    marked approx: that counts a visitor once per day they came back.
+    today: the UTC date of the newest data; its week is still running."""
+    monday = lambda d: d - timedelta(days=d.weekday())
+    exact, full, wrepos = defaultdict(int), defaultdict(lambda: True), defaultdict(set)
+    for r in weekly:
+        exact[r["week"]] += num(r["uniques"])
+        full[r["week"]] &= r.get("full") == "1"
+        wrepos[r["week"]].add(r["repo"])
+    approx, views, drepos = defaultdict(int), defaultdict(int), defaultdict(set)
+    for r in rows:
+        w = monday(date.fromisoformat(r["date"])).isoformat()
+        approx[w] += num(r["unique_visitors"])
+        views[w] += num(r["views"])
+        if num(r["unique_visitors"]):
+            drepos[w].add(r["repo"])
+    # Exact only when every repo that had visitors that week has a whole
+    # weekly row: one repo's whole (zero) row doesn't speak for the rest.
+    for w in list(full):
+        full[w] = full[w] and drepos[w] <= wrepos[w]
+    # Data starts at the first daily row or the first whole weekly bucket (a
+    # cut-short bucket doesn't mean its week is covered).
+    first = min([date.fromisoformat(r["date"]) for r in rows] + [date.fromisoformat(w) for w in exact if full[w]], default=None)
+    out = {"ok": False, "reason": "no GitHub traffic yet", "items": []}
+    if first is None:
+        return out
+    cur = monday(today)
+    items = []
+    for i in range(weeks, -1, -1):          # the running week last
+        w = cur - timedelta(days=7 * i)
+        key = w.isoformat()
+        has_exact = key in exact and full[key]
+        covered = has_exact or w >= first    # a week the daily rows cover from its Monday
+        items.append({"week": key, "label": key[5:], "value": exact[key] if has_exact else approx.get(key, 0),
+                      "approx": not has_exact, "hasData": covered, "views": views.get(key, 0),
+                      "running": w == cur, "days": (today - w).days + 1 if w == cur else 7})
+    done = [i for i in items if not i["running"]]
+    last, prev = done[-1], done[-2]
+    out.update(ok=last["hasData"], reason="" if last["hasData"] else "no full week of GitHub traffic yet",
+               lastWeek=last, prevWeek=prev if prev["hasData"] else None, thisWeek=items[-1], items=done[-weeks:])
+    if out["prevWeek"] and prev["value"]:
+        out["pct"] = round((last["value"] - prev["value"]) / prev["value"] * 100, 1)
+        out["down25"] = out["pct"] < -25
+    else:
+        out["pct"], out["down25"] = None, False
+    return out
+
+def _gh_referrers(n=5):
+    """Where visitors came from: GitHub's referrers (14-day totals per repo)
+    from the newest capture day, summed over repos, top n by unique visitors."""
+    refs = _csv_or_empty(GH_REFS)
+    if not refs:
+        return None
+    day = max(r["captured_on"] for r in refs)
+    tot = defaultdict(lambda: {"uniques": 0, "views": 0})
+    for r in refs:
+        if r["captured_on"] == day:
+            tot[r["referrer"]]["uniques"] += num(r["uniques"])
+            tot[r["referrer"]]["views"] += num(r["count"])
+    top = sorted(tot.items(), key=lambda kv: (-kv[1]["uniques"], -kv[1]["views"], kv[0]))[:n]
+    return {"capturedOn": day, "items": [{"label": k, "value": v["uniques"], "views": v["views"]} for k, v in top]}
+
 def load_github():
     if not os.path.exists(GH):
-        return {"trend": [], "top": [], "tiles": {}}
+        return {"trend": [], "top": [], "tiles": {}, "uvWeekly": {"ok": False, "reason": "no GitHub traffic yet", "items": []}}
     with open(GH, newline="") as f:
         rows = list(csv.DictReader(f))
     own_day, own_repo = defaultdict(int), defaultdict(int)
@@ -356,15 +440,22 @@ def load_github():
         by_repo[r["repo"]]["views"] += num(r["views"])
         by_repo[r["repo"]]["clones"] += num(r["clones"])
     days = sorted(by_day)
-    trend = [{"x": d, "y": by_day[d]["views"]} for d in days]
-    # Views lead; clones are listed beside them, with my own workflows split out.
-    top = sorted(by_repo.items(), key=lambda kv: (kv[1]["views"], kv[1]["clones"]), reverse=True)[:8]
-    def sub(k, v):
-        if not v["clones"]:
-            return ""
-        mine = f', {own_repo[k]} mine' if own_repo.get(k) else ""
-        return f'{v["clones"]:,} clones{mine}'
-    top = [{"label": k, "value": v["views"], "sub": sub(k, v)} for k, v in top if v["clones"] or v["views"]]
+    trend = [{"x": d, "y": by_day[d]["uv"]} for d in days]
+    # Per repo: unique visitors over GitHub's 14 days (the newest totals
+    # snapshot), views beside them; clones are left out (mostly automated).
+    totals = _csv_or_empty(GH_TOTALS)
+    top_from = None
+    if totals:
+        top_from = max(r["captured_on"] for r in totals)
+        snap = [r for r in totals if r["captured_on"] == top_from and (num(r["uniques"]) or num(r["views"]))]
+        snap.sort(key=lambda r: (-num(r["uniques"]), -num(r["views"]), r["repo"]))
+        top = [{"label": r["repo"], "value": num(r["uniques"]), "sub": f'{num(r["views"]):,} views'} for r in snap[:8]]
+    else:   # before the first totals snapshot: daily uniques added up, all days
+        by_uv = defaultdict(int)
+        for r in rows:
+            by_uv[r["repo"]] += num(r["unique_visitors"])
+        top = [{"label": k, "value": v, "sub": f'{by_repo[k]["views"]:,} views'}
+               for k, v in sorted(by_uv.items(), key=lambda kv: (-kv[1], kv[0]))[:8] if v]
     clones = sum(by_day[d]["clones"] for d in days)
     own = sum(own_day.values())
     tiles = {
@@ -377,21 +468,44 @@ def load_github():
         "span": f"{days[0]} → {days[-1]}" if days else "",
         "latest": days[-1] if days else "",
     }
-    return {"trend": trend, "top": top, "tiles": tiles, "updated": updated_at(GH),
-            "viewsWeekly": _weekly_from_daily({d: by_day[d]["views"] for d in days})}
+    newest = date.fromisoformat(days[-1]) if days else None
+    return {"trend": trend, "top": top, "topFrom": top_from, "tiles": tiles, "updated": updated_at(GH),
+            "uvWeekly": _gh_uv_weekly(rows, _csv_or_empty(GH_WEEKLY), newest) if newest else {"ok": False, "reason": "no GitHub traffic yet", "items": []},
+            "refs": _gh_referrers()}
 
 # ---------- OAT site (GoatCounter) ----------
-def load_site():
-    rows = []
-    if os.path.exists(PV):
-        with open(PV, newline="") as f:
-            rows = list(csv.DictReader(f))
-    state = {}
+def _text(path):
     try:
-        with open(PV_STATE) as f:
-            state = json.load(f)
-    except Exception:
-        pass
+        with open(path, newline="") as f:
+            return f.read()
+    except OSError:
+        return None
+
+def _git_show(ref_path):
+    try:
+        r = subprocess.run(["git", "-C", PV_CLONE, "show", ref_path], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 and r.stdout.strip() else None
+
+def _pv_files():
+    """(pageviews CSV text, state.json text, source). With the files given
+    (stats-refresh-dashboard.sh, tests) those; otherwise origin/main as last
+    fetched (this run didn't fetch: remote-cached); the working tree last."""
+    if PV_SOURCE:
+        return _text(PV), _text(PV_STATE), PV_SOURCE
+    pv, st = _git_show("origin/main:data/pageviews.csv"), _git_show("origin/main:data/state.json")
+    if pv and st:
+        return pv, st, "remote-cached"
+    return _text(PV), _text(PV_STATE), "local"
+
+def load_site():
+    pv_text, st_text, source = _pv_files()
+    rows = list(csv.DictReader(io.StringIO(pv_text))) if pv_text else []
+    try:
+        state = json.loads(st_text) if st_text else {}
+    except ValueError:
+        state = {}
     last_run = state.get("last_run")  # export coverage ends here (UTC ISO)
 
     def local(ts):
@@ -466,7 +580,11 @@ def load_site():
             "fullTo": full_to.isoformat() if full_to else None,
             "partialDay": partial,
             "coveredTo": covered_to.strftime("%Y-%m-%d %H:%M") if covered_to else None,
-            "fromLocalClone": not PV_FROM_REMOTE,
+            "fromLocalClone": source == "local",
+            # As of the build; the page checks again against the time it's opened.
+            "exportStale": not last_run or (datetime.now(timezone.utc) - datetime.fromisoformat(last_run.replace("Z", "+00:00"))) > timedelta(hours=EXPORT_STALE_HOURS),
+            "source": source,
+            "staleHours": EXPORT_STALE_HOURS,
             "fdPage": fd_page,
             "updated": (last_run[:19] + "Z") if last_run else None,
             "live": load_live(),
@@ -1020,7 +1138,7 @@ def tile_values(D, now):
     jb = D.get("jobs") or {}
     put("jobs", jb.get("merged") if jb.get("jobs") else None)
     g = D["github"]
-    gv = (g.get("tiles") or {}).get("views")
+    gv = (g.get("tiles") or {}).get("uv")   # unique visitors, daily counts added up (the trend's sum)
     put("github", gv, tc.daily_points({p["x"]: p["y"] for p in g.get("trend") or []}, gv, SITE_TZ) if gv is not None else None)
     for tile in ("linkedin", "substack"):
         t = D[tile] or {}
@@ -1062,7 +1180,7 @@ _tv = tile_values(DATA, _now)
 _current = {k: v[0] for k, v in _tv.items()}
 DATA["changes"] = tc.compare(_current, tc.read_json(tc.BASELINE), {k: v[1] for k, v in _tv.items()}, _now)
 try:
-    tc.write_json(tc.TILE_VALUES, {"at": _now.strftime("%Y-%m-%dT%H:%M:%SZ"), "values": _current})
+    tc.write_json(tc.TILE_VALUES, {"at": _now.strftime("%Y-%m-%dT%H:%M:%SZ"), "values": _current, "metrics": tc.metric_names()})
 except OSError as e:
     print(f"couldn't save the tile values for Mark seen: {e}", file=sys.stderr)
 
@@ -1508,14 +1626,14 @@ function tiles(defs){
   return w;
 }
 
-function weekBars(items, color, unit){
+function weekBars(items, color, unit, tip){
   const wrap=document.createElement('div'); wrap.className='wbars';
   const max=Math.max(1, ...items.map(i=>i.value||0));
   items.forEach(it=>{
     const col=document.createElement('div'); col.className='wbar'+(it.hasData===false?' nodata':'');
     const bar=document.createElement('div'); bar.className='wbfill';
     if(it.hasData!==false){ bar.style.height=Math.max(2,(it.value/max)*100)+'%'; bar.style.background=color; }
-    bar.title=(it.hasData===false?'7 days to '+it.label+': no data':'7 days to '+it.label+': '+fmt(it.value)+(unit?' '+unit:''));
+    bar.title=tip?tip(it):(it.hasData===false?'7 days to '+it.label+': no data':'7 days to '+it.label+': '+fmt(it.value)+(unit?' '+unit:''));
     const lab=document.createElement('div'); lab.className='wblab'; lab.textContent=it.label;
     col.appendChild(bar); col.appendChild(lab); wrap.appendChild(col);
   });
@@ -1972,26 +2090,63 @@ grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
     warn});
 })();
 
-const g=DATA.github, gt=g.tiles||{};
-const gPost=[];
-if(gt.ownClones!=null) gPost.push(noteLine(`Clones are mostly automated: <b>${fmt(gt.ownClones)}</b> from my own GitHub Actions (identified per run), <b>${fmt(gt.otherClones)}</b> from elsewhere — bots, mirrors and other people's CI. Views are people loading the repo pages.`));
-else gPost.push(noteLine('Clones are mostly automated (bots, CI, my own workflows); views are people loading the repo pages.'));
+const g=DATA.github, gt=g.tiles||{}, uw=g.uvWeekly||{}, ghr=(g.refs&&g.refs.items)||[];
+// Unique visitors per week: GitHub's per=week uniques (each visitor once a
+// week), summed over repos; weeks from before the weekly pull are the daily
+// uniques added up, marked ≈.
+function uvBlock(w){
+  const box=document.createElement('div'); box.className='weekly';
+  box.innerHTML=`<div class="wlabel">Unique visitors per week · Monday to Sunday (UTC), all repos</div>`;
+  if(!w || !w.ok){ const n=document.createElement('div'); n.className='wnote'; n.textContent=(w&&w.reason)||'no data'; box.appendChild(n); return box; }
+  const L=w.lastWeek, T=w.thisWeek;
+  let delta;
+  if(w.pct!=null) delta=`<span class="wpct${w.down25?' down':''}">${w.pct>0?'+':''}${w.pct}%</span> vs the week before (${fmt(w.prevWeek.value)})`;
+  else if(w.prevWeek) delta=`<span class="wmuted">the week before: ${fmt(w.prevWeek.value)}; no % change</span>`;
+  else delta=`<span class="wmuted">no earlier full week to compare yet</span>`;
+  const main=document.createElement('div'); main.className='wmain';
+  main.innerHTML=`<span class="wnum">${L.approx?'≈':''}${fmt(L.value)}</span> <span class="wunit">unique visitors in the week of ${fmtDate(L.week)}</span> · ${delta}`;
+  box.appendChild(main);
+  if(T){ const t=document.createElement('div'); t.className='wnote';
+    t.textContent=`This week so far (${T.days} day${T.days===1?'':'s'} from ${fmtDate(T.week)}): ${fmt(T.value)} unique visitors, ${fmt(T.views)} views.`; box.appendChild(t); }
+  box.appendChild(weekBars(w.items.map(i=>({label:i.label,value:i.value,hasData:i.hasData})), C.github, 'unique visitors',
+    it=>{ const i=w.items.find(x=>x.label===it.label); return i&&i.hasData?`Week of ${i.week}: ${i.approx?'≈':''}${fmt(i.value)} unique visitors, ${fmt(i.views)} views`:`Week of ${it.label}: no data`; }));
+  const approx=w.items.filter(i=>i.hasData&&i.approx);
+  const n=document.createElement('div'); n.className='wnote';
+  n.textContent='Bars: one per full week, labelled with its Monday.'+(approx.length?` ≈ ${approx.length===1?'One week':approx.length+' weeks'} (${approx.map(i=>i.label).join(', ')}) predate the weekly pull: there the daily unique visitors are added up, which counts a visitor again on each day they come back.`:'');
+  box.appendChild(n);
+  return box;
+}
+const ghExtra=document.createElement('div');
+ghExtra.appendChild(uvBlock(uw));
+{ const cl=document.createElement('div'); cl.className='clabel';
+  cl.textContent=`Where visitors came from · GitHub's last 14 days${g.refs?' as of '+fmtDate(g.refs.capturedOn):''} · unique visitors, summed over repos`;
+  ghExtra.appendChild(cl);
+  ghExtra.appendChild(topList(ghr.map(r=>({label:r.label,value:r.value,sub:`${fmt(r.views)} views`})),C.github)); }
+// Clones: one line. They're mostly automated, so they don't lead anywhere.
+const clonesLine=gt.ownClones!=null
+  ? noteLine(`Clones, all days: <b>${fmt(gt.clones||0)}</b> — <b>${fmt(gt.ownClones)}</b> by my own GitHub Actions, <b>${fmt(gt.otherClones)}</b> from elsewhere (bots, mirrors, other people's CI).`)
+  : noteLine(`Clones, all days: <b>${fmt(gt.clones||0)}</b>, mostly automated (bots, CI, my own workflows).`);
 grid.appendChild(card({id:'github',name:'GitHub traffic',color:C.github,
-  hint:'weekly change, views per day, per-repo list, clones note',meta:(gt.span||'')+' · all repos, summed by day',
+  hint:'unique visitors per week, where they came from, per-repo list, clones',meta:(gt.span||'')+' · all repos',
   updated:[updatedLine(g.updated, 'hourly', 2)],
   pre:gt.latest?[freshLine(`latest day ${fmtDate(gt.latest)}`, daysAgo(gt.latest), 2)]:[],
-  tileDefs:[{l:'Repo page views · all days',v:fmt(gt.views||0)},{l:'Unique visitors · daily counts added up',v:fmt(gt.uv||0)},
-            {l:'Clones · all days, mostly automated',v:fmt(gt.clones||0)}],
-  post:gPost,
-  series:g.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true,unit:'views'},
-  chartLabel:'Repo page views per day · all repos',
-  top:g.top,topLabel:'Repo page views per repo · all days (clones beside)',
-  extra:weeklyBlock(g.viewsWeekly, C.github, 'repo page views (not clones)', 'views')}));
-{ const w=g.viewsWeekly, ok=w&&w.ok;
+  tileDefs:[{l:'Unique visitors · last full week',v:uw.ok?(uw.lastWeek.approx?'≈':'')+fmt(uw.lastWeek.value):null},
+            {l:'Unique visitors · this week so far',v:uw.thisWeek?fmt(uw.thisWeek.value):null},
+            {l:'Repo page views · all days',v:fmt(gt.views||0)}],
+  post:[clonesLine],
+  series:g.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true,unit:'unique visitors'},
+  chartLabel:"Unique visitors per day · each repo's daily count, added up",
+  top:g.top,topLabel:g.topFrom?`Unique visitors per repo · GitHub's last 14 days as of ${fmtDate(g.topFrom)} (views beside)`:'Unique visitors per repo · daily counts added up, all days (views beside)',
+  extra:ghExtra}));
+{ const ok=uw.ok, L=uw.lastWeek;
+  const rows=ghr.length?[{h:'Where visitors came from · 14 days'}].concat(ghr.slice(0,3).map(r=>({k:r.label,v:fmt(r.value),title:`${r.label}: ${r.value} unique visitors, ${r.views} views`}))):[];
+  let delta=null;
+  if(ok && uw.pct!=null) delta=`<span class="wpct${uw.down25?' down':''}">${uw.pct>0?'+':''}${uw.pct}%</span> vs the week before`;
+  else if(ok && uw.prevWeek) delta=`the week before: <b>${fmt(uw.prevWeek.value)}</b>`;
   sumTile({id:'github',name:'GitHub traffic',color:C.github,
-    big:ok?fmt(w.thisWeek):null,label:ok?(w.partial?`repo page views · ${w.partial.days} days`:'repo page views · last 7 days'):BUILDING,
-    second:`<b>${fmt(gt.views||0)}</b> views · <b>${fmt(gt.uv||0)}</b> visitors, all days`,
-    delta:weekDelta(w),series:g.trend,
+    big:ok?(L.approx?'≈':'')+fmt(L.value):null,label:ok?`unique visitors · week of ${fmtDate(L.week)}`:BUILDING,
+    second:uw.thisWeek?`this week so far <b>${fmt(uw.thisWeek.value)}</b> (${uw.thisWeek.days} day${uw.thisWeek.days===1?'':'s'})`:null,
+    rows,delta,series:g.trend,
     warn:gt.latest&&daysAgo(gt.latest)>2?{level:'amber',text:`latest day ${fmtDate(gt.latest)}`}:null}); }
 
 function capturePre(p){
@@ -2122,13 +2277,28 @@ function refsBlock(rf){
 }
 const siteExtra=document.createElement('div');
 siteExtra.appendChild(refsBlock(rf));
-if(st.topWeek){ const cl=document.createElement('div'); cl.className='clabel';
+// Top pages: the stats API's last 7 days, the same window and pull as the
+// referrers above (hourly). The daily export's own 7 complete days are the
+// fallback, for a refs file from before pages were pulled.
+const wkPages=rf&&rf.week&&rf.week.pages;
+if(wkPages){ const cl=document.createElement('div'); cl.className='clabel';
+  cl.textContent='Top pages · last 7 days, the same window as the referrers · visitors';
+  siteExtra.appendChild(cl);
+  siteExtra.appendChild(topList(wkPages.map(p=>({label:p.title?`${p.path} · ${p.title}`:p.path,value:p.count})),C.site)); }
+else if(st.topWeek){ const cl=document.createElement('div'); cl.className='clabel';
   cl.textContent=`Top pages · ${fmtDate(st.topWeek.from)} to ${fmtDate(st.topWeek.to)}, the last 7 complete days · pageviews`;
   siteExtra.appendChild(cl);
   siteExtra.appendChild(topList(st.topWeek.pages.map(p=>({label:p.title?`${p.label} · ${p.title}`:p.label,value:p.value})),C.site)); }
 siteExtra.appendChild(weeklyBlock(st.weekly, C.site, 'pageviews, complete days', 'pageviews'));
 if(st.coveredTo) sPre.push(freshLine(`exported through ${fmtDate(st.coveredTo.slice(0,10))} ${st.coveredTo.slice(11)} Central`, daysAgo(st.coveredTo), 1));
-if(st.fromLocalClone) sPre.push(warnLine("couldn't fetch oat-analytics at build time — using the local clone, which may be behind"));
+// The export runs once a day; past staleHours (48) without one it is stuck,
+// and everything built on it (the headline, the line, per-page totals) is old.
+const exportStale=st.exportStale || !st.updated || (Date.now()-Date.parse(st.updated))/36e5>(st.staleHours||48);
+if(exportStale){ const x=document.createElement('div'); x.className='xline';
+  x.textContent=st.updated?`✗ The daily export hasn't run since ${ctWhen(st.updated)} — check the oat-analytics "Export visitor data" workflow`:'✗ No export found — check the oat-analytics "Export visitor data" workflow';
+  sPre.push(x); }
+if(st.fromLocalClone) sPre.push(warnLine("couldn't read oat-analytics origin/main at build time — using the local clone's files, which may be behind"));
+else if(st.source==='remote-cached') sPre.push(noteLine("The export is GitHub's copy as of the last successful fetch (this build's fetch failed)."));
 grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',color:C.site,
   hint:'referrers, campaigns, weekly change, pageviews per day, per page',
   meta:'GoatCounter · counted from the clean-slate reset, Nov 23 8:43pm Central',
@@ -2145,7 +2315,8 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
   empty:st.empty,emptyMsg:'No visits since the reset yet (your own devices are ignored).'}));
 { const w=st.weekly, ok=w&&w.ok;
   let warn=null;
-  if(lv && lv.status==='error') warn={level:'red',text:'live counts: last fetch failed'};
+  if(exportStale) warn={level:'red',text:st.updated?`export stale · last ran ${ctWhen(st.updated)}`:'no export found'};
+  else if(lv && lv.status==='error') warn={level:'red',text:'live counts: last fetch failed'};
   else if(!lv || lv.status==='no-key') warn={level:'amber',text:'live counts off: no API key'};
   else if(st.fromLocalClone) warn={level:'amber',text:'export from the local clone'};
   if(!warn && rf && rf.status==='error') warn={level:'amber',text:'referrers: last pull failed'};
@@ -2164,8 +2335,11 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
 // featured). Opens the site panel.
 (function(){
   const tw=st.topWeek, rf=st.refs, lk=rf&&rf.linkedin;
-  const rows=[];
-  if(tw&&tw.pages.length){
+  const rows=[], wp=rf&&rf.week&&rf.week.pages;
+  if(wp&&wp.length){
+    rows.push({h:'Top pages · last 7 days'});
+    wp.slice(0,3).forEach(p=>rows.push({k:p.path,v:fmt(p.count),title:(p.title?p.title+' — ':'')+p.path+': '+p.count+' visitors'}));
+  } else if(tw&&tw.pages.length){
     rows.push({h:`Top pages · ${fmtDate(tw.from)}–${fmtDate(tw.to)}`});
     tw.pages.slice(0,3).forEach(p=>rows.push({k:p.label,v:fmt(p.value),title:(p.title?p.title+' — ':'')+p.label+': '+p.value+' pageviews'}));
   }
@@ -2179,7 +2353,7 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
   let warn=null;
   if(!rf||rf.status==='no-key') warn={level:'amber',text:'referrers off: no API key'};
   else if(rf.status==='error') warn={level:'amber',text:'referrers: last pull failed'};
-  else if(!tw) warn={level:'amber',text:'no complete exported day yet'};
+  else if(!wp&&!tw) warn={level:'amber',text:'no top pages yet'};
   const direct=rf&&rf.week?(rf.week.refs.find(r=>r.name==='(direct)')||{}).count||0:null;
   sumTile({id:'sources',panel:'site',name:'Site pages & sources',color:C.site,
     big:lk?fmt(lk.refWeek+lk.campaignsWeek):null,label:lk?'from LinkedIn · last 7 days (referrer + tagged links)':'no referrer pull yet',

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Where OAT site visitors come from: GoatCounter referrers and campaigns.
 
-Reads GoatCounter's stats API (3 requests a run; the limit is 4 a second):
+Reads GoatCounter's stats API (4 requests a run; the limit is 4 a second):
   GET /stats/toprefs?start=<local midnight>&end=<next hour>&limit=100    today
   GET /stats/toprefs?start=<6 days before local midnight>&end=...         last 7 days
   GET /stats/campaigns?start=<7 days>&end=...                            utm_campaign counts
+  GET /stats/hits?start=<7 days>&end=...&limit=20                        top pages, same window
 Times are sent in UTC, rounded to the hour as the API asks; "today" starts at
 this machine's local midnight (Central for the site), like GoatCounter's days.
 GoatCounter names a visit with no referrer "" (direct); it's shown as
@@ -21,7 +22,8 @@ are LinkedIn's (oat-standards standards/utm-campaign-tags.md).
 Writes ~/oat-data/stats/goatcounter-refs.json (override with --out):
   {"fetched": "<UTC ISO>", "status": "ok" | "no-key" | "error",
    "today": {"from": "<UTC ISO>", "refs": [{"name", "count"}, ...], "groups": {"reddit": N, "hn": N, "linkedin": N}},
-   "week":  {"from": "<UTC ISO>", "refs": [...], "groups": {...}},
+   "week":  {"from": "<UTC ISO>", "refs": [...], "groups": {...},
+             "pages": [{"path", "title", "count"}, ...]},   # visitors per page, most first
    "campaigns": [{"name", "count"}, ...],    # last 7 days
    "error": "...", "errorAt": "...", "noKeySince": "..."}
 refs hold up to 100 rows, most first; the tile and panel show the top 10 and
@@ -123,6 +125,17 @@ def rows(resp, what):
     return sorted(out, key=lambda r: -r["count"])
 
 
+def pages(resp):
+    """Top pages from /stats/hits: [{"path", "title", "count"}], most first.
+    Events (event: true) aren't pages; counts are visitors, like the refs."""
+    hits = resp.get("hits")
+    if not isinstance(hits, list):
+        raise RuntimeError(f"unexpected reply from /stats/hits (keys: {sorted(resp)})")
+    out = [{"path": h.get("path") or "/", "title": h.get("title") or "", "count": int(h.get("count") or 0)}
+           for h in hits if not h.get("event")]
+    return sorted((p for p in out if p["count"]), key=lambda p: (-p["count"], p["path"]))
+
+
 def groups(refs):
     g = {"reddit": 0, "hn": 0, "linkedin": 0}
     for r in refs:
@@ -147,8 +160,10 @@ def pull(key, now, tz):
     week = rows(get(key, "/stats/toprefs", {"start": week_from, "end": end, "limit": 100}), "/stats/toprefs")
     time.sleep(GAP)
     camps = rows(get(key, "/stats/campaigns", {"start": week_from, "end": end, "limit": 100}), "/stats/campaigns")
+    time.sleep(GAP)
+    top = pages(get(key, "/stats/hits", {"start": week_from, "end": end, "limit": 20}))
     return {"today": {"from": today_from, "refs": today, "groups": groups(today)},
-            "week": {"from": week_from, "refs": week, "groups": groups(week)},
+            "week": {"from": week_from, "to": end, "refs": week, "groups": groups(week), "pages": top},
             "campaigns": camps}
 
 
@@ -172,7 +187,7 @@ def main(argv=None, now=None, tz=None):
     if a.dry_run:
         t, w, e = windows(now, tz)
         print(f"goatcounter-refs: key in keyring: {'yes' if key else 'NO (would write status no-key)'}")
-        print(f"goatcounter-refs: would GET {API}/stats/toprefs (from {t} and {w} to {e}) and /stats/campaigns -> {path}")
+        print(f"goatcounter-refs: would GET {API}/stats/toprefs (from {t} and {w} to {e}), /stats/campaigns and /stats/hits -> {path}")
         return 0
     try:
         prev = json.loads(path.read_text())

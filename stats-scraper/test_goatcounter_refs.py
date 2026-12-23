@@ -34,6 +34,12 @@ TODAY = [{"name": "old.reddit.com", "count": 5, "id": 1, "ref_scheme": "h"},
 WEEK = TODAY + [{"name": "Google", "count": 7, "id": 5, "ref_scheme": "g"},
                 {"name": "notreddit.com", "count": 1, "id": 6, "ref_scheme": "h"}]
 CAMPAIGNS = [{"name": "hn-launch", "count": 2, "id": 9}]
+# /stats/hits, shaped like GoatCounter's real answer (Dec 22): an event and a
+# page with no visitors in the window are left out.
+HITS = [{"count": 3, "path_id": 2, "path": "/tools/riffkit", "event": False, "title": "Riffkit", "max": 2, "stats": []},
+        {"count": 5, "path_id": 1, "path": "/", "event": False, "title": "", "max": 1, "stats": []},
+        {"count": 4, "path_id": 3, "path": "signup-click", "event": True, "title": "", "max": 1, "stats": []},
+        {"count": 0, "path_id": 4, "path": "/old", "event": False, "title": "", "max": 0, "stats": []}]
 
 
 def fake_gc():
@@ -43,6 +49,8 @@ def fake_gc():
         calls.append((path, dict(params)))
         if path == "/stats/campaigns":
             return {"stats": CAMPAIGNS, "more": False}
+        if path == "/stats/hits":
+            return {"hits": HITS, "more": False, "total": 12}
         return {"stats": TODAY if params["start"].endswith("06:00:00Z") and params["start"].startswith("2026-12-10") else WEEK,
                 "more": False}
     return get, calls
@@ -97,7 +105,7 @@ class Pull(unittest.TestCase):
         get, calls = fake_gc()
         rc, out = self.run_main(get=get)
         self.assertEqual(rc, 0, out)
-        self.assertEqual([c[0] for c in calls], ["/stats/toprefs", "/stats/toprefs", "/stats/campaigns"])
+        self.assertEqual([c[0] for c in calls], ["/stats/toprefs", "/stats/toprefs", "/stats/campaigns", "/stats/hits"])
         d = self.saved()
         self.assertEqual(d["today"]["groups"], {"reddit": 7, "hn": 3, "linkedin": 0})
         self.assertEqual(d["week"]["groups"], {"reddit": 7, "hn": 3, "linkedin": 0})
@@ -105,6 +113,19 @@ class Pull(unittest.TestCase):
         self.assertIn({"name": "(direct)", "count": 4}, d["today"]["refs"])
         self.assertEqual(d["campaigns"], [{"name": "hn-launch", "count": 2}])
         self.assertIn("Reddit 7 · HN 3", out)
+
+    def test_top_pages_cover_the_referrers_week(self):
+        """Top pages read the same 7 days as the week's referrers (the site
+        tile's pages had lagged two weeks behind its referrers, Dec 22)."""
+        get, calls = fake_gc()
+        self.assertEqual(self.run_main(get=get)[0], 0)
+        week_refs = next(p for path, p in calls if path == "/stats/toprefs" and p["start"].startswith("2026-12-04"))
+        hits = next(p for path, p in calls if path == "/stats/hits")
+        self.assertEqual((hits["start"], hits["end"]), (week_refs["start"], week_refs["end"]))
+        d = self.saved()
+        self.assertEqual(d["week"]["pages"], [{"path": "/", "title": "", "count": 5},
+                                              {"path": "/tools/riffkit", "title": "Riffkit", "count": 3}])
+        self.assertEqual((d["week"]["from"], d["week"]["to"]), ("2026-12-04T06:00:00Z", "2026-12-10T16:00:00Z"))
 
     def test_no_key(self):
         rc, out = self.run_main(key=None)
