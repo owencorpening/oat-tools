@@ -36,7 +36,7 @@ function buildSvg() {
   <rect x="${BORDER}" y="${BORDER}" width="${WIDTH - BORDER * 2}" height="${HEIGHT - BORDER * 2}" fill="none" stroke="${BLACK}" stroke-width="${BORDER}"/>
   <rect x="${BORDER * 3}" y="${HEIGHT / 2 - 140}" width="${WIDTH - BORDER * 6}" height="280" fill="white"/>
   <text x="50%" y="${HEIGHT / 2 - 30}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="90" font-weight="bold" fill="${BLACK}">⚠ IMAGE NEEDED</text>
-  <text x="50%" y="${HEIGHT / 2 + 60}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="36" fill="${BLACK}">run Draftsman: Flag Image — do not publish</text>
+  <text x="50%" y="${HEIGHT / 2 + 60}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="32" fill="${BLACK}">run Draftsman: Sweep Article or Review Image — do not publish</text>
 </svg>`.trim();
 }
 
