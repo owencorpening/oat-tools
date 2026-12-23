@@ -17,6 +17,7 @@ const {
   findImageLineAtCursor,
   pickEngineChoice
 } = require('../lib/draftsmanReviewCommand');
+const engine2 = require('../lib/draftsmanEngine2');
 
 Module._load = originalLoad;
 
@@ -28,6 +29,7 @@ function fakeEditor(lineText) {
   return {
     document: {
       languageId: 'markdown',
+      lineCount: 1,
       lineAt: () => ({ text: lineText, range: { end: { line: 0, character: lineText.length } } })
     },
     selection: { active: { line: 0 } },
@@ -100,7 +102,7 @@ async function testReviewImageOnStockResolvedViaGenerateLeavesOldAssetInPlace() 
       vscode,
       ledgerWriter: { saveAsset: async ({ asset }) => ({ asset: { ...asset, id: 'asset-2' } }) },
       buildGeneratePrompt: () => 'a prompt',
-      presentPromptForRefinement: async () => {},
+      waitForGeneratedImage: async () => true,
       awaitGeneratedIntake: async () => ({ id: 'pre-save-id', title: 'Generated' }),
       place: async options => ({ placed: options }),
       buildPlacement: ({ asset }) => ({ placement: { id: 'p', assetId: asset.id }, saga: { id: 's' } }),
@@ -202,13 +204,109 @@ async function testReviewImageGenerateReturnsNullWhenNothingIntakeYet() {
     vscode,
     ledgerWriter: {},
     buildGeneratePrompt: () => 'a prompt',
-    presentPromptForRefinement: async () => {},
+    waitForGeneratedImage: async () => true,
     awaitGeneratedIntake: async () => null, // nothing generated yet
     place: async () => { placeCalled = true; }
   });
 
   assert.strictEqual(result, null);
   assert.strictEqual(placeCalled, false, 'must not place anything when Engine 2 has nothing to intake yet');
+}
+
+// Issue #5: Review > Generate opened the Downloads picker as soon as the
+// prompt was copied. Runs the real Engine 2 against a temp Downloads folder.
+// `duringWait` is what the author does before saying the image is ready.
+async function runGenerateReview({ lines, duringWait = () => {}, ready = true }) {
+  const downloadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oat-review-downloads-'));
+  const events = [];
+  const editor = multiLineEditor(lines);
+  const vscode = fakeVscode(editor);
+  vscode.env = { clipboard: { writeText: async () => { events.push('prompt copied'); } } };
+  vscode.window.showErrorMessage = message => { events.push(`error: ${message}`); };
+  vscode.window.showTextDocument = async document => {
+    assert.strictEqual(document, editor.document);
+    events.push('article shown again');
+    return editor;
+  };
+  vscode.window.showQuickPick = async (items, options = {}) => {
+    const generate = items.find(item => item.value === 'generate');
+    if (generate) return generate;
+    const readyItem = items.find(item => item.value === 'ready');
+    if (readyItem) {
+      events.push('waiting');
+      assert.strictEqual(options.ignoreFocusOut, true, 'the wait must survive switching to the browser');
+      fs.writeFileSync(path.join(downloadsDir, 'new-image.png'), 'image bytes');
+      duringWait({ lines, vscode });
+      return ready ? readyItem : undefined;
+    }
+    events.push(`picker: ${items.map(item => item.detail).join(', ')}`);
+    return items[0];
+  };
+
+  try {
+    const result = await reviewImage({
+      vscode,
+      ledgerWriter: {},
+      awaitGeneratedIntake: options => engine2.awaitGeneratedIntake({ ...options, downloadsDir }),
+      buildPlacement: ({ asset }) => ({ placement: { id: 'p', assetId: asset.id }, saga: { id: 's' } }),
+      place: async ({ writeSnippet }) => { events.push('placed'); await writeSnippet({ snippet: 'NEW IMAGE' }); return {}; },
+      repoPath: '/repo/oat-assets'
+    });
+    return { result, events, lines };
+  } finally {
+    fs.rmSync(downloadsDir, { recursive: true, force: true });
+  }
+}
+
+function multiLineEditor(lines) {
+  const document = {
+    languageId: 'markdown',
+    get lineCount() { return lines.length; },
+    lineAt: n => ({ text: lines[n], range: n })
+  };
+  return {
+    document,
+    selection: { active: { line: lines.indexOf(PLACEHOLDER_LINE) } },
+    edit: async build => { build({ replace: (n, text) => { lines[n] = text; } }); return true; }
+  };
+}
+
+async function testGenerateWaitsForGoAheadBeforeOpeningPicker() {
+  const { events, lines } = await runGenerateReview({ lines: ['Intro.', PLACEHOLDER_LINE] });
+  assert.deepStrictEqual(events, ['prompt copied', 'waiting', 'picker: new-image.png', 'placed'],
+    'the picker opens only after the go-ahead, and lists the image saved during the wait');
+  assert.deepStrictEqual(lines, ['Intro.', 'NEW IMAGE']);
+}
+
+async function testGenerateCancelledWaitChangesNothing() {
+  const { result, events, lines } = await runGenerateReview({ lines: ['Intro.', PLACEHOLDER_LINE], ready: false });
+  assert.strictEqual(result, null);
+  assert.deepStrictEqual(events, ['prompt copied', 'waiting']);
+  assert.deepStrictEqual(lines, ['Intro.', PLACEHOLDER_LINE]);
+}
+
+async function testGenerateFollowsLineMovedDuringWait() {
+  const { lines } = await runGenerateReview({
+    lines: ['Intro.', PLACEHOLDER_LINE],
+    duringWait: ({ lines: current, vscode }) => {
+      current.unshift('Added while generating.');
+      vscode.window.activeTextEditor = {}; // looking at another file
+    }
+  });
+  assert.deepStrictEqual(lines, ['Added while generating.', 'Intro.', 'NEW IMAGE']);
+}
+
+async function testGenerateStopsWhenLineIsGoneOrAmbiguous() {
+  for (const after of [['Intro.', 'Rewritten.'], ['Rewritten.', 'Intro.', PLACEHOLDER_LINE, PLACEHOLDER_LINE]]) {
+    const { result, events, lines } = await runGenerateReview({
+      lines: ['Intro.', PLACEHOLDER_LINE],
+      duringWait: ({ lines: current }) => { current.splice(0, current.length, ...after); }
+    });
+    assert.strictEqual(result, null);
+    assert(!events.includes('placed'));
+    assert(events.some(event => event.startsWith('error: ')), 'the author is told why');
+    assert.deepStrictEqual(lines, after);
+  }
 }
 
 (async () => {
@@ -222,6 +320,10 @@ async function testReviewImageGenerateReturnsNullWhenNothingIntakeYet() {
   await testReviewImageErrorsWhenCursorNotOnImageLine();
   await testReviewImageReturnsNullWhenEngineChoiceCancelled();
   await testReviewImageGenerateReturnsNullWhenNothingIntakeYet();
+  await testGenerateWaitsForGoAheadBeforeOpeningPicker();
+  await testGenerateCancelledWaitChangesNothing();
+  await testGenerateFollowsLineMovedDuringWait();
+  await testGenerateStopsWhenLineIsGoneOrAmbiguous();
   console.log('draftsmanReviewCommand tests passed');
 })().catch(error => {
   console.error(error);

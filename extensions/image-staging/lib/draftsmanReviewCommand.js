@@ -20,6 +20,17 @@ function findImageLineAtCursor(document, cursorLine) {
   return { line: cursorLine, isPlaceholder: parsed.isPlaceholder, currentSrc: parsed.src, alt: parsed.alt };
 }
 
+// Where the line is now: its old position if it still reads the same there,
+// else the only other line with the same text. -1 if it's gone or ambiguous.
+function findLineAgain(document, oldLine, text) {
+  if (oldLine < document.lineCount && document.lineAt(oldLine).text === text) return oldLine;
+  const matches = [];
+  for (let line = 0; line < document.lineCount; line++) {
+    if (document.lineAt(line).text === text) matches.push(line);
+  }
+  return matches.length === 1 ? matches[0] : -1;
+}
+
 async function pickEngineChoice(vscode) {
   const picked = await vscode.window.showQuickPick(
     [
@@ -64,7 +75,7 @@ async function reviewImage({
   ledgerWriter,
   stageEngine1Result = engine1.stageResult,
   buildGeneratePrompt = engine2.buildGeneratePrompt,
-  presentPromptForRefinement = engine2.presentPromptForRefinement,
+  waitForGeneratedImage = engine2.waitForGeneratedImage,
   awaitGeneratedIntake = engine2.awaitGeneratedIntake,
   place = runPlacement,
   buildPlacement = buildDraftsmanPlacement,
@@ -74,7 +85,7 @@ async function reviewImage({
   locateOldAsset = resolvePlacedAssetDirFromRawAssetUrl,
   repoPath
 } = {}) {
-  const editor = vscode.window.activeTextEditor;
+  let editor = vscode.window.activeTextEditor;
   if (!editor) {
     vscode.window.showErrorMessage('OAT: No active editor.');
     return null;
@@ -86,6 +97,7 @@ async function reviewImage({
 
   const cursorLine = editor.selection.active.line;
   const imageLine = findImageLineAtCursor(editor.document, cursorLine);
+  const originalLineText = editor.document.lineAt(cursorLine).text;
   if (!imageLine) {
     vscode.window.showErrorMessage('OAT: Cursor must be on a Draftsman image line (placeholder or resolved).');
     return null;
@@ -102,9 +114,23 @@ async function reviewImage({
     asset = staged && staged.asset;
   } else {
     const prompt = buildGeneratePrompt({ context: imageLine.alt });
-    await presentPromptForRefinement({ vscode, prompt });
+    if (!(await waitForGeneratedImage({ vscode, prompt }))) return null;
     const generatedAsset = await awaitGeneratedIntake({ vscode, context: imageLine.alt });
-    if (!generatedAsset) return null; // nothing to place yet — author re-runs Review once generated
+    if (!generatedAsset) return null; // nothing picked — author can re-run Review
+
+    // The author may have edited the article, or moved to another file, while
+    // generating. Go back to the article and find the line again.
+    if (vscode.window.activeTextEditor !== editor) {
+      editor = await vscode.window.showTextDocument(editor.document);
+    }
+    imageLine.line = findLineAgain(editor.document, imageLine.line, originalLineText);
+    if (imageLine.line === -1) {
+      vscode.window.showErrorMessage(
+        'OAT: The image line changed while you were generating, so nothing was placed. Your image is still in Downloads: put the cursor on the line and run Review again.'
+      );
+      return null;
+    }
+
     if (ledgerWriter && ledgerWriter.saveAsset) {
       const saved = await ledgerWriter.saveAsset({ asset: generatedAsset });
       asset = (saved && saved.asset) || generatedAsset;

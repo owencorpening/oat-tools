@@ -37,6 +37,29 @@ async function presentPromptForRefinement({ vscode, prompt } = {}) {
   );
 }
 
+// Review's version of the step above: copies the prompt, then waits for the
+// author to say the image is saved. Resolves false if they press Escape.
+// A QuickPick with ignoreFocusOut, not a notification: it stays open while
+// the author is in the browser or another editor, and dismissing it can't be
+// mistaken for "ready" (issue #5).
+async function waitForGeneratedImage({ vscode, prompt } = {}) {
+  await vscode.env.clipboard.writeText(prompt);
+  const picked = await vscode.window.showQuickPick(
+    [
+      {
+        label: 'The image is saved: show my Downloads',
+        description: 'Escape to stop; the article stays as it is',
+        value: 'ready'
+      }
+    ],
+    {
+      placeHolder: 'Draftsman: prompt copied. Generate the image, save it to Downloads, then press Enter here.',
+      ignoreFocusOut: true
+    }
+  );
+  return Boolean(picked);
+}
+
 // Reuses lib/downloadsProvider.js's existing Downloads-based intake
 // (already wired end-to-end through imagePipeline.js's sourceKind
 // handling) — headless/QuickPick instead of the webview's own Downloads
@@ -103,4 +126,4 @@ function formatAge(modifiedAt, now) {
   return `${Math.round(minutes / 60)} h ago`;
 }
 
-module.exports = { BRAND_STYLE_GUIDE, formatAge, buildGeneratePrompt, presentPromptForRefinement, awaitGeneratedIntake };
+module.exports = { BRAND_STYLE_GUIDE, formatAge, buildGeneratePrompt, presentPromptForRefinement, waitForGeneratedImage, awaitGeneratedIntake };
