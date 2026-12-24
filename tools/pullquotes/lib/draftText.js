@@ -1,5 +1,7 @@
 'use strict';
 
+const { isEndMatterDetails } = require('../../../extensions/table-tools/lib/pullquotePlacement');
+
 // Reads a markdown draft into the sentences a pull quote may be taken from.
 // Everything here works from the draft's own text, so a pick is a sentence
 // number and the words on the card can only be the draft's words.
@@ -135,7 +137,12 @@ function parseDraft(markdown) {
     if (fence) { i = skipPast(lines, i + 1, l => l.trim().startsWith(fence[1])); continue; }
     if (/^\s*<!--/.test(line)) { i = skipPast(lines, i, l => l.includes('-->')); continue; }
     const block = /^\s*<(details|figure|table|style|script|div)\b/i.exec(line);
-    if (block) { i = skipPast(lines, i, l => l.toLowerCase().includes(`</${block[1].toLowerCase()}>`)); continue; }
+    if (block) {
+      const next = skipPast(lines, i, l => l.toLowerCase().includes(`</${block[1].toLowerCase()}>`));
+      if (isEndMatterDetails(lines, i, next - 1)) ended = true;
+      i = next;
+      continue;
+    }
 
     let end = i;
     while (end + 1 < lines.length && lines[end + 1].trim()) end++;

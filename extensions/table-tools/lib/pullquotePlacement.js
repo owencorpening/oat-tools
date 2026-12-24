@@ -26,13 +26,23 @@ const SAME_SECTION = 1000;    // outweighs every other cost: the sentence's own 
 const PULLQUOTE_CARD_RE =
   /class="oat-pullquote"|<img\b[^>]*\bsrc="[^"]*(?:pullquote-|\/blockquotes\/blockquote-)[^"]*"|!\[[^\]]*\]\([^)]*(?:pullquote-|\/blockquotes\/blockquote-)[^)]*\)/;
 
-const END_MATTER_RE =
-  /^(?:#{1,6}\s*|\*\*)[^\p{L}\p{N}]*(?:sources?|references?|bibliography|citations?|further reading|works cited|endnotes|footnotes|about the author|professional standard of practice)\b/iu;
+const END_MATTER_WORDS =
+  '[^\\p{L}\\p{N}]*(?:sources?|references?|bibliography|citations?|further reading|works cited|endnotes|footnotes|about the author|professional standard of practice)\\b';
+const END_MATTER_RE = new RegExp(`^(?:#{1,6}\\s*|\\*\\*)${END_MATTER_WORDS}`, 'iu');
+const END_MATTER_SUMMARY_RE = new RegExp(`^${END_MATTER_WORDS}`, 'iu');
 
 const FIGURE_PLACEHOLDER_RE = /^\s*<!--\s*(?:FIGURE|IMAGE|CHART|DIAGRAM|MAP|TABLE)\b/i;
 const RULE_RE = /^\s*(?:[-*_]\s*){3,}$/;
 const HEADING_RE = /^\s{0,3}#{1,6}\s/;
 const HTML_BLOCK_RE = /^\s*<(figure|details|table|style|script|div|picture)\b/i;
+
+// Is lines[start..end] a <details> block whose <summary> names end matter
+// (Sources, References...)? Markup inside the summary doesn't matter.
+function isEndMatterDetails(lines, start, end) {
+  const text = lines.slice(start, end + 1).join(' ');
+  const summary = /^\s*<details\b[^>]*>\s*<summary\b[^>]*>(.*?)<\/summary>/i.exec(text);
+  return !!summary && END_MATTER_SUMMARY_RE.test(summary[1].replace(/<[^>]*>|&#?\w+;/g, ' ').trim());
+}
 
 // Splits the draft into blocks: { start, end, kind, section, endMatter }.
 // kind is text (a paragraph or list), quote (a > blockquote), heading, rule,
@@ -48,7 +58,7 @@ function parseBlocks(lines) {
   }
   const push = (start, end, kind) => {
     if (kind === 'heading' || kind === 'rule') section++;
-    if (kind === 'heading' && END_MATTER_RE.test(lines[start].trim())) {
+    if ((kind === 'heading' && END_MATTER_RE.test(lines[start].trim())) || isEndMatterDetails(lines, start, end)) {
       endMatter = true;
       // The rule that opens the end matter belongs to it.
       const last = blocks[blocks.length - 1];
@@ -97,6 +107,8 @@ function parseBlocks(lines) {
         if (start !== null) push(start, j - 1, kindOf(lines, start, j - 1));
         push(j, j, HEADING_RE.test(text) ? 'heading' : 'rule');
         start = null;
+        // Html straight under a heading or rule is its own block.
+        if (j < runEnd && HTML_BLOCK_RE.test(lines[j + 1])) runEnd = j;
       } else if (start === null) start = j;
     }
     if (start !== null) push(start, runEnd, kindOf(lines, start, runEnd));
@@ -309,6 +321,6 @@ function isBlockquoteSource(lines, sourceLine) {
 }
 
 module.exports = {
-  parseBlocks, findSlot, checkPlacement, isBlockquoteSource, isCard, singleNewlineBreaks,
+  parseBlocks, isEndMatterDetails, findSlot, checkPlacement, isBlockquoteSource, isCard, singleNewlineBreaks,
   MIN_BETWEEN, MIN_BETWEEN_CARDS, PULLQUOTE_CARD_RE
 };

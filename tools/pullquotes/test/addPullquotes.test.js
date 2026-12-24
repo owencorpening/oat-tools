@@ -44,6 +44,13 @@ const parsed = parseDraft([
 assert.deepStrictEqual(parsed.sentences.map(s => s.text), ['Only this sentence is body prose.']);
 
 // Picks come back as the draft's own words, or not at all.
+// Nothing after a <details> Sources block is offered; after any other one it is.
+const afterDetails = summary => parseDraft(
+  `Pipes outlast the people who lay them.\n\n---\n\n<details>\n<summary>${summary}</summary>\n\n- A source.\n\n</details>\n\nThis note follows the block.`
+).sentences.length;
+assert.strictEqual(afterDetails('Sources'), 1);
+assert.strictEqual(afterDetails('How a pump works'), 2);
+
 const two = parseDraft('Pipes outlast the people who lay them. Budgets do not.\n\nThey never talk about the leaks.\n\nRivers lose 40 percent to leaks.');
 const pick = (...ids) => ({ ids, score: 8 });
 assert.deepStrictEqual(resolveCandidates(two, [pick(1, 2)]).map(c => c.text), []); // the payoff alone is under the minimum
