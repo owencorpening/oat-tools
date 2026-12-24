@@ -145,6 +145,16 @@ A phone version of an image: wrap the `<img>` in `<picture>` with
 `<source media="(max-width:40rem)" srcset="..." width="...">` before it. The
 source is copied and sized like any other image; its `srcset` must be one URL.
 
+Figures on phones (oat-tools#153): below 40rem a figure has no side margin, so
+it is as wide as the text. Each article image is a plain link to its full-size
+copy in `assets/` (`linkFullSize` in `lib/images.js`), never to the phone
+version. Not linked: an image that already links somewhere, pull quote cards
+(the `isCard` rule in `extensions/table-tools/lib/pullquotePlacement.js`),
+banners (oat-assets' `brand/` files and images whose alt text is the tagline),
+the cover above the title, and the cover image used in the text outside a
+`<figure>`. Long web addresses wrap and code blocks scroll inside
+themselves, so no page scrolls sideways.
+
 Content-Security-Policy: every page carries one, as a `<meta>` tag right
 after `<meta charset>` (GitHub Pages can't send headers, so
 `frame-ancestors`, which only works as a header, is left out). The build

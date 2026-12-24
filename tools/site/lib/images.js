@@ -7,6 +7,8 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { isBrandLine } = require('./render');
+const { isCard } = require('../../../extensions/table-tools/lib/pullquotePlacement');
 
 const EXT_BY_TYPE = {
   'image/png': '.png',
@@ -161,4 +163,37 @@ function pointAtCopies(html, map, rootPrefix) {
   });
 }
 
-module.exports = { copyImages, pointAtCopies, imageSources, imageSize };
+const attr = (tag, name) => (new RegExp(`\\s${name}="([^"]*)"`, 'i').exec(tag) || [])[1] || '';
+
+// The OAT banner and logo images that open and close many articles: files in
+// oat-assets' brand/ folder, or any image whose alt text is the tagline.
+function isBanner(img) {
+  return attr(img, 'src').includes('/brand/') || isBrandLine(attr(img, 'alt').replace(/&#39;/g, "'"));
+}
+
+// Wraps each article figure in a plain link to its full-size copy, so a tap
+// opens an image whose text is too small to read on a phone. Runs before
+// pointAtCopies, on the original addresses. Left alone: images already inside
+// a link, pull quote cards, banners, and the article's cover (`cover`, its
+// "assets/<file>") when it stands outside a <figure>. With <picture> the link
+// goes to the <img>, the full-size image, not the phone one. The image's alt
+// text plus the hidden words name the link for screen readers.
+function linkFullSize(html, map, rootPrefix, cover = null) {
+  const wrap = (part, inFigure) => part.replace(
+    /<!--[\s\S]*?-->|<a\b[^>]*>[\s\S]*?<\/a>|<figure\b[^>]*>[\s\S]*?<\/figure>|<picture\b[^>]*>[\s\S]*?<\/picture>|<img\b[^>]*>/gi,
+    (block) => {
+      if (/^<(?:!--|a\b)/i.test(block)) return block;
+      if (/^<figure/i.test(block)) {
+        const open = block.indexOf('>') + 1;
+        return block.slice(0, open) + wrap(block.slice(open), true);
+      }
+      const img = (/<img\b[^>]*>/i.exec(block) || [])[0];
+      const local = img && map.get(attr(img, 'src').trim().replace(/&amp;/g, '&'));
+      if (!local || isCard(img) || isBanner(img) || (!inFigure && local === cover)) return block;
+      return `<a class="full-size" href="${rootPrefix}${local}">${block}<span class="visually-hidden"> Open full-size image</span></a>`;
+    }
+  );
+  return wrap(html, false);
+}
+
+module.exports = { copyImages, pointAtCopies, linkFullSize, imageSources, imageSize };

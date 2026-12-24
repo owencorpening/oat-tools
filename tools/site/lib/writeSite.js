@@ -24,7 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { renderBody, firstParagraph } = require('./render');
-const { copyImages, pointAtCopies } = require('./images');
+const { copyImages, pointAtCopies, linkFullSize } = require('./images');
 const { GateError } = require('./gate');
 const { DEFAULT_SERIES, LEGACY_SERIES } = require('./series');
 const cornerstone = require('./cornerstone');
@@ -507,6 +507,11 @@ h1{font-size:2rem;margin:1.5rem 0 .5rem}
 a{color:var(--brass)}
 img{max-width:100%;height:auto}
 @media (max-width:30rem){article img[style*="float"]{float:none!important;display:block;margin:0 auto 1rem!important}}
+@media (max-width:40rem){article figure{margin-left:0;margin-right:0}}
+a,code{overflow-wrap:break-word}
+pre{overflow-x:auto}
+.full-size:focus-visible{outline:none}
+.full-size:focus-visible img{outline:3px solid var(--brass);outline-offset:3px}
 table{border-collapse:collapse;display:block;overflow-x:auto}
 th,td{border:1px solid var(--line);padding:.3rem .5rem}
 blockquote{border-left:3px solid var(--brass);margin-left:0;padding-left:1rem;color:var(--quiet)}
@@ -1113,7 +1118,8 @@ async function writeSite(articles, outDir, options = {}) {
       const pager = (prev || next)
         ? `<nav class="pager">${prev ? `<a class="prev" href="../${prev.slug}/"><small>← Previous</small>${escapeHtml(prev.title)}</a>` : ''}${next ? `<a class="next" href="../${next.slug}/"><small>Next →</small>${escapeHtml(next.title)}</a>` : ''}</nav>`
         : '';
-      const html = pointAtCopies(rendered.get(a), imageMap, '../../../');
+      const cover = coverOf(a);
+      const html = pointAtCopies(linkFullSize(rendered.get(a), imageMap, '../../../', cover), imageMap, '../../../');
       // Every article with a neighbour gets the compact pair under the date line,
       // so the buttons never seem to vanish while paging through a series.
       const topPager = (prev || next)
@@ -1121,7 +1127,6 @@ async function writeSite(articles, outDir, options = {}) {
         : '';
       // A cover that the article already shows (same image file) is not
       // repeated above the title; it still appears on the cards.
-      const cover = coverOf(a);
       const coverOnTop = cover && !html.includes(`src="../../../${cover}"`);
       writeFile(outDir, `${WRITING}/${s.id}/${a.slug}/index.html`, sitePage({
         title: `${a.title} · ${SITE_NAME}`,
