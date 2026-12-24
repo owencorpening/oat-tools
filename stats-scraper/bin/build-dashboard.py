@@ -67,6 +67,8 @@ FAILURES = os.path.join(HOME, ".local/state/stats-scraper/logs/failures.log")
 LINKEDIN_DIR = os.environ.get("OAT_LINKEDIN_DIR") or os.path.join(HOME, "oat-data/stats/linkedin")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import linkedin_exports as lx  # noqa: E402
+DAILY_LINKS = os.environ.get("OAT_DAILY_LINKS") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "daily-links.json")
 OUT = os.environ.get("OAT_DASHBOARD_OUT") or os.path.join(HOME, "oat-data/stats/dashboard.html")
 # GoatCounter reports days in the site's time zone; bucket the same way.
 SITE_TZ = ZoneInfo("America/Chicago")
@@ -1244,6 +1246,12 @@ HTML = r"""<!doctype html>
     font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
   header{padding:24px 16px 8px;max-width:1200px;margin:0 auto;
     display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .daily{max-width:1200px;margin:0 auto;padding:12px 16px 0;display:flex;gap:8px;align-items:center;
+    flex-wrap:wrap;font-size:13px;color:var(--muted)}
+  .daily a{font-weight:620;line-height:1;background:var(--surface);color:var(--text);text-decoration:none;
+    border:1px solid var(--border);border-radius:8px;padding:7px 12px}
+  .daily a:hover{border-color:var(--faint)}
+  .daily a:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
   h1{font-size:22px;margin:0;font-weight:650}
   .fontctl{display:flex;gap:6px;flex:none}
   .fontctl button{font:650 15px/1 inherit;cursor:pointer;background:var(--surface);color:var(--text);
@@ -1463,7 +1471,7 @@ HTML = r"""<!doctype html>
 </style>
 </head>
 <body>
-<header>
+__DAILY__<header>
   <div>
     <h1>OAT Dashboard</h1>
     <div class="sub" id="sub"></div>
@@ -2905,9 +2913,40 @@ document.getElementById('closeall').onclick=()=>setAll(false);
 </html>
 """
 
+
+def daily_strip():
+    """The "Daily" row of links at the top of the page, from daily-links.json:
+    a list of {label, url}. No file or no links: no row. A file that can't be
+    read, or an entry without a label and an http(s) url, is reported and
+    skipped, so a typo there never stops the build."""
+    try:
+        with open(DAILY_LINKS, encoding="utf-8") as f:
+            text = f.read()
+        links = json.loads(text) if text.strip() else []
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError) as e:
+        print(f"daily links: can't read {DAILY_LINKS}: {e}", file=sys.stderr)
+        return ""
+    if not isinstance(links, list):
+        print(f"daily links: {DAILY_LINKS} isn't a list", file=sys.stderr)
+        return ""
+    row = []
+    for link in links:
+        label, url = (link.get("label"), link.get("url")) if isinstance(link, dict) else (None, None)
+        if not (isinstance(label, str) and label.strip() and isinstance(url, str)
+                and re.match(r"https?://", url)):
+            print(f"daily links: skipped {link!r} (needs a label and an http(s) url)", file=sys.stderr)
+            continue
+        row.append(f'<a href="{html.escape(url)}" target="_blank" rel="noopener">{html.escape(label)}</a>')
+    if not row:
+        return ""
+    return '<nav class="daily" aria-label="Daily"><span>Daily:</span>' + "".join(row) + "</nav>\n"
+
+
 # "<" escaped: referrer names come from the web, and "</script>" in one
 # would end the data block early. JSON.parse reads \u003c back as "<".
-out_html = HTML.replace("__DATA__", json.dumps(DATA).replace("<", "\\u003c"))
+out_html = HTML.replace("__DAILY__", daily_strip()).replace("__DATA__", json.dumps(DATA).replace("<", "\\u003c"))
 with open(OUT, "w") as f:
     f.write(out_html)
 print(f"wrote {OUT} ({len(out_html):,} bytes)")

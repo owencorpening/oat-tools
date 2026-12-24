@@ -254,7 +254,12 @@ generation time (no token in the page); a good pull is cached to
 still renders the panel even if the `gh` keyring is locked. The first five
 items stay in view; the rest fold under the panel's **Details**.
 
-**Summary grid and Details.** The top of the page is a grid of summary tiles,
+**Daily links.** The row of links at the very top comes from
+[`daily-links.json`](daily-links.json), a list of `{"label", "url"}`: add an
+entry and it shows at the next rebuild. With no file or an empty list there is
+no row.
+
+**Summary grid and Details.** Below that, the top of the page is a grid of summary tiles,
 one per panel: its headline number, a second line, a sparkline where the panel
 has a daily series (a spend meter for Fallacy Detector), the change against the
 7 days before where the panel computes one, and the panel's warning if it has
@@ -807,6 +812,7 @@ after 0.0.40. Since this runs a globally installed binary rather than
 | `kit_stats.py` | Hourly newsletter subscriber counts from Kit's API v4 (see [Newsletter (Kit)](#newsletter-kit)) |
 | `vscode_stats.py` | Daily OAT Cheatsheets downloads (and Marketplace installs) from the VS Code Marketplace and Open VSX (see [VS Code extension](#vs-code-extension-oat-cheatsheets)) |
 | `fallacy_stats.py` | Fallacy Detector: the demo Worker's `/stats` hourly and PyPI daily (see [Fallacy Detector](#fallacy-detector)) |
+| `daily-links.json` | The "Daily" links at the top of the dashboard (see [Dashboard](#dashboard)) |
 | `jobs_progress.py` | Jobs in flight: each job's PRs from GitHub, through gh at each rebuild (see [Jobs in flight](#jobs-in-flight)) |
 | `linkedin_exports.py` | Moves LinkedIn exports from Downloads into `~/oat-data/stats/linkedin/` and reads them for the dashboard (see [LinkedIn exports](#linkedin-exports)) |
 | `testdata/` | Saved store answers the tests parse |
