@@ -8,6 +8,8 @@ questions only, and clean() drops any angle or gap that isn't a question.
 
 Reads   ~/.config/oat-routines/profile.md        my background (never in this repo)
         ~/.config/oat-routines/hn-interests.txt  one search phrase per line
+        ~/oat-data/hn-desk/mine.json             my notes, "I commented" and karma (desk_state.py): only to
+                                                 leave out commented threads; no note goes in the prompt
 Writes  ~/oat-data/hn-desk/index.html    served at http://127.0.0.1:8790/hn-desk/
         ~/oat-data/hn-desk/threads.json  every scored thread of the last 72 hours
         ~/oat-data/hn-desk/runs.jsonl    one line per run: counts and tokens"""
@@ -25,6 +27,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+
+import desk_state
 
 CONFIG = Path.home() / ".config/oat-routines"
 OUT = Path.home() / "oat-data/hn-desk"
@@ -89,16 +93,16 @@ def search_urls(interests, now):
     return urls
 
 
-def candidates(front, by_interest, now):
+def candidates(front, by_interest, now, skip=()):
     """One entry per story over MIN_POINTS and under MAX_AGE, from the front-page
-    hits and {phrase: hits}. Stories an interest found come first, then by points."""
+    hits and {phrase: hits}, minus the ids in skip. Stories an interest found come first, then by points."""
     found = {}
     for phrase, hits in [(None, front), *by_interest.items()]:
         for h in hits:
             created, points = h.get("created_at_i") or 0, h.get("points") or 0
             if points <= MIN_POINTS or not now - MAX_AGE <= created <= now + 600 or not h.get("title"):
                 continue
-            if not re.fullmatch(r"\d+", str(h.get("objectID"))) or "job" in (h.get("_tags") or []):
+            if not re.fullmatch(r"\d+", str(h.get("objectID"))) or "job" in (h.get("_tags") or []) or str(h["objectID"]) in skip:
                 continue
             t = found.setdefault(str(h["objectID"]), {
                 "id": str(h["objectID"]), "title": h["title"], "url": h.get("url") or "", "points": points,
@@ -191,10 +195,16 @@ main{max-width:852px;margin:0 auto;padding:20px 16px 40px}a{color:inherit}h1{fon
 .pick{background:var(--panel);border:1px solid var(--line);border-top:6px solid var(--or);border-radius:4px;padding:16px 20px}
 .k{color:var(--deep);font-weight:bold;font-size:14px}.meta,.old,footer{color:var(--sub);font-size:14px}p{margin:8px 0}ul{margin:6px 0;padding-left:22px}
 ol{list-style:none;margin:0;padding:0}ol>li{border-top:1px solid var(--line);padding:14px 0;display:grid;grid-template-columns:3em 1fr;gap:10px}
-.fit{font-weight:bold;font-size:20px;color:var(--deep)}.t{font-weight:bold;overflow-wrap:anywhere}a:focus-visible{outline:2px solid var(--deep);outline-offset:2px}"""
+.fit{font-weight:bold;font-size:20px;color:var(--deep)}.t{font-weight:bold;overflow-wrap:anywhere}a:focus-visible{outline:2px solid var(--deep);outline-offset:2px}
+.mine{margin-top:8px;font-size:14px}summary{cursor:pointer;color:var(--deep);padding:4px 0}textarea,input,button{font:16px/1.45 Verdana,Geneva,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--sub);border-radius:3px}
+textarea{display:block;width:100%;min-height:96px;padding:8px 10px}input{width:8em;padding:6px 8px}button{font-size:14px;padding:7px 12px;cursor:pointer}button:hover{border-color:var(--or)}:disabled{opacity:.6;cursor:default}
+:is(textarea,input,button,summary):focus-visible{outline:2px solid var(--deep);outline-offset:2px}.wc{color:var(--sub);min-height:1.5em}.act{margin-right:8px}.done .body{display:none}
+.nums{display:flex;flex-wrap:wrap;gap:8px 32px;color:var(--sub);font-size:14px}.nums b{display:block;font-size:28px;line-height:1.2;color:var(--ink)}#karmaform{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.log{padding:0}.log>li{display:block;border:0;padding:4px 0;font-size:14px}.log button{padding:2px 8px}#state{font-size:14px}#state.err{position:fixed;inset:auto 0 0;padding:10px 16px;background:#8f1d00;color:#fff;text-align:center}"""
 
 
-def page(pick, queue, history, now, count):
+def page(pick, queue, history, now, count, commented=(), noted=()):
+    """The page. hn_desk.js fills in the notes, buttons and record; they stay disabled until it has loaded them."""
     e = html.escape
 
     def link(t):
@@ -210,24 +220,36 @@ def page(pick, queue, history, now, count):
         return (f'<p>{e(t["why"])}</p>'
                 + ("<ul>" + "".join(f"<li>{e(q)}</li>" for q in t["angles"]) + "</ul>" if t["angles"] else ""))
 
+    def mine(t, is_open=False):
+        return (f'<div class="mine"><details{" open" if is_open else ""}><summary>My notes</summary>'
+                f'<textarea aria-label="My notes: {e(t["title"])}" maxlength="{desk_state.NOTE_MAX}" disabled></textarea>'
+                '<div class="wc"></div></details><button class="act" disabled>I commented</button><span class="when"></span></div>')
+
     top = '<section class="pick"><p>Nothing to pick this time.</p></section>'
     if pick:
         extra = "".join(f"<p><b>{k}:</b> {e(pick[k.lower()])}</p>" for k in ("Covered", "Gap") if pick[k.lower()])
-        top = (f'<section class="pick"><div class="k">Start here · fit {pick["fit"]}</div><h1>{link(pick)}</h1>'
-               f'{meta(pick)}{body(pick)}{extra}</section>')
-    rows = "".join(f'<li><div class="fit">{t["fit"]}</div><div>{link(t)}{meta(t)}{body(t)}</div></li>' for t in queue)
+        top = (f'<section class="pick" data-id="{pick["id"]}"><div class="k">Start here · fit {pick["fit"]}</div><h1>{link(pick)}</h1>'
+               f'{meta(pick)}<div class="body">{body(pick)}{extra}</div>{mine(pick, True)}</section>')
+    rows = "".join(f'<li data-id="{t["id"]}"><div class="fit">{t["fit"]}</div><div>{link(t)}{meta(t)}'
+                   f'<div class="body">{body(t)}</div>{mine(t)}</div></li>' for t in queue)
     on_page = {t["id"] for t in queue} | ({pick["id"]} if pick else set())
-    old = [t for t in history if t["id"] not in on_page and t["fit"] >= GOOD_FIT]
+    old = [t for t in history if t["id"] not in on_page and t["id"] not in commented
+           and (t["fit"] >= GOOD_FIT or t["id"] in noted)]
     earlier = ('<h2>Earlier, last 72 hours</h2><ul class="old">'
-               + "".join(f'<li>{link(t)} · fit {t["fit"]}</li>' for t in old) + "</ul>") if old else ""
+               + "".join(f'<li data-id="{t["id"]}">{link(t)} · fit {t["fit"]}{mine(t)}</li>' for t in old) + "</ul>") if old else ""
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HN desk</title><style>{CSS}</style></head><body>
-<header><b>HN desk</b> {datetime.fromtimestamp(now):%A, %b %-d, %-I:%M %p} · {count} threads read</header>
+<header><b>HN desk</b> {datetime.fromtimestamp(now):%A, %b %-d, %-I:%M %p} · {count} threads read
+<div id="state" role="status">Notes and buttons are off: they need the dashboard server.</div></header>
 <main>{top}
 <h2>Threads by fit</h2><ol>{rows}</ol>{earlier}
+<h2>Your record</h2>
+<div class="nums"><div><b id="ncomm">–</b>comments logged</div><div><b id="karmanow">–</b><span id="karmasince">karma</span></div></div>
+<form id="karmaform"><label for="karma">Karma today</label><input id="karma" type="number" step="1" required disabled><button disabled>Log it</button></form>
+<ol class="log" id="karmalog" aria-label="Karma log"></ol><ol class="log" id="comments" aria-label="Threads I commented on"></ol>
 <footer><p>Questions only. HN doesn't allow AI-written or AI-edited comments: the words are yours.</p></footer>
-</main></body></html>
+</main><script src="/hn-desk/desk.js"></script></body></html>
 """
 
 
@@ -242,9 +264,10 @@ def main():
     profile = (CONFIG / "profile.md").read_text(encoding="utf-8")
     interests = read_interests((CONFIG / "hn-interests.txt").read_text(encoding="utf-8"))
     OUT.mkdir(parents=True, exist_ok=True)
+    done = desk_state.commented(desk_state.load(OUT / desk_state.FILE))
     with ThreadPoolExecutor(6) as pool:
         front, *searches = [d.get("hits") or [] for d in pool.map(get, search_urls(interests, now))]
-        cands = candidates(front, dict(zip(interests, searches)), now)
+        cands = candidates(front, dict(zip(interests, searches)), now, done)
 
         def comments(t):
             try:
@@ -270,9 +293,12 @@ def main():
     except (OSError, ValueError, KeyError):
         old = []
     history = merge_history(old, scored, now)
-    queue = shown(scored, pick)
+    state = desk_state.load(OUT / desk_state.FILE)  # again: I may have commented while this ran
+    done = desk_state.commented(state)
+    pick = None if pick and pick["id"] in done else pick
+    queue = shown([t for t in scored if t["id"] not in done], pick)
     write(OUT / "threads.json", json.dumps({"updated": int(now), "pick": pick, "threads": history}, ensure_ascii=False, indent=1))
-    write(OUT / "index.html", page(pick, queue, history, now, len(cands)))
+    write(OUT / "index.html", page(pick, queue, history, now, len(cands), done, desk_state.noted(state)))
     print(f"{len(cands)} candidates, {len(scored)} scored, {len(queue)} listed; pick: {pick['title'] if pick else 'none'}")
 
 
