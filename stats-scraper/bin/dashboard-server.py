@@ -3,6 +3,7 @@
 free pulls on request, so the page's "Refresh now" button works.
 
   GET  /  or /dashboard.html   the dashboard, read fresh from disk
+  GET  /hn-desk/               the HN desk page (local-routines/bin/hn_desk.py)
   GET  /status                 {"running": bool, "lastRefresh": iso|null, "nextAllowed": iso|null}
   POST /refresh                starts a refresh in a background job and answers
                                at once (202). The job takes the shared stats
@@ -92,6 +93,7 @@ import urllib.request  # noqa: E402
 HOME = Path.home()
 HERE = Path(__file__).resolve().parent
 DASHBOARD = Path(os.environ.get("OAT_DASHBOARD_OUT") or HOME / "oat-data/stats/dashboard.html")
+HN_DESK = Path(os.environ.get("OAT_HN_DESK") or HOME / "oat-data/hn-desk/index.html")
 REFRESH_SCRIPT = Path(os.environ.get("OAT_REFRESH_SCRIPT") or HERE / "stats-manual-refresh.sh")
 STATS_LOCK = HOME / ".local/state/stats-scraper/stats.lock"   # shared with the hourly and 04:00 jobs
 STATE = Path(os.environ.get("OAT_DASHBOARD_SERVER_STATE") or HOME / ".local/state/stats-scraper/manual-refresh.json")
@@ -425,13 +427,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # quieter journal: requests only
         print(f"{self.address_string()} {fmt % args}", flush=True)
 
-    def _send(self, status, body, ctype="application/json"):
+    def _send(self, status, body, ctype="application/json", headers=()):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
 
@@ -448,6 +452,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, DASHBOARD.read_bytes(), "text/html; charset=utf-8")
             except OSError:
                 return self._send(404, {"error": f"{DASHBOARD} doesn't exist yet; run bin/stats-refresh-dashboard.sh"})
+        if path in ("/hn-desk", "/hn-desk/"):
+            # Its titles come from the web and it shares this origin with the refresh button: no scripts.
+            try:
+                return self._send(200, HN_DESK.read_bytes(), "text/html; charset=utf-8",
+                                  [("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")])
+            except OSError:
+                return self._send(404, {"error": f"{HN_DESK} doesn't exist yet; run: systemctl --user start oat-hn-desk.service"})
         if path == "/status":
             return self._send(200, _status())
         if path == "/linkedin/status":

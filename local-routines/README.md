@@ -1,0 +1,50 @@
+# local-routines
+
+Scheduled routines that run on Owen's Linux box as systemd user timers. They
+replace the Duet cloud routines (Duet credit ends 2027-01-09). Times are
+America/Chicago. A run missed while the machine was off happens at the next
+start, and notifications wait for the desktop.
+
+| Timer | When | What |
+|---|---|---|
+| `oat-build-watch` | daily 7:41 AM | Failed GitHub Actions runs of the last 25 hours in every repo. Writes `~/oat-data/build-watch/latest.json` (dashboard: Build failures); notifies only about new ones. No AI. |
+| `oat-hn-desk` | 7:13 AM and 4:13 PM | HN threads worth a comment, at <http://127.0.0.1:8790/hn-desk/>. One `claude -p` call. |
+| `oat-reminder-backlog` | Mondays 4:12 PM | Weekly backlog review, with the command |
+| `oat-reminder-linkedin-export` | Sundays 2:43 PM | Download the LinkedIn analytics export |
+| `oat-reminder-search-console` | once, 2026-12-31 10:00 AM | Search Console check |
+
+Reminders and new build failures stay on screen until dismissed.
+
+```bash
+./install.sh                                   # copy the units, turn the timers on (safe to repeat)
+systemctl --user start oat-hn-desk.service     # run one now
+journalctl --user -u oat-hn-desk.service       # its output
+python3 -m unittest discover -s tests          # tests, no network
+```
+
+Run `install.sh` again after changing anything in `systemd/`. The scripts run
+from this checkout, so a change to them needs only a `git pull`. A run that
+fails goes to `~/oat-data/job-failures.log` and a notification
+(`notify-failure@.service`, from the dotfiles repo).
+
+## HN desk
+
+This repo is public, so personal settings live outside it, in
+`~/.config/oat-routines/` (chmod 600):
+
+- `profile.md`: the background the scoring uses.
+- `hn-interests.txt`: one search phrase per line.
+
+`bin/hn_desk.py` takes the front page plus a search per phrase, keeps stories
+over 15 points and under 36 hours old (at most 40), and fetches each one's
+first comments. Then one `claude -p` call, with no tools, scores them all. The
+comments are fetched for every candidate because the pick isn't known until
+that one call answers. It uses Haiku on the signed-in plan; `OAT_HN_MODEL`
+changes the model.
+
+HN forbids AI-written comments. The prompt asks for questions only, and the
+script drops any angle or gap that isn't a question.
+
+Output in `~/oat-data/hn-desk/`: `index.html`, `threads.json` (every thread
+scored in the last 72 hours) and `runs.jsonl` (tokens per run). If a run fails,
+the last good page stays; its header says when it was made.

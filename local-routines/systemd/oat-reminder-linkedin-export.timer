@@ -1,0 +1,10 @@
+[Unit]
+Description=LinkedIn export, Sundays 2:43 PM
+
+[Timer]
+OnCalendar=Sun *-*-* 14:43:00 America/Chicago
+Persistent=true
+Unit=oat-reminder@linkedin-export.service
+
+[Install]
+WantedBy=timers.target

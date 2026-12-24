@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly backlog review, Mondays 4:12 PM
+
+[Timer]
+OnCalendar=Mon *-*-* 16:12:00 America/Chicago
+Persistent=true
+Unit=oat-reminder@backlog.service
+
+[Install]
+WantedBy=timers.target

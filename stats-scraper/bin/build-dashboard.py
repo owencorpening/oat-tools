@@ -59,6 +59,7 @@ COMMENTS_ADMIN = "https://oat-comments.owencorpening.workers.dev/admin"   # neve
 KIT_FILE = os.environ.get("OAT_KIT") or os.path.join(HOME, "oat-data/stats/kit.json")
 BMC_FILE = os.environ.get("OAT_BMC") or os.path.join(HOME, "oat-data/stats/bmc.json")
 STRIPE_FILE = os.environ.get("OAT_STRIPE") or os.path.join(HOME, "oat-data/stats/stripe.json")
+BUILD_WATCH = os.environ.get("OAT_BUILD_WATCH") or os.path.join(HOME, "oat-data/build-watch/latest.json")
 GT_FILE = os.environ.get("OAT_GHOST_TRACKER") or os.path.join(HOME, "oat-data/stats/ghost-tracker.json")
 GC_REFS = os.environ.get("OAT_GC_REFS") or os.path.join(HOME, "oat-data/stats/goatcounter-refs.json")
 FALLACY_DIR = os.environ.get("OAT_FALLACY_DIR") or os.path.join(HOME, "oat-data/stats/fallacy")
@@ -658,6 +659,16 @@ def load_comments():
     keep = ("status", "pending", "countedAt", "error", "errorAt", "failingSince", "fetched")
     return {**{k: d[k] for k in keep if k in d}, "admin": COMMENTS_ADMIN}
 
+def load_builds():
+    """Failed GitHub Actions runs, from local-routines/bin/build_watch.py
+    (oat-build-watch.timer). A missing file: the check has never run."""
+    try:
+        with open(BUILD_WATCH) as f:
+            d = json.load(f)
+        return {k: d[k] for k in ("checked", "hours", "repos", "failures", "errors")}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"checked": None, "hours": 25, "repos": 0, "failures": [], "errors": []}
+
 def load_kit():
     """Newsletter subscriber counts from kit_stats.py (Kit API v4). A missing
     file reads as no-key: the pull has never run with a key."""
@@ -892,6 +903,7 @@ DATA = {
     "vscode": load_vscode(),
     "kit": load_kit(),
     "comments": load_comments(),
+    "builds": load_builds(),
     "stripe": load_stripe(),
     "gt": load_gt(),
     "bmc": load_bmc(),
@@ -955,6 +967,7 @@ DATA["refresh"] = load_refresh()
 # that timer's own OnCalendar line in systemd/ (the files installed as user
 # units), so the label can't drift from the schedule.
 SYSTEMD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "systemd")
+ROUTINES_DIR = os.path.join(os.path.dirname(os.path.dirname(SYSTEMD_DIR)), "local-routines", "systemd")
 TILE_SCHEDULE = {
     # tile id: (timer, what the timer does for it; None = "Updates")
     "work":     ("stats-hourly.timer", None),        # the hourly rebuild reads the Project
@@ -969,6 +982,7 @@ TILE_SCHEDULE = {
     "site":     ("stats-hourly.timer", None),        # goatcounter_recent.py
     "kit":      ("stats-hourly.timer", None),        # kit_stats.py
     "comments": ("stats-hourly.timer", None),        # comments_stats.py
+    "builds":   ("oat-build-watch.timer", "Checked"),  # local-routines/bin/build_watch.py
     "cws":      ("stats-dashboard.timer", None),     # cws_stats.py (--with-cws)
     "vscode":   ("stats-vscode.timer", None),        # vscode_stats.py pull
     "fallacy":  ("stats-hourly.timer", None),        # fallacy_stats.py worker
@@ -983,13 +997,13 @@ def _clock(hh, mm):
 def schedule_words(timer):
     """'hourly', 'daily at 4 AM', 'Sundays at 3 AM' from the timer's OnCalendar; None if unreadable."""
     try:
-        with open(os.path.join(SYSTEMD_DIR, timer)) as f:
+        with open(os.path.join(ROUTINES_DIR if timer.startswith("oat-") else SYSTEMD_DIR, timer)) as f:
             cal = next(l.split("=", 1)[1].strip() for l in f if l.startswith("OnCalendar="))
     except (OSError, StopIteration):
         return None
     if cal == "hourly":
         return "hourly"
-    m = re.fullmatch(r"(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?\*-\*-\* (\d\d):(\d\d):00", cal)
+    m = re.fullmatch(r"(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?\*-\*-\* (\d\d):(\d\d):00(?: America/Chicago)?", cal)
     if not m:
         return None
     when = _clock(m.group(2), m.group(3))
@@ -1081,6 +1095,7 @@ def tile_pulls():
     got["comments"] = (cm.get("countedAt"), cm.get("errorAt") if cm.get("status") not in (None, "ok") else None)
     pulled = _json(os.path.join(CWS_DIR, "pulled.json")) or {}
     cws_last = pulled.get("at") or pulled.get("pulled")
+    got["builds"] = (DATA["builds"]["checked"], None)
     got["cws"] = (cws_last, _failures_after("cws pull FAILED", cws_last))
     got["vscode"] = _status_file(os.path.join(VSCODE_DIR, "status.json"))
     got["fallacy"] = _status_file(os.path.join(FALLACY_DIR, "worker-status.json"), "state")
@@ -2391,6 +2406,32 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
     big:lk?fmt(lk.refWeek+lk.campaignsWeek):null,label:lk?'from LinkedIn · last 7 days (referrer + tagged links)':'no referrer pull yet',
     second:lk?`referrer <b>${fmt(lk.refWeek)}</b> · tagged links <b>${fmt(lk.campaignsWeek)}</b>`+(direct!=null?` · direct <b>${fmt(direct)}</b>`:''):null,
     rows,warn});
+})();
+
+// Failed GitHub Actions runs across all repos (local-routines/bin/build_watch.py, daily).
+// Branch and workflow names are shown with textContent.
+(function(){
+  const B=DATA.builds, F=B.failures, name='Build failures', color='var(--brass)';
+  const old=B.checked&&Date.now()-new Date(B.checked)>26*3600000;
+  const rows=list=>{ const w=document.createElement('div'); w.className='work';
+    list.forEach(f=>{
+      const row=document.createElement('div'); row.className='wi';
+      const tag=document.createElement('span'); tag.className='pri P0'; tag.textContent='failed';
+      const a=document.createElement('a'); a.className='t'; a.href=f.url||'#'; a.target='_blank'; a.rel='noopener'; a.textContent=`${f.repo}: ${f.workflow}`;
+      const m=document.createElement('div'); m.className='m'; m.textContent=`${f.branch} · ${f.commit} · ${ctWhen(f.time)}`;
+      row.append(tag,a,m); w.appendChild(row); });
+    return w; };
+  const pre=[];
+  if(B.checked) pre.push(updatedLine(B.checked,'checked daily',26));
+  if(!B.checked) pre.push(warnLine('Not checked yet: is oat-build-watch.timer on?'));
+  if(B.errors.length) pre.push(warnLine(`Couldn't read ${B.errors.length} repo${B.errors.length===1?'':'s'}: ${B.errors.join('; ')}`));
+  const none=document.createElement('div'); none.className='empty'; none.textContent=`No failed runs in the last ${B.hours} hours.`;
+  grid.appendChild(card({id:'builds',name,color,meta:`GitHub Actions · ${B.repos} repos · the ${B.hours} hours before each check`,
+    pre,head:!B.checked?[]:F.length?[rows(F.slice(0,6))]:[none],extra:F.length>6?rows(F.slice(6)):null,hint:'older failures',top:null}));
+  sumTile({id:'builds',name,color,big:B.checked?fmt(F.length):null,label:`failed run${F.length===1?'':'s'} in ${B.hours} hours`,
+    second:F.length?escH([...new Set(F.map(f=>f.repo))].slice(0,4).join(', ')):null,
+    warn:!B.checked?{level:'amber',text:'not checked yet'}:F.length?{level:'red',text:'open to see them'}:old?{level:'amber',text:'last check is over a day old'}:
+      B.errors.length?{level:'amber',text:'some repos not read'}:null});
 })();
 
 // One comment waiting, any other count comments; the tile and the count after a click both use it.

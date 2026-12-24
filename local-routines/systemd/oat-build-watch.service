@@ -1,0 +1,8 @@
+[Unit]
+Description=Failed GitHub Actions runs in the last 25 hours (no AI)
+OnFailure=notify-failure@%n.service
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 %h/dev/oat-tools/local-routines/bin/build_watch.py

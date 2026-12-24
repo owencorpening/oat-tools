@@ -1,0 +1,10 @@
+[Unit]
+Description=Search Console check, once, Dec 31 2026 10:00 AM
+
+[Timer]
+OnCalendar=2026-12-31 10:00:00 America/Chicago
+Persistent=true
+Unit=oat-reminder@search-console.service
+
+[Install]
+WantedBy=timers.target
