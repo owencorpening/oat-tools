@@ -251,4 +251,36 @@ function assertRule(lines, sourceLine, slot) {
   }
 }
 
+// A <details> Sources block is end matter, like a Sources heading: with the
+// rule that opens it, or with none, and whatever markup the summary has. One
+// about anything else stays part of the body (oat-tools #159).
+{
+  const details = summary => `<details>\n<summary>${summary}</summary>\n\n- A source.\n\n</details>`;
+  const after = ['A note about the series one.', 'A note about the series two.', 'A note about the series three.', 'A note about the series four.'];
+  const check = (items, start, isEnd, label) => {
+    const lines = draft(items);
+    const from = lines.indexOf(start);
+    for (const b of parseBlocks(lines)) {
+      assert.strictEqual(b.endMatter, isEnd && b.start >= from, `${label}: line ${b.start}`);
+    }
+    const slots = [1, 2, 3, 4, 5].map(n => findSlot(lines, lineOf(lines, n))).filter(Boolean);
+    assert.strictEqual(slots.some(slot => slot.afterLine >= from), !isEnd, `${label}: a card after it`);
+  };
+  const body = ['# Title', 1, 2, 3, 4, 5];
+  for (const summary of ['Sources', '<strong>Sources</strong>', '📚 <b>Further reading</b>', 'References', '&nbsp;Works cited', 'Sources & rabbit holes — for the curious']) {
+    check([...body, '---', details(summary), ...after], '---', true, `rule, ${summary}`);
+    check([...body, details(summary), ...after], '<details>', true, `no rule, ${summary}`);
+  }
+  check([...body, '---\n' + details('Sources'), ...after], '---', true, 'rule with no blank line under it');
+  check([...body, '---', '<details open>\n  <summary>\n    Sources\n  </summary>\n\n- A source.\n\n</details>', ...after], '---', true, 'summary over several lines');
+  for (const summary of ['How the pump works', 'Where the sources disagree', 'Resources']) {
+    check([...body, '---', details(summary), ...after], '---', false, `body, ${summary}`);
+  }
+
+  // A card already sitting after the block is flagged.
+  const placed = draft([...body, '---', details('Sources'), after[0], CARD, after[1]]);
+  const card = placed.findIndex(l => l.includes('oat-pullquote'));
+  assert.match(checkPlacement(placed, card, lineOf(placed, 1)).problem, /end matter/);
+}
+
 console.log('pullquotePlacement tests passed');
