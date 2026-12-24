@@ -1057,14 +1057,48 @@ test('article figures link to their full-size image; linked images, pull quotes,
   }
 });
 
-test('home, Writing, About, Free tools and series pages have search descriptions of 100 to 160 characters', async () => {
+// Every page the build makes itself, found by walking the output, so a new
+// section page is covered too. Articles are left out: their descriptions are
+// Owen's wording in oat-content.
+async function sectionDescriptions(articles, series) {
   const out = path.join(tmpDir('oat-desc-'), 'site');
-  await writeSite([art('water', 'part-01', { part: '01' }), art('vectors', 'essay')], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
-  for (const rel of ['index.html', 'writing/index.html', 'about/index.html', 'tools/index.html', 'writing/water/index.html', 'writing/vectors/index.html']) {
-    const d = (/<meta name="description" content="([^"]*)">/.exec(read(out, rel)) || [])[1];
-    const text = (d || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-    assert.ok(text.length >= 100 && text.length <= 160, `${rel}: ${text.length} characters: ${text}`);
+  await writeSite(articles, out, { series, baseUrl: 'https://owensappliedthinking.com' });
+  const isArticle = new Set(articles.map((a) => `writing/${a.series}/${a.slug}/index.html`));
+  const pages = fs.readdirSync(out, { recursive: true }).map((f) => f.split(path.sep).join('/'))
+    .filter((f) => f.endsWith('.html') && !isArticle.has(f) && !/http-equiv="refresh"/i.test(read(out, f)));
+  return pages.map((rel) => {
+    const text = (attr) => ((new RegExp(`<meta ${attr} content="([^"]*)">`).exec(read(out, rel)) || [])[1] || '')
+      .replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    return { rel, text: text('name="description"'), og: text('property="og:description"') };
+  });
+}
+const fits = (d) => assert.ok(d.length >= 100 && d.length <= 160, `${d.length} characters: ${d}`);
+
+test('every page the site makes itself has a description of 100 to 160 characters', async () => {
+  // One article in each series, the life stories page, and series lines both
+  // very short and too long for the usual wording.
+  const series = new Map([...SERIES,
+    ['family', { id: 'family', name: 'Family', description: 'Personal essays and family history.', order: 4 }],
+    ['x', { id: 'x', name: 'X', description: 'X', order: 5 }],
+    ['long', { id: 'long', name: 'Long line', description: 'Genomics, DNA sequencing, diagnostics and medicine from an engineer’s point of view, one at a time', order: 6 }]]);
+  const pages = await sectionDescriptions([art('water', 'part-01', { part: '01' }), art('vectors', 'essay'), art('family', 'final'), art('x', 'y'), art('long', 'z')], series);
+  const rels = pages.map((p) => p.rel);
+  for (const rel of ['404.html', 'index.html', 'about/index.html', 'products/index.html', 'tools/index.html', 'writing/index.html',
+    'writing/water/index.html', 'writing/vectors/index.html', 'writing/family/index.html', 'writing/family/life-stories/index.html', 'writing/x/index.html', 'writing/long/index.html']) {
+    assert.ok(rels.includes(rel), `${rel} is checked`);
   }
+  for (const p of pages) {
+    assert.ok(p.og.length >= 100 && p.og.length <= 160, `${p.rel}: ${p.og.length} characters: ${p.og}`);
+    // The static pages carry og:description only in some cases.
+    if (p.text) assert.strictEqual(p.text, p.og, `${p.rel}: both descriptions agree`);
+  }
+});
+
+test('the Writing description still fits with many series', async () => {
+  const names = ['Bridges and Highways', 'Energy Storage', 'Desalination', 'Cartography', 'Music Practice', 'Software'];
+  const series = new Map(names.map((name, i) => [`s${i}`, { id: `s${i}`, name, description: 'About it.', order: i }]));
+  const pages = await sectionDescriptions(names.map((_, i) => art(`s${i}`, 'one')), series);
+  fits(pages.find((p) => p.rel === 'writing/index.html').og);
 });
 
 (async () => {

@@ -108,6 +108,11 @@ The site is OAT with three parts under it (2026-11-22):
 - Products (`/products/`): "Coming soon" until a product is ready.
 - About (`/about/`) and `404.html`.
 
+Descriptions: every page the build makes itself has one of 100 to 160
+characters (`test/pages.test.js` checks them all). An article's comes from
+`description:` in its front matter, or else its first paragraph; proposals for
+the ones outside those limits are in `docs/article-descriptions.md`.
+
 Support line (Owen, 2026-12-08): each tool page, and the Free tools list,
 ends with "If <tool> is useful to you, you can buy me a coffee", linking to
 buymeacoffee.com/owencorpening, the same wording as the line at the end of
