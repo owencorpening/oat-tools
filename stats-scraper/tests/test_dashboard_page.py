@@ -239,11 +239,11 @@ def make_site_fixtures(home):
                     "https://github.com/owencorpening/oat-tools/issues/3": {"state": "OPEN", "changed": "2099-01-01T00:00:00Z"}}}))
 
 
-def build_page(home):
+def build_page(home, **extra_env):
     out = home / "dashboard.html"
     env = {k: v for k, v in os.environ.items()
            if k not in ("GH_TOKEN", "GITHUB_TOKEN") and not k.startswith("OAT_")}
-    env.update(HOME=str(home), OAT_DASHBOARD_OUT=str(out))
+    env.update(HOME=str(home), OAT_DASHBOARD_OUT=str(out), **extra_env)
     run = subprocess.run([sys.executable, "-I", str(BUILDER)], env=env, cwd=home,
                          capture_output=True, text=True, timeout=120)
     if run.returncode != 0:
@@ -529,6 +529,43 @@ class DashboardPageScripts(unittest.TestCase):
                 failures.append(f"script {i} ({where}):\n{err.replace(str(js), f'script-{i}.js')}")
         if failures:
             self.fail("dashboard page script doesn't parse:\n\n" + "\n\n".join(failures))
+
+
+class DailyLinks(unittest.TestCase):
+    """The "Daily" row of links above the panels, from daily-links.json."""
+
+    def build(self, text=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            make_fixtures(home)
+            make_site_fixtures(home)
+            make_linkedin_fixtures(home)
+            links = home / "daily-links.json"
+            if text is not None:
+                links.write_text(text)
+            return build_page(home, OAT_DAILY_LINKS=str(links))
+
+    def test_link_comes_before_the_first_panel(self):
+        page = self.build(json.dumps([{"label": "Desk <1>", "url": "https://example.com/desk?a=1&b=2"}]))
+        anchor = ('<a href="https://example.com/desk?a=1&amp;b=2" target="_blank" rel="noopener">'
+                  'Desk &lt;1&gt;</a>')
+        self.assertEqual(page.count(anchor), 1)
+        # Tiles and panels are drawn into these two containers, in this order.
+        for later in ("<header>", 'id="summary"', 'id="grid"'):
+            self.assertLess(page.index(anchor), page.index(later))
+
+    def assert_no_strip(self, page):
+        self.assertNotIn('class="daily"', page)
+        self.assertNotIn("__DAILY__", page)
+        self.assertIn('id="grid"', page)
+
+    def test_missing_file_renders_nothing(self):
+        self.assert_no_strip(self.build())
+
+    def test_empty_or_unusable_file_renders_nothing(self):
+        for text in ("", "[]", "{not json", '[{"label": "x", "url": "javascript:alert(1)"}, 3]'):
+            with self.subTest(text=text):
+                self.assert_no_strip(self.build(text))
 
 
 class SiteExportSource(unittest.TestCase):
