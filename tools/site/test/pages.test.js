@@ -437,6 +437,9 @@ test('Fallacy Detector is copied through with its Worker set, plus the tags ever
   // Google reads a bare path in a script as a link on the site: that made /analyze a 404 in Search Console.
   assert.ok(!/[\s"'`(]\/analyze/.test(original), 'no bare /analyze path for Google to follow');
   assert.ok(!original.includes('YOUR-SUBDOMAIN'), 'no placeholder address');
+  // A failed check never reads as a clean result.
+  assert.ok(original.includes('unreadable_answer:"The check didn\'t finish, please try again."'));
+  assert.ok(original.includes('res.unfinished?"No fallacies found in the parts that were checked."'));
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat' });
 
