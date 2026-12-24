@@ -54,7 +54,10 @@ const WORDS_PER_MINUTE = 200; // rough reading-speed constant, informational onl
  * "text" block.
  */
 function parseBlocks(markdown) {
-  const rawBlocks = markdown.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  // Readers never see an HTML comment (status notes, TODOs), so it is
+  // neither prose nor a break. Blank it out, keeping the line count.
+  const visible = markdown.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ''));
+  const rawBlocks = visible.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
   const blocks = [];
   let lineCursor = 1;
 
@@ -103,7 +106,8 @@ function classifyBlock(raw, pullquoteMarker = DEFAULT_PULLQUOTE_MARKER) {
   // repo's SOPs use (<figure><img class="oat-pullquote" ...></figure>),
   // not markdown ![]() syntax. Check the class on the whole block, not
   // just firstLine, since it's usually on a nested <img>, not <figure>.
-  if (/^<figure[\s>]/i.test(firstLine) || /^<img[\s>]/i.test(firstLine)) {
+  // (\s|>|$): the tag can stand alone on its line, attributes below it.
+  if (/^<(figure|img)(\s|>|$)/i.test(firstLine)) {
     return /oat-pullquote/i.test(raw) ? 'pullquote' : 'image';
   }
   // Substack-exported images are wrapped in a link: [![alt](img)](href).
