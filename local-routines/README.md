@@ -9,20 +9,22 @@ start, and notifications wait for the desktop.
 |---|---|---|
 | `oat-build-watch` | daily 7:41 AM | Failed GitHub Actions runs of the last 25 hours in every repo. Writes `~/oat-data/build-watch/latest.json` (dashboard: Build failures); notifies only about new ones. No AI. |
 | `oat-hn-desk` | 7:13 AM and 4:13 PM | HN threads worth a comment, at <http://127.0.0.1:8790/hn-desk/>. One `claude -p` call. |
-| `oat-reminder-backlog` | Mondays 4:12 PM | Weekly backlog review, with the command |
+| `oat-reminder-backlog` | Mondays 4:12 PM | Weekly backlog review: says to run `oat-backlog` |
 | `oat-reminder-linkedin-export` | Sundays 2:43 PM | Download the LinkedIn analytics export |
 | `oat-reminder-search-console` | once, 2026-12-31 10:00 AM | Search Console check |
 
 Reminders and new build failures stay on screen until dismissed.
 
 ```bash
-./install.sh                                   # copy the units, turn the timers on (safe to repeat)
+./install.sh                                   # copy the units and oat-backlog, turn the timers on (safe to repeat)
+oat-backlog                                    # list the Backlog items of the OAT Command project
 systemctl --user start oat-hn-desk.service     # run one now
 journalctl --user -u oat-hn-desk.service       # its output
 python3 -m unittest discover -s tests          # tests, no network
 ```
 
-Run `install.sh` again after changing anything in `systemd/`. The scripts run
+Run `install.sh` again after changing anything in `systemd/` or
+`bin/oat-backlog`, which is copied to `~/.local/bin`. The other scripts run
 from this checkout, so a change to them needs only a `git pull`. A run that
 fails goes to `~/oat-data/job-failures.log` and a notification
 (`notify-failure@.service`, from the dotfiles repo).

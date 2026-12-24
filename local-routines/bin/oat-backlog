@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Lists the Backlog items of the OAT Command project, one per line.
+set -uo pipefail
+
+err=$(mktemp)
+trap 'rm -f "$err"' EXIT
+
+gh project item-list 2 --owner owencorpening --limit 1000 --format json \
+  --jq '.items[] | select(.status=="Backlog") | "#\(.content.number) \(.title)"' 2>"$err"
+status=$?
+
+# gh names the scope it needs, e.g. "missing required scopes [read:project]".
+if [ "$status" -ne 0 ] && grep -q 'read:project' "$err"; then
+  echo "run gh auth refresh -s read:project once, then try again." >&2
+else
+  cat "$err" >&2
+fi
+exit "$status"

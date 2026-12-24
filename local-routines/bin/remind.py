@@ -8,8 +8,7 @@ from desktop import notify  # noqa: E402
 
 REMINDERS = {
     "backlog": ("Weekly backlog review",
-                "gh project item-list 2 --owner owencorpening --limit 200 --format json --jq "
-                "'.items[] | select(.status==\"Backlog\") | \"#\\(.content.number) \\(.title)\"'"),
+                "Time to sort the OAT Backlog. Run oat-backlog in a terminal."),
     "linkedin-export": ("LinkedIn export", "Download this week's LinkedIn analytics export into Downloads."),
     "search-console": ("Search Console check", "Check Google Search Console."),
 }
