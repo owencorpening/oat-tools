@@ -1,3 +1,4 @@
 [
-  {"label": "HN comment desk", "url": "https://claude.ai/artifact/PSPQiDeqYPZ5cvQtebfYqz"}
+  {"label": "HN comment desk", "url": "https://claude.ai/artifact/PSPQiDeqYPZ5cvQtebfYqz"},
+  {"label": "HN desk (local)", "url": "http://127.0.0.1:8790/hn-desk/"}
 ]

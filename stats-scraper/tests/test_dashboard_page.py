@@ -213,6 +213,11 @@ def make_site_fixtures(home):
                   "pages": [{"path": "/tools/riffkit", "title": "Riffkit", "count": 3}, {"path": EVIL_REF, "title": "", "count": 1}]},
          "campaigns": [{"name": "launch", "count": 2}, {"name": "linkedin", "count": 4},
                        {"name": "featured", "count": 1}]}))
+    bw = home / "oat-data" / "build-watch"
+    bw.mkdir(parents=True)
+    (bw / "latest.json").write_text(json.dumps({"checked": "2026-12-10T13:41:00Z", "hours": 25, "repos": 2, "errors": [], "failures": [
+        {"id": 1, "attempt": 1, "repo": "oat-tools", "workflow": "CI", "branch": EVIL_REF, "commit": "abc1234",
+         "time": "2026-12-10T12:00:00Z", "url": "https://github.com/owencorpening/oat-tools/actions/runs/1"}]}))
     # Jobs in flight: the list, and the PR cache the builder falls back to
     # when gh can't answer (no token here). The Draftsman job's repo was never
     # read, so it shows as such.
@@ -379,7 +384,7 @@ class DashboardPageScripts(unittest.TestCase):
         tiles = set(re.findall(r"sumTile\(\{id:'([\w-]+)'", js))
         boxes = set(re.findall(r"moreBox\('([\w-]+)'", js)) | cards
         self.assertEqual(cards, {"work", "jobs", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
-                                 "comments"})
+                                 "comments", "builds"})
         # Extra tiles open another tile's panel (panel:'...').
         extra = dict(re.findall(r"sumTile\(\{id:'([\w-]+)',panel:'([\w-]+)'", js))
         self.assertEqual(extra, {"gtusers": "gt", "sources": "site"})
@@ -395,7 +400,7 @@ class DashboardPageScripts(unittest.TestCase):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         p = data["pulls"]
         self.assertEqual(set(p), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
-                                  "gtusers", "sources", "jobs", "comments"})
+                                  "gtusers", "sources", "jobs", "comments", "builds"})
         # Wording comes from the timers in systemd/.
         self.assertEqual(p["kit"]["every"], "hourly")
         self.assertEqual(p["vscode"]["every"], "daily at 4:15 AM")
@@ -418,6 +423,11 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertIn("Get new export", js)
         self.assertIn("Pick Past 365 days, click Export, leave the file in Downloads.", js)
         self.assertIn("timeZone:'America/Chicago'", js)
+
+    def test_build_failures(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        self.assertEqual([(f["repo"], f["commit"]) for f in data["builds"]["failures"]], [("oat-tools", "abc1234")])
+        self.assertEqual((data["pulls"]["builds"]["every"], data["pulls"]["builds"]["last"]), ("daily at 7:41 AM", "2026-12-10T13:41:00Z"))
 
     def test_jobs_in_flight_from_the_list_and_cache(self):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))

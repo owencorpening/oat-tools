@@ -1,0 +1,8 @@
+[Unit]
+Description=HN comment desk: fetch, one claude -p scoring call, write the page
+OnFailure=notify-failure@%n.service
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 %h/dev/oat-tools/local-routines/bin/hn_desk.py

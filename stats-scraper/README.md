@@ -257,7 +257,12 @@ items stay in view; the rest fold under the panel's **Details**.
 **Daily links.** The row of links at the very top comes from
 [`daily-links.json`](daily-links.json), a list of `{"label", "url"}`: add an
 entry and it shows at the next rebuild. With no file or an empty list there is
-no row.
+no row. "HN desk (local)" is `~/oat-data/hn-desk/index.html`, written by
+[`local-routines/`](../local-routines/README.md) and served here at `/hn-desk/`.
+
+**Build failures.** Failed GitHub Actions runs across all repos, from
+`~/oat-data/build-watch/latest.json`, which `local-routines/bin/build_watch.py`
+writes daily at 7:41 AM. The panel changes at the next hourly rebuild.
 
 **Summary grid and Details.** Below that, the top of the page is a grid of summary tiles,
 one per panel: its headline number, a second line, a sparkline where the panel
