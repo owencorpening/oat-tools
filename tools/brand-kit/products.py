@@ -1,5 +1,5 @@
 """Product definitions for the brand family. One entry per product."""
-from brandlib import INK, LIMESTONE, BRASS_LIGHT, WATER
+from brandlib import INK, LIMESTONE, BRASS_LIGHT, WATER, MIST, text_path
 
 
 def search_grid_glyph(face):
@@ -59,6 +59,60 @@ def creditline_glyph(face):
             f'stroke-width="14" stroke-linecap="round"/>'
             f'<rect x="28" y="86" width="72" height="8" rx="4" fill="{BRASS_LIGHT}"/>')
 
+# CreditLine's store art: a folder holding a saved image and, beside it, the
+# small record of its creator, license and source.
+
+def _folder(x, y, w, h, tab_w, tab_h, r):
+    return (f'<path d="M{x},{y + r} Q{x},{y} {x + r},{y} H{x + tab_w - r} '
+            f'Q{x + tab_w},{y} {x + tab_w + r * 0.6:.1f},{y + tab_h * 0.6:.1f} '
+            f'Q{x + tab_w + r:.1f},{y + tab_h} {x + tab_w + r * 2},{y + tab_h} H{x + w - r} '
+            f'Q{x + w},{y + tab_h} {x + w},{y + tab_h + r} V{y + h - r} Q{x + w},{y + h} {x + w - r},{y + h} '
+            f'H{x + r} Q{x},{y + h} {x},{y + h - r} Z" fill="#2A2F34"/>')
+
+
+def _photo(x, y, w, h, r):
+    """A landscape: pale sky, sun, two ridges. Drawn on a 240 x 180 grid."""
+    ident = f'photo{w}x{h}'
+    k = max(w / 240, h / 180)
+    return (f'<clipPath id="{ident}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}"/></clipPath>'
+            f'<g clip-path="url(#{ident})"><rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#A9CDB2"/>'
+            f'<g transform="translate({x} {y + h - 180 * k:.2f}) scale({k:.5f})">'
+            f'<circle cx="164" cy="52" r="20" fill="{LIMESTONE}"/>'
+            f'<path d="M-10,190 V140 L70,62 L132,124 L166,94 L250,168 V190 Z" fill="#3F6B4A"/>'
+            f'<path d="M-10,190 V164 Q60,132 130,154 T250,146 V190 Z" fill="#2D4E36"/></g></g>')
+
+
+def creditline_marquee_art():
+    x0, y0, w, pad, cw, ch = 724, 80, 576, 32, 244, 220
+    top = y0 + 88
+    x2 = x0 + pad + cw + 24
+    out = [_folder(x0, y0, w, 400, 268, 48, 20),
+           text_path('Downloads/CreditLine', 'inter-500', 21, x0 + 26, y0 + 36, LIMESTONE)[0],
+           _photo(x0 + pad, top, cw, ch, 10),
+           f'<rect x="{x2}" y="{top}" width="{cw}" height="{ch}" rx="10" fill="{LIMESTONE}"/>']
+    for i, (label, bar) in enumerate((('Creator', 148), ('License', 96), ('Source', 196))):
+        y = top + 42 + i * 64
+        out.append(text_path(label, 'inter-600', 21, x2 + 22, y, INK)[0])
+        out.append(f'<rect x="{x2 + 22}" y="{y + 12}" width="{bar}" height="9" rx="4.5" '
+                   f'fill="{BRASS_LIGHT if i == 0 else MIST}"/>')
+    for x, what, ext in ((x0 + pad, 'The image', '.jpg'), (x2, 'Its record', '.json')):
+        t, tw = text_path(what, 'inter-500', 22, x + 2, top + ch + 42, LIMESTONE)
+        out += [t, text_path(ext, 'inter-400', 22, x + tw + 12, top + ch + 42, MIST)[0]]
+    return ''.join(out)
+
+
+def creditline_small_art():
+    x0, y0, w, top, ch = 40, 112, 360, 142, 92
+    x2 = x0 + 18 + 134 + 14
+    out = [_folder(x0, y0, w, 140, 104, 16, 10),
+           _photo(x0 + 18, top, 134, ch, 6),
+           f'<rect x="{x2}" y="{top}" width="176" height="{ch}" rx="6" fill="{LIMESTONE}"/>']
+    for i, bar in enumerate((112, 76, 144)):
+        out.append(f'<rect x="{x2 + 16}" y="{top + 18 + i * 23}" width="{bar}" height="10" rx="5" '
+                   f'fill="{BRASS_LIGHT if i == 0 else MIST}"/>')
+    return ''.join(out)
+
+
 def cheatsheets_glyph(face):
     # A card with a folded corner (brass) and three lines.
     return (f'<path d="M30,20 H80 L98,38 V90 Q98,94 94,94 H34 Q30,94 30,90 Z" fill="{LIMESTONE}"/>'
@@ -86,11 +140,12 @@ PRODUCTS.update({
     ),
     'creditline': dict(
         name='CreditLine', store='cws',
-        line="Log any image's credit line to your own Google Sheet in one click.",
+        line="Save any image with its source, photographer and license.",
         endorsed=True, url='github.com/owencorpening/oat-creditline',
         face='#3F6B4A', lip='#2D4E36', outline_light='#233D2A', outline_dark='#A9CDB2',
         accent_on_dark='#A9CDB2', accent_on_light='#3F6B4A',
         glyph=creditline_glyph,
+        marquee_art=creditline_marquee_art, small_art=creditline_small_art,
         rules=['Repo name is oat-creditline; the product name is CreditLine (formerly Image Attribution Logger). One word, capital C and L.'],
         swatches=[('Sage', '#3F6B4A', 'Icon face; accent on light'),
                   ('Sage deep', '#2D4E36', 'Icon lip'),
@@ -101,11 +156,12 @@ PRODUCTS.update({
     ),
     'creditline-neon': dict(
         name='CreditLine', store='cws',
-        line="Log any image's credit line to your own Google Sheet in one click.",
+        line="Save any image with its source, photographer and license.",
         endorsed=True, url='github.com/owencorpening/oat-creditline',
         face='#2BDB82', lip='#16A353', outline_light='#6EF3A6', outline_dark='#6EF3A6',
         accent_on_dark='#6EF3A6', accent_on_light='#16A353',
         glyph=creditline_glyph,
+        marquee_art=creditline_marquee_art, small_art=creditline_small_art,
         rules=['Repo name is oat-creditline; the product name is CreditLine (formerly Image Attribution Logger). One word, capital C and L.'],
         swatches=[('Sage', '#3F6B4A', 'Icon face; accent on light'),
                   ('Sage deep', '#2D4E36', 'Icon lip'),

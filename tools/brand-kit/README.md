@@ -41,6 +41,9 @@ Optional extras:
    the face / lip / outline colours, a glyph function on the 128 grid, the
    swatches, and any product rules. A VS Code extension also gets `view_icon`,
    the 24 px monochrome drawing for its Activity Bar icon.
+   For a Chrome extension, `marquee_art` and `small_art` are functions that
+   draw the store tiles' picture. Without them the marquee gets Search Grid's
+   results grid, which only suits Search Grid.
 2. Add a 3D hero builder to `heroes.py` and list it in `BUILDERS`.
 3. Add its platforms to `PLATFORMS` and the reason to `WHY` in `assets.py`.
 4. Build the kit as above and look at every file before copying any of it.
