@@ -1,5 +1,7 @@
-"""The dashboard server's /hn-desk/ page: served without scripts, only to this machine's own address."""
+"""The dashboard server's /hn-desk/ page and what it saves: no inline scripts, only this machine's own
+address, and changes only from the page."""
 import http.client
+import json
 import os
 import tempfile
 import threading
@@ -39,5 +41,55 @@ class HnDesk(unittest.TestCase):
         status, policy, body = self.get()
         self.assertEqual((status, body), (200, b"<h1>desk</h1>"))
         self.assertIn("default-src 'none'", policy)
-        self.assertNotIn("script-src", policy)
+        self.assertIn("script-src 'self';", policy, "our own file only, nothing inline")
         self.assertEqual(self.get({"Host": "evil.example"})[0], 421)
+
+    def call(self, method, path, body=None, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request(method, "/hn-desk/" + path, headers={"X-OAT-Refresh": "1"} if headers is None else headers,
+                  body=body if body is None or isinstance(body, str) else json.dumps(body))
+        r = c.getresponse()
+        out = r.status, json.loads(r.read())
+        c.close()
+        return out
+
+    def test_saves_and_reads_back(self):
+        self.assertEqual(self.call("GET", "mine"), (200, {"threads": {}, "karma": []}))
+        self.assertEqual(self.call("POST", "note", {"id": "7", "title": "Pumps", "note": "é\nmine"})[0], 200)
+        self.assertEqual(self.call("POST", "commented", {"id": "7", "commented": True})[0], 200)
+        status, state = self.call("POST", "karma", {"karma": 12})
+        self.assertEqual((status, state["karma"][0][1]), (200, 12))
+        self.assertEqual((state["threads"]["7"]["title"], state["threads"]["7"]["note"]), ("Pumps", "é\nmine"))
+        self.assertTrue(state["threads"]["7"]["commented"])
+        self.assertEqual(self.call("GET", "mine"), (200, state))
+        self.assertEqual(json.loads((self.page.parent / "mine.json").read_text()), state)
+
+    def test_only_from_the_page(self):
+        good = {"id": "7", "note": "x"}
+        for headers in ({}, {"X-OAT-Refresh": "1", "Origin": "https://evil.example"},
+                        {"X-OAT-Refresh": "1", "Host": "evil.example"}):
+            self.assertEqual(self.call("POST", "note", good, headers)[0], 403, headers)
+        self.assertEqual(self.call("GET", "mine", headers={})[0], 403)
+        self.assertFalse((self.page.parent / "mine.json").exists())
+
+    def test_bad_input(self):
+        for body in ("not json", "[]", {"id": "7"}, {"id": "../x", "note": "n"}, {"id": "7", "note": "x" * 70_000}):
+            self.assertEqual(self.call("POST", "note", body)[0], 400, str(body)[:40])
+        self.assertEqual(self.call("POST", "karma", {"karma": None})[0], 400)
+        self.assertEqual(self.call("POST", "other", {})[0], 404)
+        self.assertFalse((self.page.parent / "mine.json").exists())
+
+    def test_a_damaged_file_is_reported_and_kept(self):
+        f = self.page.parent / "mine.json"
+        f.write_text("{oops")
+        self.assertEqual(self.call("GET", "mine")[0], 500)
+        self.assertEqual(self.call("POST", "karma", {"karma": 3})[0], 500)
+        self.assertEqual(f.read_text(), "{oops")
+
+    def test_script(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("GET", "/hn-desk/desk.js")
+        r = c.getresponse()
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/javascript; charset=utf-8"))
+        self.assertIn(b"I commented", r.read())
+        c.close()

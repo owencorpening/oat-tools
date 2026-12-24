@@ -259,6 +259,8 @@ items stay in view; the rest fold under the panel's **Details**.
 entry and it shows at the next rebuild. With no file or an empty list there is
 no row. "HN desk (local)" is `~/oat-data/hn-desk/index.html`, written by
 [`local-routines/`](../local-routines/README.md) and served here at `/hn-desk/`.
+This server also saves that page's notes, commented threads and karma log, in
+`~/oat-data/hn-desk/mine.json`.
 
 **Build failures.** Failed GitHub Actions runs across all repos, from
 `~/oat-data/build-watch/latest.json`, which `local-routines/bin/build_watch.py`

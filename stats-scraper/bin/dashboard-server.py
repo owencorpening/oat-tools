@@ -4,6 +4,15 @@ free pulls on request, so the page's "Refresh now" button works.
 
   GET  /  or /dashboard.html   the dashboard, read fresh from disk
   GET  /hn-desk/               the HN desk page (local-routines/bin/hn_desk.py)
+  GET  /hn-desk/desk.js        its script (local-routines/bin/hn_desk.js)
+  GET  /hn-desk/mine           my notes, commented threads and karma log, from
+                               mine.json next to the page
+                               (local-routines/bin/desk_state.py)
+  POST /hn-desk/note           {"id", "title", "note"}, /hn-desk/commented
+                               {"id", "title", "commented": bool} or
+                               /hn-desk/karma {"karma"}: saves to mine.json and
+                               answers with the new state. These and GET mine
+                               answer only the page (the checks below).
   GET  /status                 {"running": bool, "lastRefresh": iso|null, "nextAllowed": iso|null}
   POST /refresh                starts a refresh in a background job and answers
                                at once (202). The job takes the shared stats
@@ -87,6 +96,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import tile_changes  # noqa: E402  (stats-scraper/tile_changes.py)
 import comments_stats  # noqa: E402  (stats-scraper/comments_stats.py: the Worker's address and the token file)
+sys.path.append(str(Path(__file__).resolve().parents[2] / "local-routines/bin"))
+import desk_state  # noqa: E402  (local-routines/bin/desk_state.py)
 import urllib.error  # noqa: E402
 import urllib.request  # noqa: E402
 
@@ -94,6 +105,9 @@ HOME = Path.home()
 HERE = Path(__file__).resolve().parent
 DASHBOARD = Path(os.environ.get("OAT_DASHBOARD_OUT") or HOME / "oat-data/stats/dashboard.html")
 HN_DESK = Path(os.environ.get("OAT_HN_DESK") or HOME / "oat-data/hn-desk/index.html")
+HN_DESK_JS = HERE.parents[1] / "local-routines/bin/hn_desk.js"
+HN_ACTION = re.compile(r"^/hn-desk/(note|commented|karma)$")
+BODY_MAX = 64 * 1024
 REFRESH_SCRIPT = Path(os.environ.get("OAT_REFRESH_SCRIPT") or HERE / "stats-manual-refresh.sh")
 STATS_LOCK = HOME / ".local/state/stats-scraper/stats.lock"   # shared with the hourly and 04:00 jobs
 STATE = Path(os.environ.get("OAT_DASHBOARD_SERVER_STATE") or HOME / ".local/state/stats-scraper/manual-refresh.json")
@@ -453,12 +467,18 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self._send(404, {"error": f"{DASHBOARD} doesn't exist yet; run bin/stats-refresh-dashboard.sh"})
         if path in ("/hn-desk", "/hn-desk/"):
-            # Its titles come from the web and it shares this origin with the refresh button: no scripts.
+            # Its titles come from the web and it shares this origin with the refresh button: no scripts
+            # but our own file, which may talk to this server only.
             try:
                 return self._send(200, HN_DESK.read_bytes(), "text/html; charset=utf-8",
-                                  [("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")])
+                                  [("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; "
+                                    "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")])
             except OSError:
                 return self._send(404, {"error": f"{HN_DESK} doesn't exist yet; run: systemctl --user start oat-hn-desk.service"})
+        if path == "/hn-desk/desk.js":
+            return self._send(200, HN_DESK_JS.read_bytes(), "text/javascript; charset=utf-8")
+        if path == "/hn-desk/mine":
+            return self._hn_desk(lambda f: desk_state.load(f))
         if path == "/status":
             return self._send(200, _status())
         if path == "/linkedin/status":
@@ -481,6 +501,27 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return (self._host_ok() and self.headers.get("X-OAT-Refresh") == "1"
                 and not (origin and origin not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")))
+
+    def _hn_desk(self, work):
+        """Answer with work(mine.json's path): the state, or what went wrong."""
+        if not self._from_page():
+            return self._send(403, {"error": "only from the HN desk page itself"})
+        try:
+            return self._send(200, work(HN_DESK.parent / desk_state.FILE))
+        except TypeError as e:
+            return self._send(400, {"error": str(e)})
+        except (OSError, ValueError) as e:
+            return self._send(500, {"error": str(e)})
+
+    def _body(self):
+        """The request's JSON body. TypeError if it's missing, too long or not JSON."""
+        size = self.headers.get("Content-Length") or ""
+        if not re.fullmatch(r"[0-9]{1,9}", size) or int(size) > BODY_MAX:
+            raise TypeError(f"expected a JSON body of at most {BODY_MAX} bytes")
+        try:
+            return json.loads(self.rfile.read(int(size)))
+        except ValueError:
+            raise TypeError("the body isn't JSON") from None
 
     def _mark_seen(self):
         if not self._from_page():
@@ -512,6 +553,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(202, {"ok": True, "until": until})
         if path == "/baseline":
             return self._mark_seen()
+        m = HN_ACTION.match(path)
+        if m:
+            return self._hn_desk(lambda f: desk_state.change(f, m.group(1), self._body()))
         m = COMMENT_ACTION.match(path)
         if m:
             if not self._from_page():

@@ -29,6 +29,9 @@ from this checkout, so a change to them needs only a `git pull`. A run that
 fails goes to `~/oat-data/job-failures.log` and a notification
 (`notify-failure@.service`, from the dotfiles repo).
 
+After changing `bin/desk_state.py`, also restart the dashboard server, which
+imports it: `systemctl --user restart stats-dashboard-server.service`.
+
 ## HN desk
 
 This repo is public, so personal settings live outside it, in
@@ -46,6 +49,15 @@ changes the model.
 
 HN forbids AI-written comments. The prompt asks for questions only, and the
 script drops any angle or gap that isn't a question.
+
+On the page, each thread has a notes box (saved as you type) and an "I
+commented" button, and "Your record" at the bottom keeps the karma log, one
+number a day, and the commented threads. "I commented" leaves that thread out
+of later runs; Undo brings it back while HN's searches still find it. All of it
+is saved in `mine.json` by the dashboard server (`bin/desk_state.py`,
+`bin/hn_desk.js`) and goes nowhere else: no account, and no note is in the
+scoring prompt. A noted thread stays on the page for the 72 hours whatever its
+fit; its note stays in `mine.json` after that.
 
 Output in `~/oat-data/hn-desk/`: `index.html`, `threads.json` (every thread
 scored in the last 72 hours) and `runs.jsonl` (tokens per run). If a run fails,
