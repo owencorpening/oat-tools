@@ -50,7 +50,7 @@ WHY = {
                    'icon (96 px art in 128), the small promo tile and the marquee.',
     'riffkit': 'Linux desktop tool (Windows build in progress) whose phone remote is a web page: '
                'freedesktop hicolor icons, a Windows .ico, and favicons and app icons for the remote.',
-    'creditline': 'Chrome extension (plus a bookmarklet, which carries no icon): the four extension '
+    'creditline': 'Chrome extension on the Chrome Web Store: the four extension '
                   'icons, the store icon (96 px art in 128), the small promo tile and the marquee.',
     'cheatsheets': 'VS Code extension (Marketplace publishing is next): the 128 px Marketplace / Open '
                    'VSX icon and a monochrome view icon for its sidebar.',

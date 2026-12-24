@@ -96,7 +96,15 @@ def readme(p, mode):
 
 
 def cws_small(p):
+    """Small promo tile: icon over name; or, for a product with small_art,
+    icon and name in a row above its picture."""
     W, H = 440, 280
+    if 'small_art' in p:
+        b = [f'<rect width="{W}" height="{H}" fill="{INK}"/>',
+             placed_icon(p, 'dark', 36, 24, 72),
+             text_path(p['name'], SERIF, fit(p['name'], SERIF, 46, 280), 120, 76, LIMESTONE)[0],
+             p['small_art']()]
+        return svg_doc(W, H, ''.join(b), p['name'])
     b = [f'<rect width="{W}" height="{H}" fill="{INK}"/>',
          placed_icon(p, 'dark', 160, 40, 120)]
     b.append(text_path(p['name'], SERIF, fit(p['name'], SERIF, 42, 380), 220, 222, LIMESTONE, anchor='middle')[0])
@@ -130,7 +138,7 @@ def cws_marquee(p):
          placed_icon(p, 'dark', 110, 120, 170)]
     b.append(text_path(p['name'], SERIF, fit(p['name'], SERIF, 96, 680), 112, 392, LIMESTONE)[0])
     b.append(f'<rect x="114" y="420" width="110" height="6" fill="{p["accent_on_dark"]}"/>')
-    b.append(results_art(848, 90))
+    b.append(p['marquee_art']() if 'marquee_art' in p else results_art(848, 90))
     return svg_doc(W, H, ''.join(b), p['name'])
 
 
