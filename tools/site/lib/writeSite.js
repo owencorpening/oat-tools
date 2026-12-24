@@ -36,6 +36,8 @@ const TAGLINE = "Where reasoning meets the real world.";
 // headline (2026-12-10).
 const HOME_DESCRIPTION = "Essays by Owen Corpening, a civil engineer (former Texas PE) and software builder, on water, energy and infrastructure at scale, plus free tools.";
 const ABOUT_DESCRIPTION = "About Owen Corpening: civil engineer (former Texas PE) and software builder in Austin, Texas, writing about water, energy and infrastructure at scale.";
+const PRODUCTS_DESCRIPTION = "Products from Owen's Applied Thinking, by Owen Corpening, a civil engineer (former Texas PE) and software builder. Coming soon.";
+const NOT_FOUND_DESCRIPTION = "This page isn't on Owen's Applied Thinking. The home page links to every essay and free tool by Owen Corpening, a civil engineer.";
 const AUTHOR = 'Owen Corpening';
 // Sign-off from oat-standards templates/brand_block.md.
 const SIGN_OFF = 'Owen Corpening · Austin, Texas';
@@ -829,13 +831,19 @@ function sizeAttrs(size) {
   return size ? ` width="${size.width}" height="${size.height}"` : '';
 }
 
+// LinkedIn warns under 100 characters and search engines cut long ones, so
+// descriptions built from names and counts take the first wording that fits.
+function firstThatFits(...wordings) {
+  return wordings.find((w) => w.length >= 100 && w.length <= 160) || wordings[wordings.length - 1];
+}
+
 // A series page's description: the series line plus what's in it, so it
 // reads as a full sentence in search results.
 function seriesDescription(s, n) {
   const line = s.description.replace(/\.?\s*$/, '.');
-  const base = `${s.name}: ${line} ${n} article${n === 1 ? '' : 's'} by ${AUTHOR}, a civil engineer and software builder`;
-  // Under 100 characters reads as thin in search results and link previews.
-  return base.length < 99 ? `${base}, on water, energy and infrastructure.` : `${base}.`;
+  const base = `${s.name}: ${line} ${n} article${n === 1 ? '' : 's'} by ${AUTHOR}`;
+  const who = `${base}, a civil engineer and software builder`;
+  return firstThatFits(`${who}.`, `${who}, on water, energy and infrastructure.`, `${base}, a civil engineer.`, `${base}.`);
 }
 
 // schema.org data for an article page, for search engines.
@@ -1054,7 +1062,9 @@ async function writeSite(articles, outDir, options = {}) {
   }).join('\n');
   writeFile(outDir, `${WRITING}/index.html`, sitePage({
     title: `Writing · ${SITE_NAME}`,
-    description: `Every article on ${SITE_NAME}, by series: ${andList(shownSeries.map((x) => x.name))}. Essays by a civil engineer on how things actually work.`,
+    description: firstThatFits(
+      `Every article on ${SITE_NAME}, by series: ${andList(shownSeries.map((x) => x.name))}. Essays by a civil engineer on how things actually work.`,
+      `Every article on ${SITE_NAME}, by series. Essays by a civil engineer on how things actually work.`),
     canonical: canonical(`${WRITING}/`),
     pixel: pixel(`${WRITING}/`),
     rootPrefix: '../',
@@ -1228,7 +1238,7 @@ async function writeSite(articles, outDir, options = {}) {
   // Products: nothing for sale yet.
   writeFile(outDir, 'products/index.html', sitePage({
     title: `Products · ${SITE_NAME}`,
-    description: 'Products from Owen\'s Applied Thinking: coming soon.',
+    description: PRODUCTS_DESCRIPTION,
     canonical: canonical('products/'),
     pixel: pixel('products/'),
     rootPrefix: '../',
@@ -1323,6 +1333,7 @@ async function writeSite(articles, outDir, options = {}) {
   // Not found: served at any depth, so it uses absolute paths and lists nothing.
   writeFile(outDir, '404.html', sitePage({
     title: `Not found · ${SITE_NAME}`,
+    description: NOT_FOUND_DESCRIPTION,
     canonical: null,
     rootPrefix: basePath,
     body: `<h1>Page not found</h1>\n<p><a href="${escapeHtml(basePath)}">Go to the home page</a></p>`
