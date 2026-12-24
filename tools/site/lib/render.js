@@ -130,4 +130,4 @@ function firstParagraph(body, max = 220) {
   return '';
 }
 
-module.exports = { renderBody, firstParagraph, substackSlug, stripReferral, SERIES_GUIDE_SLUGS };
+module.exports = { renderBody, firstParagraph, isBrandLine, substackSlug, stripReferral, SERIES_GUIDE_SLUGS };

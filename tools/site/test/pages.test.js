@@ -40,7 +40,8 @@ function startImageServer() {
       return;
     }
     res.writeHead(200, { 'content-type': 'image/png' });
-    res.end(PNG);
+    // /phone... is a different file, so its copy gets its own name.
+    res.end(req.url.startsWith('/phone') ? Buffer.concat([PNG, Buffer.from([0])]) : PNG);
   });
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
@@ -997,6 +998,57 @@ test('a phone version of an image in <picture> is copied, sized and served from 
       writeSite([art('vectors', 'a', { body: picture(`${img.base}/chart.png 1x, ${img.base}/logo.png 2x`) })], path.join(tmpDir('oat-picture-'), 'site'), { series: SERIES }),
       /<source srcset> must be a single URL/
     );
+  } finally {
+    await img.close();
+  }
+});
+
+test('article figures link to their full-size image; linked images, pull quotes, banners and covers do not', async () => {
+  const img = await startImageServer();
+  try {
+    const out = path.join(tmpDir('oat-fullsize-'), 'site');
+    const u = (name) => `${img.base}/${name}`;
+    const body = [
+      'Opening paragraph that is long enough to describe the piece.',
+      `<img src="${u('logo.png?banner')}" alt="It's not activism. It's not theory. It's engineering." width="21">`,
+      `<img src="${u('logo.png?/brand/x.png')}" alt="sign-off" width="22">`,
+      `<figure>\n  <img src="${u('chart.png')}" alt="Chart of flows" width="23">\n  <figcaption>Figure 1. <a href="https://example.com/data">Data</a></figcaption>\n</figure>`,
+      `<figure>\n  <picture>\n    <source media="(max-width:40rem)" srcset="${u('phone.png')}" width="10">\n    <img src="${u('logo.png')}" alt="Table" width="24">\n  </picture>\n</figure>`,
+      `![bare table](${u('chart.png')})`,
+      `[![linked table](${u('chart.png')})](https://example.com/sheet)`,
+      `<a href="https://example.com/fig"><figure><img src="${u('chart.png')}" alt="linked figure" width="25"></figure></a>`,
+      `<figure>\n  <img class="oat-pullquote" src="${u('chart.png')}" alt="A quote" width="26">\n</figure>`,
+      `<img src="${u('chart.png?/blockquotes/blockquote-01.png')}" alt="An old quote" width="27">`
+    ].join('\n\n');
+    await writeSite([
+      art('vectors', 'a', { body }),
+      art('vectors', 'b', { cover: u('logo.png'), body: `Opening paragraph that is long enough to describe the piece.\n\n![opener](${u('logo.png')})\n\n<figure><img src="${u('logo.png')}" alt="captioned" width="28"><figcaption>Figure 1</figcaption></figure>` }),
+      art('vectors', 'c', { cover: u('logo.png') })
+    ], out, { series: SERIES });
+
+    const article = (slug) => /<article>[\s\S]*<\/article>/.exec(read(out, `writing/vectors/${slug}/index.html`))[0];
+    const links = (html) => [...html.matchAll(/<a class="full-size" href="([^"]+)">([\s\S]*?)<\/a>/g)];
+    const a = article('a');
+    const got = links(a);
+    assert.deepStrictEqual(got.map((m) => /alt="([^"]*)"/.exec(m[2])[1]), ['Chart of flows', 'Table', 'bare table'], 'only the three figures are linked');
+    for (const m of got) {
+      const src = /<img\b[^>]*\ssrc="([^"]+)"/.exec(m[2])[1];
+      assert.strictEqual(m[1], src, 'the link opens the <img> file');
+      assert.ok(fs.existsSync(path.join(out, 'writing/vectors/a', m[1])), 'the linked file is on the site');
+      assert.ok(m[2].endsWith('<span class="visually-hidden"> Open full-size image</span>'), 'the link says what it does');
+    }
+    const phone = /srcset="([^"]+)"/.exec(got[1][2])[1];
+    assert.notStrictEqual(got[1][1], phone, 'not the phone version');
+    assert.ok(/<a href="https:\/\/example\.com\/sheet"><img [^>]*alt="linked table"[^>]*><\/a>/.test(a), 'an existing image link is unchanged');
+    assert.ok(/<a href="https:\/\/example\.com\/fig"><figure><img [^>]*><\/figure><\/a>/.test(a), 'also when the link holds the whole figure');
+
+    assert.deepStrictEqual(links(article('b')).map((m) => /alt="([^"]*)"/.exec(m[2])[1]), ['captioned'], 'the cover as a plain opener is not linked, a captioned figure is');
+    assert.ok(article('c').includes('<figure class="cover"><img ') && !links(article('c')).length, 'the cover above the title is not linked');
+
+    const css = read(out, 'style.css');
+    assert.ok(css.includes('@media (max-width:40rem){article figure{margin-left:0;margin-right:0}}'), 'no side margin on phones');
+    assert.ok(css.includes('.full-size:focus-visible img{outline:3px solid'), 'visible keyboard focus');
+    assert.ok(css.includes('a,code{overflow-wrap:break-word}\npre{overflow-x:auto}'), 'long addresses and code do not make the page scroll sideways');
   } finally {
     await img.close();
   }
