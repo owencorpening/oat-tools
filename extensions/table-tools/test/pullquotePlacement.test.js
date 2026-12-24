@@ -283,4 +283,37 @@ function assertRule(lines, sourceLine, slot) {
   assert.match(checkPlacement(placed, card, lineOf(placed, 1)).problem, /end matter/);
 }
 
+// Never between two bold-labelled lists ("Phase 1" and its list, "Phase 2" and
+// its list), blank line under the label or not. Above the first is fine.
+for (const gap of ['\n\n', '\n']) {
+  const phase = n => `**Phase ${n}: Work**${gap}- one item\n- two item`;
+  const at = items => {
+    const lines = draft(items);
+    return checkPlacement(lines, lines.findIndex(l => l.includes('oat-pullquote')), lineOf(lines, 1));
+  };
+  assert.match(at(['# Title', 1, 2, 3, 4, '---', 5, phase(1), CARD, phase(2), 6]).problem, /bold-/);
+  assert.strictEqual(at(['# Title', 1, 2, 3, 4, '---', 5, 6, CARD, phase(1), 7]).ok, true);
+  const lines = draft(['# Title', 1, 2, 3, 4, '---', 5, phase(1), phase(2), 6, 7, 8]);
+  for (let n = 1; n <= 8; n++) {
+    const slot = findSlot(lines, lineOf(lines, n));
+    if (slot) assert(!(lines[slot.afterLine] === '- two item' && /Phase 2/.test(lines[slot.afterLine + 2])), `card for ${n} between the phases`);
+  }
+}
+
+// A teaser goes at most one section before its line. A rule with a heading
+// under it is one step; a card after its line has no such limit.
+{
+  const items = ['# Title', 1, 2, 3, '---', '## Two', 4, 5, 6, '---', '## Three', 7, 8, 9];
+  const lines = draft(items);
+  const slot = findSlot(lines, lineOf(lines, 9));
+  assert(slot.before && slot.afterLine > lines.indexOf('## Two'), 'teaser in the section before');
+  const at = (after, source) => {
+    const placed = draft(items.flatMap(x => (x === after ? [x, CARD] : [x])));
+    return checkPlacement(placed, placed.findIndex(l => l.includes('oat-pullquote')), lineOf(placed, source));
+  };
+  assert.match(at(2, 8).problem, /more than one section before/);
+  assert.strictEqual(at(4, 8).ok, true);
+  assert.strictEqual(at(8, 1).ok, true);
+}
+
 console.log('pullquotePlacement tests passed');

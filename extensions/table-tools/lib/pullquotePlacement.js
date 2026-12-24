@@ -17,6 +17,7 @@
 // so it still goes right after the quote.
 
 const MIN_BETWEEN = 3;        // whole paragraphs between a card and its sentence
+const MAX_SECTIONS_AHEAD = 1; // a teaser sits in its line's section or the one before
 const MIN_BETWEEN_CARDS = 2;  // whole paragraphs between two cards
 const TEASER_REACH = 4;       // a teaser this many paragraphs ahead or nearer costs nothing
 const AFTER_REACH = 6;        // nor does a card this many paragraphs after the line
@@ -188,6 +189,18 @@ function paragraphsBetween(blocks, a, b) {
   return count;
 }
 
+// How many sections ahead of its line a teaser sits: 0 in the same section, 1
+// in the one before. Only sections with paragraphs count, so a rule with a
+// heading right under it is one step, not two.
+function sectionsAhead(blocks, at, s) {
+  const from = blocks[Math.floor(at)].section;
+  const seen = new Set();
+  for (let i = Math.floor(at) + 1; i <= s; i++) {
+    if (isParagraph(blocks[i]) && blocks[i].section !== from) seen.add(blocks[i].section);
+  }
+  return seen.size;
+}
+
 // Every place a card could go: after block b, scored by the rule. Lower is
 // better; null when nothing in the draft is far enough away.
 //
@@ -221,6 +234,7 @@ function findSlot(lines, sourceLine, options = {}) {
     if (cards.some(c => c === at || paragraphsBetween(blocks, at, c) < minBetweenCards)) continue;
 
     const before = at < s;
+    if (before && sectionsAhead(blocks, at, s) > MAX_SECTIONS_AHEAD) continue;
     const sameSection = here.section === source.section;
     const score = (sameSection ? SAME_SECTION : 0) +
       (before ? Math.max(0, between - TEASER_REACH) * 3 : 2 + Math.max(0, between - AFTER_REACH) * 3) +
@@ -254,6 +268,12 @@ function slotProblem(lines, blocks, b) {
   if (here.list && next && next.list) return 'inside a list';
   if (next && next.list) return 'between a list and the line that introduces it';
   if (here.kind === 'other' || (next && next.kind === 'other')) return 'touching an image, table or code block';
+  // "**Phase 1**" and its list, then "**Phase 2**" and its list, are one run,
+  // with or without a blank line under each label.
+  const hasList = block => block && block.kind === 'text' && lines.slice(block.start, block.end + 1).some(l => /^\s*(?:[-*+]|\d+[.)])\s/.test(l));
+  let label = b;
+  while (label > 0 && blocks[label].list) label--;
+  if (hasList(here) && bold(blocks[label]) && bold(next) && (hasList(next) || hasList(after))) return 'between two bold-labelled lists';
   if (bold(here) && bold(next)) return 'inside a run of bold-led items';
   if (bold(next) && bold(after)) return 'between a run of bold-led items and its intro';
   if (short(next)) return 'before a one-line punch';
@@ -282,6 +302,9 @@ function checkPlacement(lines, cardLine, sourceLine, options = {}) {
   const without = blocks.filter((_, i) => i !== c);
   const problem = c > 0 ? slotProblem(lines, without, c - 1) : 'above the first paragraph';
   if (problem) return { ok: false, between, sameSection, problem };
+  if (c < s && sectionsAhead(blocks, c, s) > MAX_SECTIONS_AHEAD) {
+    return { ok: false, between, sameSection, problem: 'more than one section before its line' };
+  }
   // In the sentence's own section only when the draft's body has no other.
   const sections = new Set(blocks.filter(b => isParagraph(b) && !b.header && !b.endMatter).map(b => b.section));
   return { ok: between >= minBetween && (!sameSection || sections.size < 2), between, sameSection };
