@@ -116,6 +116,11 @@ Settings:
 | `oatTables.imagesRepoPath` | No | Local images repo. Defaults to `~/dev/oat-assets` |
 | `oatTables.screenshotScriptPath` | No | Local screenshot script. Defaults to `scripts/screenshot-html.sh` in the extension if present, then `~/dev/wraith/scripts/screenshot-html.sh` |
 
+Cards and tables are rendered at 2x, so the PNG has twice the pixels of the
+size it shows at; the `width` in the embed keeps the size on the page the same.
+The script's fifth argument sets another scale:
+`screenshot-html.sh in.html out.png 900 .pullquote-frame 1`.
+
 For transition, Table Tools also reads the old `oat.*` setting names as fallbacks.
 
 ### OAT Image Staging

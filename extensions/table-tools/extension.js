@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { parseTables } = require('./lib/parseTables');
-const { estimateTableImageWidth } = require('./lib/tableImageWidth');
+const { estimateTableImageWidth, parseRenderedWidth } = require('./lib/tableImageWidth');
 const { findFigures, extractSheetUrl, computeRepairs } = require('./lib/figureRepair');
 const { parseBlockquotes } = require('./lib/parseBlockquotes');
 const { findQuoteRange } = require('./lib/findQuoteRange');
@@ -663,20 +663,6 @@ async function renderAndPushPng(html, title, partNum, series, initialWidth, sele
     pngUrl: `${ASSETS_RAW_BASE}/${relPath}`,
     imageWidth: renderedWidth
   };
-}
-
-function parseRenderedWidth(output) {
-  const text = String(output || '').trim();
-  const jsonLine = text.split(/\r?\n/).reverse().find(line => line.trim().startsWith('{'));
-  if (!jsonLine) return null;
-
-  try {
-    const parsed = JSON.parse(jsonLine);
-    const width = Number(parsed.width);
-    return Number.isFinite(width) && width > 0 ? Math.ceil(width) : null;
-  } catch {
-    return null;
-  }
 }
 
 function deactivate() {}

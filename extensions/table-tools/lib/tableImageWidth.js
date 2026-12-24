@@ -50,8 +50,25 @@ function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
+// The width screenshot-html.sh reports, in page pixels: the <img width> to
+// embed, whatever scale the PNG was rendered at.
+function parseRenderedWidth(output) {
+  const text = String(output || '').trim();
+  const jsonLine = text.split(/\r?\n/).reverse().find(line => line.trim().startsWith('{'));
+  if (!jsonLine) return null;
+
+  try {
+    const parsed = JSON.parse(jsonLine);
+    const width = Number(parsed.width);
+    return Number.isFinite(width) && width > 0 ? Math.ceil(width) : null;
+  } catch {
+    return null;
+  }
+}
+
 module.exports = {
   estimateTableImageWidth,
+  parseRenderedWidth,
   MIN_TABLE_IMAGE_WIDTH,
   MAX_TABLE_IMAGE_WIDTH
 };
