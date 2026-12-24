@@ -17,7 +17,7 @@ Reminders and new build failures stay on screen until dismissed.
 
 ```bash
 ./install.sh                                   # copy the units and oat-backlog, turn the timers on (safe to repeat)
-oat-backlog                                    # list the Backlog items of the OAT Command project
+oat-backlog                                    # list the Backlog items of the OAT Command project, as repo#number title
 systemctl --user start oat-hn-desk.service     # run one now
 journalctl --user -u oat-hn-desk.service       # its output
 python3 -m unittest discover -s tests          # tests, no network
