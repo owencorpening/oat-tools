@@ -1,0 +1,84 @@
+drafts/CNG/CNG_Trade_Policy_Rec.md
+drafts/CNG/The Refinery Restructuring Plan.md
+drafts/CNG/cng-part-06-california/cng-part-06-california.md
+drafts/CNG/cng-refinery-restructuring/cng-refinery-restructuring.md
+drafts/CNG/cng_conversion_analysis.md
+drafts/CNG/cng_full_doc.md
+drafts/Engineered Adequacy/Doctrine of Engineered Adequacy.md
+drafts/Engineered Adequacy/Stabilization.md
+drafts/Engineered Adequacy/The_Year_America_Breathed_Again.md
+drafts/Engineered Adequacy/education_followup.md
+drafts/Engineered Adequacy/engineering_unleashed.md
+drafts/Engineered Adequacy/ever_wish_the_dot_was_notified.md
+drafts/Engineered Adequacy/refinery_part1.md
+drafts/conquestGenetics/article1/neanderthalAbsorptionParadox.md
+drafts/family-history/armand-bayou-protest.md
+drafts/family-history/childhood/the-garage-on-tanglewood.md
+drafts/family-history/christmasFinal.md
+drafts/family-history/graniteFallsDidntHold.md
+drafts/family-history/thereWentTheNeighborhood.md
+drafts/family-history/tomAndShirleyTokyo.md
+drafts/standalone/Exciting Advances.md
+drafts/standalone/Neanderthal Extinction.md
+drafts/standalone/Neanderthal won the battles but lost the Genome.md
+drafts/standalone/VC_over_time.md
+drafts/standalone/diagnosticDoctrine/diagnosticDoctrine.md
+drafts/standalone/distributed-solar-energy-strategy.md
+drafts/standalone/gemini-code-1783728800841.md
+drafts/standalone/lithospheric_blueprint.md
+drafts/standalone/medi-ai-hearing-context-aware-attenuation/medi-ai-hearing-context-aware-attenuation.md
+drafts/standalone/medi-ai-liver-visual-screening/medi-ai-liver-visual-screening.md
+drafts/standalone/pipeline-lies.md
+drafts/standalone/sequencer-in-your-doctors-pocket/sequencer-in-your-doctors-pocket.md
+drafts/standalone/siberia-governance.md
+drafts/standalone/siberia-transformation.md
+drafts/standalone/sop-is-the-program/sop-is-the-program.md
+drafts/standalone/statesman-oped-water.md
+drafts/standalone/substack_article_draft.md
+drafts/standalone/the-forty-year-mistake.md
+drafts/standalone/youtube reality filter.md
+drafts/water-series/appendix-e-cyber-scada-doctrine.md
+drafts/water-series/aquifer-recalcitrant-story/aquifer-recalcitrant-story.md
+drafts/water-series/aquifer-restoration-doctrine/aquifer-restoration-doctrine.md
+drafts/water-series/dispatches/water-dispatch-one-year-at-a-time.md
+drafts/water-series/implementations/arabian-peninsula/water-arabian-peninsula-gcc-railway.md
+drafts/water-series/implementations/baja/water-baja-part-01-smr-barge.md
+drafts/water-series/implementations/baja/water-baja-part-02-cedros-terminal.md
+drafts/water-series/implementations/baja/water-baja-part-03-truck-distribution.md
+drafts/water-series/implementations/baja/water-baja-part-04-rail-gauge.md
+drafts/water-series/implementations/baja/water-baja-part-05-pipeline-aquifer.md
+drafts/water-series/implementations/baja/water-baja-part-06-regional-architecture.md
+drafts/water-series/implementations/haiti/water-haiti-rescue.md
+drafts/water-series/implementations/mexico-aquifer/water-mexico-aquifer-part-01-foundation.md
+drafts/water-series/implementations/mexico-aquifer/water-mexico-aquifer-part-02-four-leg-stool.md
+drafts/water-series/implementations/vlcc/water-vlcc-first-responder.md
+drafts/water-series/part-11-institutional-architecture/water-doctrine-part-11-institutional-architecture.md
+drafts/water-series/part-12-geophysical-baseline/water-doctrine-part-12-geophysical-baseline.md
+drafts/water-series/part-13-capstone.md
+drafts/water-series/water-doctrine-appendix-a-sidc-ger.md
+drafts/water-series/water-doctrine-appendix-b-flood.md
+drafts/water-series/yemen-water-runs-downhill/Yemen Arrange It So the Water Runs Downhill.md
+published/CNG/CNG Manifesto.md
+published/CNG/CNG_Conversion_Nobody_Talking_About.md
+published/CNG/CNG_Sequel_Ultimate_Geopolitical_Shield.md
+published/CNG/charity_carwash_collapse.md
+published/CNG/decade_restoration.md
+published/family-history/dna-and-genome.md
+published/standalone/already-doing-it/already-doing-it.md
+published/standalone/coding-1989/tech_disappeared_final.md
+published/standalone/image-attribution-bookmarklet.md
+published/standalone/skillsinator-in-a-day/skillsinator-in-a-day.md
+published/standalone/universalCode/universalCode.md
+published/water-series/part-01-foundation/water-doctrine-part-01-foundation.md
+published/water-series/part-02-last-mile/water-doctrine-part-02-last-mile.md
+published/water-series/part-03-neutrality/water-doctrine-part-03-neutrality.md
+published/water-series/part-04-watersheds/water-doctrine-part-04-watersheds.md
+published/water-series/part-05-triage/water-doctrine-part-05-triage.md
+published/water-series/part-06-velocity/water-doctrine-part-06-velocity.md
+published/water-series/part-07-surge/water-doctrine-part-07-surge.md
+published/water-series/part-08-mobilization/water-doctrine-part-08-mobilization.md
+published/water-series/part-09-corridors/water-doctrine-part-09-corridors.md
+published/water-series/part-10-gwetc-execution/water-doctrine-part-10-gwetc-execution.md
+published/water-series/water-doctrine-index.md
+published/water-series/water-doctrine-roadmap.md
+published/water-series/water-manifesto.md

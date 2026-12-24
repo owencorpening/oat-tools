@@ -5,6 +5,7 @@ between visual breaks (headings, images, tables, blockquotes, code fences,
 horizontal rules, collapsed `<details>` blocks, or existing pullquotes). A
 `<details>` block counts as one break and adds none of its words to a run,
 since readers see only its summary line until they open it.
+HTML comments are ignored: readers never see them.
 
 Purpose: triage a backlog of published articles to find which ones would
 benefit most from pullquotes, before reprocessing everything.
@@ -52,6 +53,16 @@ The line to use is the **blockiness line, 300 words**, from
 The SOP's other line, the **image-gap line (800 words)**, is checked by
 `--image-gaps --limit=800` below, not by `--max-run`; the two can't be
 combined in one run.
+
+## Comparing with an older version of the script
+
+```bash
+node tools/blockiness/compare-scores.js <old-commit> <list.txt> <content-repo>
+```
+
+Scores the same articles with the script as it was at `<old-commit>` and as it
+is now, and prints a Markdown table with ranks and both pass/fail lines. The
+last run is in [`docs/blockiness-rescore.md`](../../docs/blockiness-rescore.md).
 
 ## Bullet list classification (opt-in)
 
