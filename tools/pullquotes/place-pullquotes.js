@@ -43,7 +43,19 @@ function sourceLineFor(lines, blocks, quote) {
 }
 
 // Returns { text, moves, unplaced, cardOnly, refused } for one draft's text.
+// A card with no allowed place stays exactly where it is: the others are then
+// placed again around it.
 function placeCards(markdown) {
+  const stuck = new Set();
+  for (;;) {
+    const result = placeOnce(markdown, stuck);
+    const more = result.unplaced.filter(u => !stuck.has(u.start));
+    if (!more.length) return result;
+    for (const u of more) stuck.add(u.start);
+  }
+}
+
+function placeOnce(markdown, stuck) {
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
   let lines = markdown.split(/\r?\n/);
   const moves = [];
@@ -75,7 +87,9 @@ function placeCards(markdown) {
       continue;
     }
     if (isBlockquoteSource(lines, source)) continue; // a > quote's card stands in for it, right after it
-    if (!checkPlacement(lines, block.start, source).ok) wrong.push({ block, embed, quote });
+    if (checkPlacement(lines, block.start, source).ok) continue;
+    if (stuck.has(block.start)) unplaced.push({ quote, start: block.start, reason: 'no place far enough from its sentence; left where it was' });
+    else wrong.push({ block, embed, quote });
   }
   if (!wrong.length) return { text: markdown, moves, unplaced, cardOnly };
 
@@ -92,20 +106,13 @@ function placeCards(markdown) {
     const source = sourceLineFor(lines, blocks, card.quote);
     const slot = source === null ? null : findSlot(lines, source, { blocks, reserved: placements.map(p => p.endLine) });
     if (!slot) {
-      // Nowhere far enough: put it back where it was rather than lose it.
-      unplaced.push({ quote: card.quote, reason: 'no place far enough from its sentence; left where it was' });
-      placements.push({ endLine: blockEndBefore(lines, blocks, source ?? card.block.start), embed: card.embed.join('\n') });
+      unplaced.push({ quote: card.quote, start: card.block.start }); // placeCards tries again without moving it
       continue;
     }
     placements.push({ endLine: slot.afterLine, embed: card.embed.join('\n') });
     moves.push({ quote: card.quote, between: slot.between, before: slot.before, sameSection: slot.sameSection });
   }
   return { text: insertEmbeds({ lines, eol }, placements), moves, unplaced, cardOnly };
-}
-
-function blockEndBefore(lines, blocks, line) {
-  const block = blocks.find(b => b.start <= line && line <= b.end);
-  return block ? block.end : Math.min(line, lines.length - 1);
 }
 
 function main(argv) {

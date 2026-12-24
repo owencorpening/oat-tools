@@ -48,4 +48,25 @@ const paras = n => Array.from({ length: n }, (_, i) => `Paragraph ${i + 1} says 
   assert.strictEqual(result.text, markdown);
 }
 
+// A card with no allowed place stays exactly where it was, even while another
+// card in the draft moves. It used to land right after its own sentence.
+{
+  const alone = paras(5);
+  alone.splice(1, 0, card('Paragraph 3 says something worth reading here.'));
+  const markdown = ['# T', ...alone].join('\n\n');
+  const result = placeCards(markdown);
+  assert.strictEqual(result.unplaced.length, 1);
+  assert.match(result.unplaced[0].reason, /left where it was/);
+  assert.strictEqual(result.text, markdown);
+
+  const p = paras(5);
+  const stuck = card(p[2]);
+  const mover = card(p[0]);
+  const both = placeCards(['# T', p[0], mover, p[1], stuck, ...p.slice(2)].join('\n\n'));
+  assert.deepStrictEqual(both.unplaced.map(u => u.quote), [p[2]]);
+  assert.deepStrictEqual(both.moves.map(m => m.quote), [p[0]]);
+  assert(both.text.includes([p[1], stuck, p[2]].join('\n\n')), 'the stuck card kept its place');
+  assert(!both.text.includes([p[0], mover].join('\n\n')), 'the other card moved');
+}
+
 console.log('placePullquotes tests passed');
