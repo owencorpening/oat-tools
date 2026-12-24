@@ -251,7 +251,7 @@ TRANSCRIPT:
 ${s}
 >>>`}
 
-const REASONS={busy:"Claude is busy right now.",key_problem:"The checker isn't set up right.",out_of_credit:"The checker is out of credit.",unreadable_answer:"Claude's answer couldn't be read.",refused:"Claude declined to check this text.",timeout:"Claude took too long to answer."};
+const REASONS={busy:"Claude is busy right now.",key_problem:"The checker isn't set up right.",out_of_credit:"The checker is out of credit.",unreadable_answer:"The check didn't finish, please try again.",refused:"Claude declined to check this text.",timeout:"Claude took too long to answer."};
 
 go.onclick=async()=>{
   let s=clean(txt.value);const cut=s.length>MAX;if(cut)s=s.slice(0,MAX);if(!s){count();txt.focus();return}
@@ -276,8 +276,8 @@ go.onclick=async()=>{
   const notes=[];
   if(cut)notes.push(["warn",`Only the first ${fmt(MAX)} characters were checked.`]);
   for(const k of body.cut_off||[])notes.push(["warn",`${body.parts>1?`Part ${k} of ${body.parts}: `:""}Claude's answer was cut off, so a few flags may be missing.`]);
-  for(const f of body.failed||[])notes.push(["warn",`Part ${f.part} of ${body.parts} wasn't checked: ${REASONS[f.reason]||"something went wrong."} Try again.`]);
-  res={s,list,notes};filter=null;activeId=null;render();count()};
+  for(const f of body.failed||[])notes.push(["warn",`Part ${f.part} of ${body.parts} wasn't checked: ${f.reason==="unreadable_answer"?REASONS[f.reason]:(REASONS[f.reason]||"something went wrong.")+" Try again."}`]);
+  res={s,list,notes,unfinished:!!((body.failed||[]).length||(body.cut_off||[]).length)};filter=null;activeId=null;render();count()};
 stop.onclick=()=>ctl&&ctl.abort("stopped");
 
 // The checker can't help right now: hand over a ready-made prompt instead.
@@ -314,7 +314,7 @@ function render(){showView();const {s,list,notes}=res;
   $("msgs").innerHTML=notes.map(n=>`<p class="msg ${n[0]}">${esc(n[1])}</p>`).join("");
   const shown=list.filter(f=>!filter||f.name===filter);
   $("flist").innerHTML=list.length?shown.map(f=>`<li data-id="${f.id}" class="${f.id===activeId?"on":""}"><div class="fh"><sup class="n">${f.id}</sup><strong>${esc(f.name)}</strong><small>${Math.round(f.conf*100)}% sure</small></div><q>${esc(s.slice(f.start,f.end))}</q><p>${esc(f.why)}</p></li>`).join("")
-    :`<li class="empty" style="cursor:default">No fallacies found in this text.</li>`}
+    :`<li class="empty" style="cursor:default">${res.unfinished?"No fallacies found in the parts that were checked.":"No fallacies found in this text."}</li>`}
 
 function pick(id,from){activeId=id;render();
   const card=$("flist").querySelector(`li[data-id="${id}"]`),mk=view.querySelector(`sup.n[data-ids="${id}"]`);
