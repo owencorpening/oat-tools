@@ -15,7 +15,7 @@ const { parseBlocks, findSlot, checkPlacement, singleNewlineBreaks, isBlockquote
 const USAGE = `Usage: npm run place-pullquotes -- <draft.md | folder>... [--dry-run]
 
   Moves each pull quote card closer than three paragraphs to its sentence, or in
-  its sentence's section when the draft has another.
+  its sentence's section when another section has a place for it.
   --dry-run   list the moves; change nothing`;
 
 const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'" };
