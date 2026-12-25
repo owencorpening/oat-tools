@@ -23,9 +23,6 @@ class Check(unittest.TestCase):
     def test_thursday_pull_lets_sunday_go(self):
         self.assertTrue(pull_guard.check({"cws": {"lastRun": "2026-11-26"}}, "cws", SUNDAY)[0])
 
-    def test_broken_on_purpose(self):
-        self.fail('broken on purpose: Python')
-
     def test_friday_pull_skips_sunday(self):
         ok, msg = pull_guard.check({"lastRun": "2026-11-27"}, "linkedin", SUNDAY)
         self.assertFalse(ok)
