@@ -17,6 +17,7 @@ const NOT_TESTS = {
   'extensions/image-staging/test-data/teardown-test.sh': 'clears up a manual test',
   'stats-scraper/tests/__init__.py': 'empty; makes the folder a package',
   'tools/d1/worker/testFakeD1.js': 'a stand-in database the worker tests load',
+  'tools/secret-scan/test/scratch_home.py': 'a made-up home folder the check tests load',
 };
 
 const CODE = /\.(js|mjs|cjs|ts|tsx|jsx|py|sh|bash|bats)$/;
