@@ -72,22 +72,26 @@ EOF
 # just before reverting: Claude takes minutes, and a flake can go green
 # meanwhile (2026-11-28: Draftsman's extension job hung once, its re-run
 # passed, and the fixer reverted two good commits anyway).
+# `gh api` prints an error message on stdout, where the answer goes, so each
+# read counts only if the call worked. If one didn't, nobody knows whether the
+# workflow has passed: say that, and don't revert on a guess.
 passed_since() {
-  local now later
-  now=$(gh api "repos/$REPO/actions/runs/$RUN_ID" -q '.status + " " + (.conclusion // "")' 2>/dev/null || true)
-  if [ "$now" = "completed success" ]; then echo "a re-run of the failed run passed"; return 0; fi
+  local now later unknown="GitHub wouldn't say whether the workflow has passed since"
+  now=$(gh api "repos/$REPO/actions/runs/$RUN_ID" -q '.status + " " + (.conclusion // "")' 2>/dev/null) || { echo "$unknown"; return 0; }
+  if [ "$now" = "completed success" ]; then echo "a re-run of the failed run passed before the fixer acted, so the failure didn't hold"; return 0; fi
   later=$(gh api -X GET "repos/$REPO/actions/workflows/$WF_ID/runs" -f branch="$BRANCH" -f status=success -F per_page=20 \
-    -q "[.workflow_runs[] | select(.id > $RUN_ID) | .id][0] // empty" 2>/dev/null || true)
-  if [ -n "$later" ]; then echo "a later run ($later) passed"; return 0; fi
+    -q "[.workflow_runs[] | select(.id > $RUN_ID) | .id][0] // empty" 2>/dev/null) || { echo "$unknown"; return 0; }
+  if [ -n "$later" ]; then echo "a later run ($later) passed before the fixer acted, so the failure didn't hold"; return 0; fi
   return 1
 }
 
-# Nothing reverted, because the workflow has passed since: say so in the issue.
-skip_revert() { # why-it-would-have-reverted, what-passed
+# Nothing reverted, because the workflow has passed since, or that couldn't be
+# read: say so in the issue.
+skip_revert() { # why-it-would-have-reverted, passed_since's answer
   git reset -q --hard "$TIP"; git clean -qfd
   issue "CI failure: $WF_NAME" "$(body_common)
 
-**Not reverted:** $2 before the fixer acted, so the failure didn't hold. Nothing was changed.
+**Not reverted:** $2. Nothing was changed.
 (It would have reverted $(short "${offending[@]}"): $1)
 
 **Claude's summary:** $(r .summary)"

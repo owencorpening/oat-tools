@@ -38,7 +38,10 @@ verified fix. Either way, open an issue saying what happened.
      **diagnose**. For a repo that has just started testing on an OS: the
      fixer reports those failures but never fixes or reverts them. Set it
      with `gh variable set CI_FIXER_REPORT_ONLY_OS -R OWNER/REPO -b windows,macos`;
-     delete it to let the fixer act on them.
+     delete it to let the fixer act on them. Only `windows`, `macos`, `linux`
+     and `ubuntu` count (GitHub's own Linux runners are labelled `ubuntu`);
+     any other word is ignored, with a note. If the variable can't be read,
+     there's no list, and the triage says so.
 2. **Claude Code** runs on the runner with only the Claude token: no GitHub
    token and no push credentials. In fix mode it reproduces the failure, makes
    the smallest fix, re-runs the failing commands until they pass and writes
@@ -57,8 +60,8 @@ verified fix. Either way, open an issue saying what happened.
      `cannot_fix` reverted riffkit's PR #21 as 1448d17);
    - otherwise the offending commits are reverted in one commit
      (`CI-fixer: revert`) and pushed, unless the workflow has passed since
-     (a re-run of the failed run, or a later run): then nothing is reverted
-     and the issue says so;
+     (a re-run of the failed run, or a later run) or GitHub won't say whether
+     it has: then nothing is reverted and the issue says so;
    - then it re-runs the workflow (`workflow_dispatch`) or requests a Pages
      build, because pushes made with the workflow token don't start CI;
    - and opens an issue labelled `ci-fixer` (or comments on the open one with
@@ -87,6 +90,10 @@ Workflows should have a `workflow_dispatch:` trigger, so the fixer can re-run
 them to confirm a fix.
 
 ## Testing
+
+`npm test -- tools/ci-fixer` runs both scripts against made-up runs in a
+temporary folder, with stand-ins for `gh`, `curl` and `sleep`: nothing
+contacts GitHub. The rest of this section is for trying them by hand.
 
 Triage against an old run:
 

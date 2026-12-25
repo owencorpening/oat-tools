@@ -23,6 +23,16 @@ mkdir -p "$CTX"
 out() { echo "$1=$2"; [ -n "${GITHUB_OUTPUT:-}" ] && echo "$1=$2" >>"$GITHUB_OUTPUT"; return 0; }
 note() { printf '%s\n' "$*" >>"$CTX/triage.md"; }
 : >"$CTX/triage.md"
+# A read that may fail. `gh api` prints GitHub's error message on stdout, the
+# same place as an answer, so `$(gh api ... || true)` takes the message for the
+# value (oat-content#177). This prints the answer only if the call worked;
+# otherwise nothing, with gh's own words in $CTX/read.err.
+read_api() {
+  local answer
+  answer=$(gh api "$@" 2>"$CTX/read.err") || return 1
+  printf '%s\n' "$answer"
+}
+read_error() { head -c 200 "$CTX/read.err" | tr '\n' ' ' | sed 's/ *$//'; }
 
 gh api "repos/$REPO/actions/runs/$RUN_ID" >"$CTX/run.json"
 j() { jq -r "$1" "$CTX/run.json"; }
@@ -35,7 +45,8 @@ note "Workflow: $WF_NAME ($WF_PATH), branch $BRANCH, commit $SHA"
 
 # Watched branch: the Pages source branch for a Pages build, else the default.
 if [[ "$WF_PATH" == dynamic/pages/* ]]; then
-  WATCHED=$(gh api "repos/$REPO/pages" -q '.source.branch' 2>/dev/null || true)
+  WATCHED=$(read_api "repos/$REPO/pages" -q '.source.branch') ||
+    note "Couldn't read the Pages source branch ($(read_error)), so there's no watched branch to compare with."
   out kind pages
 else
   WATCHED=$(gh api "repos/$REPO" -q .default_branch)
@@ -56,7 +67,7 @@ CREATED=$(j .created_at)
 LATER=$(gh api -X GET "repos/$REPO/actions/workflows/$WF_ID/runs" -f branch="$BRANCH" -f status=success \
   -f created=">=$CREATED" -F per_page=20 -q "[.workflow_runs[] | select(.id > $RUN_ID) | .id][0] // empty")
 # A re-run of this same run (same id, a later attempt) that passed counts too.
-if [ -z "$LATER" ] && [ "$(gh api "repos/$REPO/actions/runs/$RUN_ID" -q '.status + " " + (.conclusion // "")' 2>/dev/null || true)" = "completed success" ]; then
+if [ -z "$LATER" ] && [ "$(read_api "repos/$REPO/actions/runs/$RUN_ID" -q '.status + " " + (.conclusion // "")' || true)" = "completed success" ]; then
   LATER="$RUN_ID, re-run"
 fi
 if [ -z "${TRIAGE_IGNORE_LATER:-}" ] && [ -n "$LATER" ]; then
@@ -122,9 +133,28 @@ fi
 # that has just started testing on an OS, until its failures there are
 # understood. If every failed job that ran is on one of them, diagnose only:
 # never fix or revert. A failure on any other OS gets the usual treatment.
-# In the workflow it comes from the vars context; run locally, from the API.
-HOLD_OS=${CI_FIXER_REPORT_ONLY_OS:-$(gh api "repos/$REPO/actions/variables/CI_FIXER_REPORT_ONLY_OS" -q .value 2>/dev/null || true)}
-HOLD_OS=$(printf '%s' "$HOLD_OS" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9,' ',' | sed 's/^,*//; s/,*$//')
+# In the workflow it comes from the vars context, where an empty value means
+# the repo has no such variable: don't ask the API then, which refuses the
+# workflow's token (403). Run locally, it's read from the API: a 404 means no
+# such variable, and any other failure is "no list" too, but said out loud.
+HELD_RAW=${CI_FIXER_REPORT_ONLY_OS:-}
+if [ -z "${CI_FIXER_REPORT_ONLY_OS+set}" ]; then
+  if ! HELD_RAW=$(read_api "repos/$REPO/actions/variables/CI_FIXER_REPORT_ONLY_OS" -q .value); then
+    HELD_RAW=""
+    grep -q 'HTTP 404' "$CTX/read.err" ||
+      note "Couldn't read the CI_FIXER_REPORT_ONLY_OS variable ($(read_error)), so no OS is treated as report-only."
+  fi
+fi
+# Only known names count, so a stray word can't match a job by accident.
+HOLD_OS="" UNKNOWN_OS=""
+for os in $(printf '%s' "$HELD_RAW" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' ' '); do
+  case "$os" in
+    windows|macos|linux|ubuntu) HOLD_OS+="${HOLD_OS:+,}$os" ;;
+    *) UNKNOWN_OS+="${UNKNOWN_OS:+, }$os" ;;
+  esac
+done
+[ -z "$UNKNOWN_OS" ] ||
+  note "Ignored in the CI_FIXER_REPORT_ONLY_OS variable, not an OS name (windows, macos, linux, ubuntu): ${UNKNOWN_OS:0:200}"
 if [ -n "$HOLD_OS" ]; then
   # A job's OS, from its runner labels (windows-latest, macos-14...) or, failing that, its name.
   ON_HELD="((([.labels[]?] + [.name]) | map(ascii_downcase) | join(\" \")) as \$t | (\"$HOLD_OS\" | split(\",\") | any(. as \$o | \$t | test(\$o))))"
