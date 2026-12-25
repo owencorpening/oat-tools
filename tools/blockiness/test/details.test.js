@@ -31,3 +31,4 @@ const open = parseBlocks([words(10), '<details>', words(400)].join('\n\n'));
 assert.deepStrictEqual(open.map((b) => b.type), ['text', 'details']);
 
 console.log('blockiness details tests passed');
+require('assert').strictEqual(1, 2, 'broken on purpose: JavaScript');
