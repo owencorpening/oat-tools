@@ -7,14 +7,15 @@ can't create new ones). Uses the table-tools service account (Sheets +
 Drive scopes already granted) rather than the oat-promote-tables
 Worker, since the Worker unconditionally makes sheets public — wrong
 for this data.
+
+Exit status: 0 written, 2 not (or not completely) written.
 """
 import re
 import sys
 from pathlib import Path
 
-import requests
-from google.oauth2 import service_account
-import google.auth.transport.requests
+from inventory import InventoryError, read_inventory
+from sheets_api import Sheet, SheetError
 
 INVENTORY = Path.home() / "dev/oat-standards/credentials-inventory.md"
 SA_FILE = Path.home() / "dev/oat-tools/credentials/service-account.json"
@@ -25,68 +26,32 @@ WHITE = {"red": 1, "green": 1, "blue": 1}
 ROW_TINT = {"red": 0.9412, "green": 0.9686, "blue": 0.9725}
 
 
-def get_token():
-    creds = service_account.Credentials.from_service_account_file(
-        str(SA_FILE),
-        scopes=[
-            "https://www.googleapis.com/auth/spreadsheets",
-            "https://www.googleapis.com/auth/drive",
-        ],
-    )
-    creds.refresh(google.auth.transport.requests.Request())
-    return creds.token
-
-
-def parse_table(text):
-    rows = []
-    in_table = False
-    for line in text.splitlines():
-        if line.startswith("|------"):
-            in_table = True
-            continue
-        if in_table:
-            if not line.startswith("|"):
-                break
-            cells = [c.strip() for c in line.strip("|").split("|")]
-            rows.append(cells)
-    header = ["Name", "Provider", "Location", "Issued", "Expiry",
-              "Rotation policy", "Last rotated"]
-    return [header] + rows
+HEADER = ["Name", "Provider", "Location", "Issued", "Expiry",
+          "Rotation policy", "Last rotated"]
+SCOPES = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
 
 
 def strip_markdown(cell):
     return re.sub(r"[`*]", "", cell)
 
 
-def main():
-    token = get_token()
-    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-
-    values = [[strip_markdown(c) for c in row] for row in parse_table(INVENTORY.read_text())]
+def populate():
+    # Read before anything is sent, so a table that can't be read changes nothing.
+    values = [HEADER] + [[strip_markdown(c) for c in cells] for _, cells in read_inventory(INVENTORY)]
     num_rows = len(values)
-    num_cols = len(values[0])
+    num_cols = len(HEADER)
+    end_col = chr(ord("A") + num_cols - 1)
 
     # Use the existing sheet (Owen created + shared it with the service
-    # account as Editor) — fetch its first tab's sheetId for styling calls
-    spreadsheet_id = SPREADSHEET_ID
-    r = requests.get(
-        f"https://sheets.googleapis.com/v4/spreadsheets/{spreadsheet_id}",
-        headers=headers,
-    )
-    r.raise_for_status()
-    sheet_id = r.json()["sheets"][0]["properties"]["sheetId"]
-    sheet_title = r.json()["sheets"][0]["properties"]["title"]
+    # account as Editor); its first tab is the one to fill
+    sheet = Sheet(SPREADSHEET_ID, SA_FILE, SCOPES)
+    title, sheet_id = next(iter(sheet.tabs().items()))
+    tab = "'" + title.replace("'", "''") + "'"
 
-    # Write values
-    end_col = chr(ord("A") + num_cols - 1)
-    a1_range = f"{sheet_title}!A1:{end_col}{num_rows}"
-    r = requests.put(
-        f"https://sheets.googleapis.com/v4/spreadsheets/{spreadsheet_id}/values/{a1_range}",
-        headers=headers,
-        params={"valueInputOption": "RAW"},
-        json={"range": a1_range, "majorDimension": "ROWS", "values": values},
-    )
-    r.raise_for_status()
+    a1_range = f"{tab}!A1:{end_col}{num_rows}"
+    sheet.call("PUT", f"/values/{sheet.quote(a1_range)}",
+               params={"valueInputOption": "RAW"},
+               json={"range": a1_range, "majorDimension": "ROWS", "values": values})
 
     # Style: bold header, frozen row, alternating tint, autosize columns
     requests_body = [
@@ -113,16 +78,24 @@ def main():
                 "cell": {"userEnteredFormat": {"backgroundColor": ROW_TINT}},
                 "fields": "userEnteredFormat.backgroundColor",
             }})
-    r = requests.post(
-        f"https://sheets.googleapis.com/v4/spreadsheets/{spreadsheet_id}:batchUpdate",
-        headers=headers,
-        json={"requests": requests_body},
-    )
-    r.raise_for_status()
+    sheet.call("POST", ":batchUpdate", json={"requests": requests_body})
 
-    url = f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit"
-    print(f"Populated: {url}")
+    # A credential taken out of the inventory leaves its old row at the bottom.
+    below = f"{tab}!A{num_rows + 1}:{end_col}"
+    left = sum(any(row) for row in sheet.call("GET", f"/values/{sheet.quote(below)}").get("values", []))
+    print(f"Populated {num_rows - 1} rows: https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit")
+    if left:
+        raise SheetError(f"{left} old row(s) are still in the Sheet from row {num_rows + 1} down. Delete them by hand")
+
+
+def main():
+    try:
+        populate()
+    except (InventoryError, SheetError) as e:
+        print(f"Credentials to Sheet: NOT FINISHED: {e}", file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
