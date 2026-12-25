@@ -12,7 +12,7 @@
   ],
   "main": "./extension.js",
   "scripts": {
-    "test": "node test/parseTables.test.js && node test/tableImageWidth.test.js && node test/screenshotScale.test.js && node test/repairFigures.test.js && node test/parseBlockquotes.test.js && node test/pullquotePlacement.test.js"
+    "test": "node ../../tools/run-tests/run-tests.js ."
   },
   "contributes": {
     "commands": [
