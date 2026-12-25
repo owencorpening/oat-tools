@@ -15,15 +15,19 @@ const os = require('os');
  * This test demonstrates the pattern for integration testing across OAT extensions.
  * It:
  * - Creates a fixture repo with valid markdown structure
- * - Stages a test image to ~/Downloads
+ * - Stages a test image to Downloads in a temporary home folder
  * - Simulates the VSCode editor and placement workflow
  * - Verifies all placement metadata is correctly saved
- * - Cleans up all external state (Downloads folder)
+ * - Cleans up the temporary home folder
  */
 
 // Test fixtures
 const fixturesDir = path.join(__dirname, 'fixtures', 'test-repo');
 const testMarkdownPath = path.join(fixturesDir, 'substack-ideas', 'test-series', 'test-draft.md');
+// A home folder of its own: never the real ~/Downloads.
+process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'oat-home-'));
+fs.mkdirSync(path.join(process.env.HOME, 'Downloads'));
+process.on('exit', () => fs.rmSync(process.env.HOME, { recursive: true, force: true }));
 const testImagePath = path.join(os.homedir(), 'Downloads', 'integration-test-image.png');
 
 // Ensure fixtures exist

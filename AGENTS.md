@@ -36,6 +36,7 @@ The extension helps select, browse, stage, and inject images into Markdown artic
 - Keep extension commands explicit and discoverable.
 - Separate UI logic, filesystem logic, D1/Worker API calls, and Markdown generation.
 - Add or update tests/scripts when behavior changes.
+- Run `npm test` before you open a pull request: it runs every test, JavaScript and Python (`tools/run-tests/README.md`).
 - Prefer clear names over clever abstractions.
 - Before finishing, summarize changed files and any manual verification steps.
 

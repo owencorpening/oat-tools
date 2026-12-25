@@ -15,6 +15,7 @@ scripts.
 | `pullquotes/add-pullquotes.js` | Picks verbatim pull quotes for a draft or a folder of drafts, renders the cards into oat-assets and places them. See `pullquotes/README.md`. |
 | `brand-kit/` | Builds a product's brand kit (icon, wordmark, banners, 3D hero, platform exports, motion loops) from its entry in `products.py`. See `brand-kit/README.md`. |
 | `site/build-site.js` | Builds the public OAT site from published, tagged articles in oat-content, behind the publish gate. See `site/README.md`. |
+| `run-tests/run-tests.js` | `npm test`: finds and runs every test in the repo. See `run-tests/README.md`. |
 | `image-pipeline/` | Owen's watcher and `file-images`: files CreditLine captures from `~/Downloads/CreditLine` into the oat-assets inbox, then into each draft's folder. See `image-pipeline/README.md`. |
 
 Blockquote/pullquote rendering moved to the `table-tools` VS Code extension

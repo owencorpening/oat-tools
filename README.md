@@ -256,8 +256,11 @@ npx wrangler deploy
 npm test
 ```
 
-The current automated test coverage is focused on markdown table parsing. VS Code,
-Google API, screenshot, and Git workflows should be smoke-tested manually.
+This finds and runs every JavaScript and Python test in the repo, the same as the
+`Tests` check on pull requests. Run part of it with a folder:
+`npm test -- stats-scraper`. See `tools/run-tests/README.md`.
+
+VS Code, Google API, screenshot, and Git workflows should be smoke-tested manually.
 
 ---
 
