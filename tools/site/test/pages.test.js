@@ -158,6 +158,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     assert.ok(grid.includes('<link rel="stylesheet" href="../../style.css'), 'support page finds the stylesheet');
     const privacy = read(out, 'tools/search-grid/privacy/index.html');
     assert.ok(privacy.includes('collects no personal information'));
+    assert.ok(privacy.includes('The list of channels you hid') && !privacy.includes('two settings'), 'privacy page covers what 1.4.0 stores');
     assert.ok(privacy.includes('<link rel="canonical" href="https://owencorpening.github.io/oat-web/tools/search-grid/privacy/">'));
     assert.ok(read(out, 'about/index.html').includes('href="../tools/search-grid/"'), 'About links the extension page');
 
