@@ -20,7 +20,7 @@ for every option.
     npm run place-pullquotes -- <draft.md | folder>... [--dry-run]
 
 Moves each card that sits fewer than three paragraphs from its sentence, or in
-its sentence's section when the draft has another, to a place the rule allows. Only the card moves; no words change. Cards that already meet the
+its sentence's section when another section has room for it, to a place the rule allows. Only the card moves; no words change. Cards that already meet the
 rule stay where they are.
 
 - Never into the header (title, cover, tagline lines and the rule under them), directly after a rule, or into the end matter (which starts at the rule above it).

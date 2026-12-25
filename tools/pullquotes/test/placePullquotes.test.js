@@ -69,4 +69,26 @@ const paras = n => Array.from({ length: n }, (_, i) => `Paragraph ${i + 1} says 
   assert(!both.text.includes([p[0], mover].join('\n\n')), 'the other card moved');
 }
 
+// The only other section has no allowed place, so the card goes in its
+// sentence's own section and a second run leaves it there (#175).
+{
+  const p = paras(9);
+  const quoteCard = card(p[1]);
+  const draftOf = (...end) => ['# T', p[0], p[1], quoteCard, ...p.slice(2, 8), '---', ...end].join('\n\n');
+  const first = placeCards(draftOf('## Two', 'One line about the table below it.', '| a | b |\n|---|---|\n| 1 | 2 |'));
+  assert.strictEqual(first.moves.length, 1);
+  assert.strictEqual(first.moves[0].sameSection, true);
+  const second = placeCards(first.text);
+  assert.deepStrictEqual([second.moves, second.unplaced], [[], []]);
+  assert.strictEqual(second.text, first.text);
+
+  // The same card is still moved when the other section can take it.
+  const roomy = first.text.replace('| a | b |\n|---|---|\n| 1 | 2 |', ['Room one here for a card.', 'Room two here for a card.', 'Room three here for a card.'].join('\n\n'));
+  assert.notStrictEqual(roomy, first.text);
+  const moved = placeCards(roomy);
+  assert.strictEqual(moved.moves.length, 1);
+  assert.strictEqual(moved.moves[0].sameSection, false);
+  assert.strictEqual(placeCards(moved.text).text, moved.text);
+}
+
 console.log('placePullquotes tests passed');

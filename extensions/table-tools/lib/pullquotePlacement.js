@@ -305,9 +305,11 @@ function checkPlacement(lines, cardLine, sourceLine, options = {}) {
   if (c < s && sectionsAhead(blocks, c, s) > MAX_SECTIONS_AHEAD) {
     return { ok: false, between, sameSection, problem: 'more than one section before its line' };
   }
-  // In the sentence's own section only when the draft's body has no other.
-  const sections = new Set(blocks.filter(b => isParagraph(b) && !b.header && !b.endMatter).map(b => b.section));
-  return { ok: between >= minBetween && (!sameSection || sections.size < 2), between, sameSection };
+  if (between < minBetween || !sameSection) return { ok: between >= minBetween, between, sameSection };
+  // In the sentence's own section only when findSlot, which prefers any allowed
+  // place outside it, has none there once this card is lifted out.
+  const slot = findSlot(lines, sourceLine, { ...options, blocks: without });
+  return { ok: !slot || slot.sameSection, between, sameSection };
 }
 
 // Long prose paragraphs separated by a single newline render as one
