@@ -250,7 +250,7 @@ const FREE_TOOLS = [
   // (static/tools/fallacy-detector/); its checks run on a Cloudflare Worker
   // (fallacy-detector repo, worker/).
   { name: 'Fallacy Detector', short: 'Fallacy Detector', href: 'tools/fallacy-detector/', local: true, icon: 'brand/fallacy-detector-icon.png',
-    note: 'Free, in your browser · Paste a transcript or captions, and Claude flags the logical fallacies in it. No account needed.' }
+    note: 'Free, in your browser · Paste a transcript or open a caption file, and Claude flags the logical fallacies in it. No account needed.' }
 ];
 function toolsList(rootPrefix, thumbs) {
   const items = FREE_TOOLS.map((t) => {
