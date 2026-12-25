@@ -146,10 +146,14 @@ def icon_svg(key, mode='light', inset=0.0):
 
 
 def maskable(key):
-    """Android/PWA maskable icon: full-bleed lip colour, tile inside the 80% safe zone."""
+    """Android/PWA maskable icon: full-bleed lip colour, tile inside the 80% safe zone.
+    A circular crop at the edge of that zone still trims the tile's corners at the
+    default 0.7; a product's maskable_scale of 0.61 or less keeps the whole tile in."""
     p = PRODUCTS[key]
+    k = p.get('maskable_scale', 0.7)
+    o = 64 * (1 - k)
     body = (f'<rect width="128" height="128" fill="{p["lip"]}"/>'
-            f'<g transform="translate(19.2 19.2) scale(0.7)">{gen.icon_body(p, "light")}</g>')
+            f'<g transform="translate({o:.4g} {o:.4g}) scale({k:g})">{gen.icon_body(p, "light")}</g>')
     return svg_doc(128, 128, body, p['name'])
 
 
@@ -314,6 +318,12 @@ MOTION = [
 ]
 
 
+def has_motion(key):
+    """A product with motion=False ships without the loops, so its notes, matrix
+    and licence don't mention them. Don't run motion.py for it."""
+    return PRODUCTS[key].get('motion', True)
+
+
 def matrix(key):
     p = PRODUCTS[key]
     rows = plan(key)
@@ -321,7 +331,7 @@ def matrix(key):
          f'Platforms: {WHY[key]}', '',
          '## Source Files (master/)',
          '| File | Dimensions | Notes | Status |', '|---|---|---|---|',
-         f'| {key}-hero.svg / -dark.svg | 512×512 vector; PNG 512, 1024 | 3D hero: banners, cards, motion | DONE |',
+         f'| {key}-hero.svg / -dark.svg | 512×512 vector; PNG 512, 1024 | 3D hero: banners, cards' + (', motion' if has_motion(key) else '') + ' | DONE |',
          f'| {key}-icon.svg / -dark.svg | 128×128 vector | Flat tile: every icon export | DONE |',
          f'| {key}-wordmark.svg / -dark.svg | 128 high, vector | Icon + name' +
          (' + AN OAT TOOL' if p['endorsed'] else '') + ' | DONE |', '']
@@ -347,17 +357,19 @@ def matrix(key):
                 size = f'{w}×{h}'
             L.append(f'| {use} | {size} | {ext} | exports/{fname} | DONE |')
         L.append('')
-    L += ['## Motion (motion/)', '| Variant | Still | Loop | Status |', '|---|---|---|---|']
-    for v, desc in MOTION:
-        L.append(f'| {v} | motion/{key}-{v}.png (1536×1024) | motion/{key}-{v}.mp4 (1536×1024, H.264, 24 fps, no audio) | DONE |')
-    L.append('')
+    if has_motion(key):
+        L += ['## Motion (motion/)', '| Variant | Still | Loop | Status |', '|---|---|---|---|']
+        for v, desc in MOTION:
+            L.append(f'| {v} | motion/{key}-{v}.png (1536×1024) | motion/{key}-{v}.mp4 (1536×1024, H.264, 24 fps, no audio) | DONE |')
+        L.append('')
     if key in LATER:
         L += ['## Not made yet (platform not shipped)', '| Use | Size | Format | When | Status |', '|---|---|---|---|---|']
         for use, size, fmt, when in LATER[key]:
             L.append(f'| {use} | {size} | {fmt} | {when} | LATER |')
         L.append('')
     L += [f'## Total exports required: {len(rows)}', f'## Total exports complete: {len(rows)}',
-          '## Source files captured: 3 of 3', f'## Motion: {len(MOTION)} of {len(MOTION)}',
+          '## Source files captured: 3 of 3',
+          f'## Motion: {len(MOTION)} of {len(MOTION)}' if has_motion(key) else '## Motion: none, by choice',
           f'## Export script: {key}-export.sh', f'## Completed: {TODAY}', '']
     return '\n'.join(L)
 
@@ -370,6 +382,21 @@ def notes(key):
             'Standalone product: no OAT badge, tagline or OAT repo names anywhere. '
             'This kit stays out of public repos.')
     mot = '\n'.join(f'motion/{key}-{v}.png / .mp4  — {d}' for v, d in MOTION)
+    motion = f"""MOTION
+------
+{mot}
+All 1536×1024 (the cornerstone's night size), H.264, yuv420p, 24 fps, no audio, faststart.
+Every loop is seamless: rain and snow move a whole number of screen heights per loop, lights
+and glows run on whole cycles.
+On a web page: <video autoplay muted loop playsinline poster="{key}-calm.png" src="{key}-calm.mp4"></video>
+
+""" if has_motion(key) else ''
+    motion_dir = ('motion/     short loops of the hero, each a still (.png) and a seamless loop (.mp4)\n'
+                  if has_motion(key) else '')
+    motion_cmd = (f'    python3 motion.py BRANDDIR BRANDDIR {key}   motion/ (needs numpy, scipy, Pillow, ffmpeg)\n'
+                  if has_motion(key) else '')
+    # What has to be set first, for a product that lists it (a new kit's date, a private entry).
+    setup = ''.join(f'    {line}\n' for line in p.get('build_setup', []))
     return f"""{p['name']} — Brand Asset Notes
 {'=' * (len(p['name']) + 22)}
 
@@ -384,23 +411,14 @@ master/     the three sources everything else is made from
               {key}-wordmark(.svg, -dark.svg)             icon + name{' + AN OAT TOOL' if p['endorsed'] else ''}
 exports/    one file per platform use (see resolution-matrix.md); exports/svg/ holds the vector
             source of each, so {key}-export.sh can rebuild the PNG/ICO files on its own
-motion/     short loops of the hero, each a still (.png) and a seamless loop (.mp4)
-icon/ wordmark/ banner/ icon-hero/{' chrome-web-store/' if p.get('store') == 'cws' else ''}
+{motion_dir}icon/ wordmark/ banner/ icon-hero/{' chrome-web-store/' if p.get('store') == 'cws' else ''}
             the earlier kit, unchanged; paths already in use keep working
 
 PLATFORMS
 ---------
 {WHY[key]}
 
-MOTION
-------
-{mot}
-All 1536×1024 (the cornerstone's night size), H.264, yuv420p, 24 fps, no audio, faststart.
-Every loop is seamless: rain and snow move a whole number of screen heights per loop, lights
-and glows run on whole cycles.
-On a web page: <video autoplay muted loop playsinline poster="{key}-calm.png" src="{key}-calm.mp4"></video>
-
-COLOUR
+{motion}COLOUR
 ------
 {sw}
 
@@ -413,11 +431,10 @@ RULES
 HOW IT WAS MADE
 ---------------
 Drawn in code by the {'OAT brand-kit generator' if p['endorsed'] else 'brand-kit generator'}:
-    python3 gen.py    BRANDDIR {key}       icon/, wordmark/, banner/, brand sheet
+{setup}    python3 gen.py    BRANDDIR {key}       icon/, wordmark/, banner/, brand sheet
     python3 heroes.py BRANDDIR {key}       icon-hero/ (3D hero)
     python3 assets.py BRANDDIR BRANDDIR {key}   master/, exports/, notes, matrix, script, licence
-    python3 motion.py BRANDDIR BRANDDIR {key}   motion/ (needs numpy, scipy, Pillow, ffmpeg)
-Lettering is Source Serif 4 SemiBold and Inter, converted to outlines.
+{motion_cmd}Lettering is Source Serif 4 SemiBold and Inter, converted to outlines.
 Made {TODAY}.
 """ + (f"\n{p['notes_extra']}\n" if p.get('notes_extra') else '')
 
@@ -488,9 +505,10 @@ def licence(key):
             "All rights reserved.\n\n")
     return (head +
             "Lettering is Source Serif 4 and Inter (SIL Open Font License 1.1),\n"
-            "converted to outlines; no font files are included or needed.\n"
-            "Motion loops are rendered from the same vector art; no stock footage,\n"
-            "photos or generated images are used in them.\n" +
+            "converted to outlines; no font files are included or needed.\n" +
+            ("Motion loops are rendered from the same vector art; no stock footage,\n"
+             "photos or generated images are used in them.\n" if has_motion(key) else
+             "Everything is drawn in code; no stock photos or generated images are used.\n") +
             ("Rules for use: Owen's Applied Thinking brand guidelines.\n"
              if PRODUCTS[key]['endorsed'] else
              "Standalone product: keep this kit out of public repositories.\n"))
