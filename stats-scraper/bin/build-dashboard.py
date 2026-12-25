@@ -2709,10 +2709,24 @@ if(vx.empty){
   const box2=document.createElement('div');
   const kv=document.createElement('div'); kv.className='kv';
   const runs=n=>n===1?'Analyze run':'Analyze runs';
+  // Both kinds of refusal, when the Worker reports them. On the day it began
+  // to, some earlier refusals have no kind; they're said to be missing one.
+  const kinds=(all,rate,cap)=>{ if(rate==null||cap==null||!all) return '';
+    const none=all-rate-cap;
+    return ` <span class="wmuted">(${fmt(rate)} by visitor limits, ${fmt(cap)} by spending caps${none>0?`, ${fmt(none)} not recorded`:''})</span>`; };
+  const fromRows=w.weekSource!=='history', about=fromRows?' <span class="wmuted">(approx.)</span>':'';
+  const visitors=n=>n===1?'visitor':'visitors';
+  const visToday=w.todayVisitors==null?'<span class="wmuted">not reported by this version of the Worker</span>'
+    :`<b>${fmt(w.todayVisitors)}</b> ${visitors(w.todayVisitors)}`;
+  const visWeek=w.weekVisitors==null?'<span class="wmuted">not recorded yet</span>'
+    :`<b>${fmt(w.weekVisitors)}</b>${about} <span class="wmuted">(added up day by day${fromRows&&w.weekVisitorsDays<7?`; ${w.weekVisitorsDays} of 7 days recorded`:''})</span>`;
   const rows=[['Runs today',`<b>${fmt(w.todayRuns)}</b> ${runs(w.todayRuns)}`],
     ['Runs this month',`<b>${fmt(w.monthRuns)}</b> ${runs(w.monthRuns)}`],
     ['Runs since tracking began',`<b>${fmt(w.totalRuns)}</b> ${runs(w.totalRuns)} <span class="wmuted">(first pull ${fmtDate(w.first.slice(0,10))})</span>`],
-    ['Turned away',`<b>${fmt(w.todayAway)}</b> requests today · <b>${fmt(w.weekAway)}</b> last 7 days <span class="wmuted">(visitor limits and caps together)</span>`]];
+    ['Visitors today',visToday],
+    ['Visitors, last 7 days',visWeek],
+    ['Turned away today',`<b>${fmt(w.todayAway)}</b>${kinds(w.todayAway,w.todayRateLimited,w.todayCapRefused)}`],
+    ['Turned away, last 7 days',`<b>${fmt(w.weekAway)}</b>${about}${kinds(w.weekAway,w.weekRateLimited,w.weekCapRefused)}`]];
   if(w.capHitDays && w.capHitDays.length) rows.push(['Daily cap hit',w.capHitDays.map(fmtDate).join(', ')]);
   kv.innerHTML=rows.map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
   kv.style.marginTop='0';
@@ -2741,7 +2755,7 @@ if(vx.empty){
     second:`<b>${usd(w.monthSpent)}</b> of ${usd(w.monthCap)} this month · today <b>${usd(w.todaySpent)}</b>`,
     meter:{pct:w.monthCap?(w.monthSpent||0)/w.monthCap*100:0,level:worst},warn:fdWarn});
   const c=card({id:'fallacy',name,color:C.fd,meta:meta+` · ${w.rows} pull${w.rows===1?'':'s'}`,updated:upd,pre,tileDefs:[],
-    head:[box],extra:box2,top:null,after:post[0],hint:'runs, turned away, PyPI, demo page, spend note'});
+    head:[box],extra:box2,top:null,after:post[0],hint:'runs, visitors, turned away, PyPI, demo page, spend note'});
   grid.appendChild(c);
 })();
 

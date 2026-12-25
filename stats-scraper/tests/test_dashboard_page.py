@@ -294,6 +294,7 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual(data["vscode"]["marketplaceInstalls"], 1)
         fd = data["fallacy"]
         self.assertEqual((fd["worker"]["weekRuns"], fd["worker"]["monthRuns"]), (6, 6))
+        self.assertIsNone(fd["worker"]["todayVisitors"], "not reported, so not 0")
         self.assertEqual(fd["workerStatus"]["state"], "error")
         self.assertEqual(fd["workerStatus"]["since"], "2026-12-04T02:05:00Z")
         self.assertTrue(fd["pypi"]["noData"])
