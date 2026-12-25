@@ -124,9 +124,12 @@ function assertRule(lines, sourceLine, slot) {
   assertRule(lines, lineOf(lines, 5), slot);
   assert.strictEqual(slot.sameSection, false);
 
-  const withCard = draft(['# Title', 1, 2, 3, 4, CARD, 5, 6, 7, 8, '---', 9, 10]);
+  const withCard = draft(['# Title', 1, 2, 3, 4, CARD, 5, 6, 7, 8, '---', 9, 10, 11]);
   const card = withCard.findIndex(l => l.includes('oat-pullquote'));
-  assert.strictEqual(checkPlacement(withCard, card, lineOf(withCard, 8)).ok, false, 'same section fails when another exists');
+  assert.strictEqual(checkPlacement(withCard, card, lineOf(withCard, 8)).ok, false, 'same section fails when another has a place');
+  // Two paragraphs after the rule are too few: nowhere outside, so it may stay (#175).
+  const noRoom = draft(['# Title', 1, 2, 3, 4, CARD, 5, 6, 7, 8, '---', 9, 10]);
+  assert.strictEqual(checkPlacement(noRoom, card, lineOf(noRoom, 8)).ok, true);
   assert.strictEqual(checkPlacement(withCard, card, lineOf(withCard, 9)).ok, true);
 }
 
