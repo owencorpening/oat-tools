@@ -61,6 +61,8 @@ Location: `extensions/table-tools/`
 Commands:
 
 - `OAT Tables: Promote All Tables in Document`
+- `OAT Tables: Extract Tables to CSV`
+- `OAT Tables: Render Tables from CSV`
 - `OAT Tables: Repair and Renumber Figures`
 - `OAT Tables: Promote Selection as Pullquote`
 - `OAT Tables: Promote All Pullquotes in Document`
@@ -80,6 +82,43 @@ Commands:
 
 The inferred caption is meant as a starting point, not a final one — edit it
 by hand for anything that deserves real framing.
+
+### Tables from CSV
+
+Two commands do the same job with no Google Sheet, Worker or token. They are the
+planned replacement for Promote All Tables, which still works as before.
+
+1. **Extract Tables to CSV** writes each markdown table to `tables/<name>.csv`
+   beside the article and leaves the article alone. The CSV is now the source.
+   A CSV that already holds something else is kept unless you say otherwise.
+2. **Render Tables from CSV** renders each one to a PNG at 2x, puts PNG and CSV in
+   `oat-assets/generated/<series>/part-<NN>/`, commits and pushes both, and swaps
+   the markdown table for a figure under a marker:
+
+   ```html
+   <!-- oat-table: tables/part09-table-stream.csv -->
+   <figure>…</figure>
+   ```
+
+To change a table, edit its CSV and render again: the figure is updated in place,
+and a caption or alt text you wrote in the article stays. If nothing changed,
+nothing is written. A marker with no figure under it also works, as a placeholder.
+If a table and its CSV differ, neither is picked; the message says how to choose.
+
+`tables/<name>.meta.json` is optional: `{"caption": "…", "alt": "…", "totalRow": true}`.
+The last row is styled as a total only with `totalRow`. Row 1 is white and row 2
+tinted, as the table standard says (Promote All Tables does the opposite).
+
+From a terminal, where `--push` is what commits and pushes:
+
+```bash
+npm run tables:extract -- path/to/article.md --part 09        # or --part article-slug
+npm run tables:render -- path/to/article.md --series water-series [--push]
+npm run tables:compare   # manifest CSVs against the PNGs in oat-assets (reads only; needs ImageMagick)
+```
+
+Links show as their words in the picture and stay whole in the CSV. Cells are not
+wrapped, so a column of long text makes a very wide picture.
 
 **Repair and Renumber Figures** walks every `<figure>` block in the active markdown
 file and renumbers `Figure N —` captions sequentially. Any figure whose caption

@@ -6,6 +6,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { parseTables } = require('./lib/parseTables');
+const { generateDescriptor, inferTableCaption } = require('./lib/tableNames');
+const { renderTableHtml } = require('./lib/tableImage');
+const { extractTables, renderTables, publishAssets } = require('./lib/articleTables');
 const { estimateTableImageWidth, parseRenderedWidth } = require('./lib/tableImageWidth');
 const { findFigures, extractSheetUrl, computeRepairs } = require('./lib/figureRepair');
 const { parseBlockquotes } = require('./lib/parseBlockquotes');
@@ -16,6 +19,8 @@ const { findSlot, isBlockquoteSource, MIN_BETWEEN } = require('./lib/pullquotePl
 function activate(context) {
   context.subscriptions.push(
     vscode.commands.registerCommand('oatTables.promoteAllTables', promoteAllTables),
+    vscode.commands.registerCommand('oatTables.extractTables', extractTablesToCsv),
+    vscode.commands.registerCommand('oatTables.renderTables', renderTablesFromCsv),
     vscode.commands.registerCommand('oatTables.repairFigures', repairFigures),
     vscode.commands.registerCommand('oatTables.promotePullquote', promotePullquote),
     vscode.commands.registerCommand('oatTables.promoteAllPullquotes', promoteAllPullquotes),
@@ -159,23 +164,79 @@ async function promoteAllTables() {
   }
 }
 
-function generateDescriptor(headers) {
-  const raw = headers[0].replace(/[^a-zA-Z0-9 ]/g, '').trim();
-  const words = raw.split(/\s+/).filter(Boolean);
-  if (words.length === 0) return 'table';
-  return words
-    .map((w, i) => i === 0
-      ? w.toLowerCase()
-      : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
-    )
-    .join('');
+// ── Tables from CSV (no Google, no Worker) ───────────────────────────────────
+
+// Both work on the file, so it is saved first; VS Code then shows the new text.
+async function savedMarkdownPath() {
+  const document = vscode.window.activeTextEditor?.document;
+  if (!document || document.languageId !== 'markdown' || document.isUntitled) {
+    vscode.window.showErrorMessage('OAT: Open a saved markdown document first.');
+    return null;
+  }
+  if (document.isDirty && !(await document.save())) {
+    vscode.window.showErrorMessage('OAT: The document could not be saved.');
+    return null;
+  }
+  return document.uri.fsPath;
 }
 
-// Brief, structurally-derived caption — never fabricates an interpretation of
-// the data, just names the columns, so it's always safe to auto-insert.
-function inferTableCaption(headers) {
-  if (headers.length <= 1) return headers[0] || 'Data table';
-  return `${headers[0]} vs. ${headers[headers.length - 1]}`;
+async function extractTablesToCsv() {
+  const article = await savedMarkdownPath();
+  if (!article) return;
+  const part = await vscode.window.showInputBox({
+    prompt: 'Part number, or the article slug if it is not a numbered part',
+    placeHolder: '09'
+  });
+  if (!part) return;
+  try {
+    let results = extractTables(article, { part });
+    const conflicts = results.filter(r => r.status === 'conflict').map(r => path.basename(r.csv));
+    if (conflicts.length) {
+      const replace = 'Replace with the tables in the article';
+      const answer = await vscode.window.showWarningMessage(
+        `OAT: ${conflicts.join(', ')} already hold${conflicts.length === 1 ? 's' : ''} different data.`, { modal: true }, replace);
+      if (answer === replace) results = extractTables(article, { part, force: true });
+    }
+    const count = status => results.filter(r => r.status === status).length;
+    vscode.window.showInformationMessage(results.length
+      ? `OAT: ${count('written')} CSV written, ${count('unchanged')} already there, ${count('conflict')} left alone, in tables/.`
+      : 'OAT: No markdown tables found in document.');
+  } catch (err) {
+    vscode.window.showErrorMessage(`OAT: Extract failed — ${err.message}`);
+  }
+}
+
+async function renderTablesFromCsv() {
+  const article = await savedMarkdownPath();
+  if (!article) return;
+  const series = await vscode.window.showInputBox({
+    prompt: 'Series slug (leave empty to keep the folder of figures already rendered)',
+    placeHolder: 'water-series'
+  });
+  if (series === undefined) return;
+  try {
+    const assetsDir = imagesRepoPath();
+    const { files, tables } = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: 'OAT: Rendering tables', cancellable: false },
+      () => renderTables(article, {
+        series: series.trim(), assetsDir, screenshotOptions: { script: screenshotScriptPath(), puppeteerDir: puppeteerDir() }
+      })
+    );
+    for (const t of tables.filter(t => t.message)) {
+      vscode.window.showWarningMessage(`OAT: Table at line ${t.line}: ${t.message}`);
+    }
+    try {
+      await publishAssets(assetsDir, files, `Tables for ${path.basename(article, '.md')}`);
+    } catch (err) {
+      vscode.window.showWarningMessage(`OAT: The pictures were made, but could not be pushed to the images repo: ${err.message}`);
+    }
+    const count = status => tables.filter(t => t.status === status).length;
+    vscode.window.showInformationMessage(tables.length
+      ? `OAT: ${count('rendered')} rendered, ${count('unchanged')} unchanged, ${count('failed')} failed.`
+      : 'OAT: No tables found in document.');
+  } catch (err) {
+    vscode.window.showErrorMessage(`OAT: Render failed — ${err.message}`);
+  }
 }
 
 // ── Repair Figures ───────────────────────────────────────────────────────────
@@ -321,32 +382,6 @@ function getSetting(key, defaultValue) {
   const tableValue = vscode.workspace.getConfiguration('oatTables').get(key, undefined);
   if (tableValue !== undefined && tableValue !== '') return tableValue;
   return vscode.workspace.getConfiguration('oat').get(key, defaultValue);
-}
-
-function renderOatHtml(headers, rows) {
-  const ths = headers.map(h => `<th>${escapeHtml(h)}</th>`).join('');
-  const trs = rows.map((row, i) => {
-    const isLast = i === rows.length - 1;
-    const cls = isLast ? 'total' : (i % 2 === 0 ? 'even' : 'odd');
-    const tds = headers.map((_, j) => `<td>${escapeHtml(row[j] ?? '')}</td>`).join('');
-    return `<tr class="${cls}">${tds}</tr>`;
-  }).join('');
-  return `<!DOCTYPE html>
-<html><head><meta charset="UTF-8">
-<style>
-  body{margin:0;background:transparent;font-family:Arial,sans-serif;}
-  .table-frame{display:inline-block;padding:16px;background:#fff;}
-  table{border-collapse:collapse;width:max-content;}
-  th{background:#005f73;color:#fff;font-size:16px;font-weight:bold;padding:10px 14px;vertical-align:middle;text-align:left;border-right:1px solid #94d2bd;white-space:nowrap;}
-  th:last-child{border-right:none;}
-  thead tr{border-bottom:2px solid #94d2bd;}
-  td{font-size:15px;padding:9px 14px;vertical-align:top;border-right:1px solid #94d2bd;color:#000;word-wrap:break-word;}
-  td:last-child{border-right:none;}
-  tr.even td{background:#f0f7f8;}
-  tr.odd td{background:#fff;}
-  tr.total td{font-weight:bold;background:#e8f4f5;border-top:2px solid #94d2bd;}
-</style></head>
-<body><div class="table-frame"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div></body></html>`;
 }
 
 // ── Promote Pullquote ────────────────────────────────────────────────────────
@@ -621,7 +656,7 @@ function cleanQuoteText(raw) {
 }
 
 async function renderLocalPng(title, headers, rows, partNum, series, imageWidth) {
-  const html = renderOatHtml(headers, rows);
+  const html = renderTableHtml(headers, rows, { totalRow: true, firstRowTinted: true });
   return renderAndPushPng(html, title, partNum, series, imageWidth, '.table-frame');
 }
 

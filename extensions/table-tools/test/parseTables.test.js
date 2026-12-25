@@ -34,4 +34,12 @@ assert.strictEqual(leadingTable.length, 1);
 assert.strictEqual(leadingTable[0].startLine, 0);
 assert.strictEqual(leadingTable[0].endLine, 2);
 
+// An escaped pipe is text, and a row's last pipe is optional.
+const pipes = parseTables('| a \\| b | c |\n|---|---|\n| 1 | 2\n| | **x** |\r');
+assert.deepStrictEqual(pipes[0].headers, ['a | b', 'c']);
+assert.deepStrictEqual(pipes[0].rows, [['1', '2'], ['', 'x']]);
+
+// Tables in code blocks and comments are not the article's.
+assert.strictEqual(parseTables('```\n| a |\n|---|\n```\n<!--\n| b |\n|---|\n-->\n| c |\n|---|').length, 1);
+
 console.log('parseTables tests passed');
