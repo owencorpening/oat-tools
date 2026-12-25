@@ -364,13 +364,15 @@ ${supportLine('Search Grid')}
 </div>`;
 const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <h1>Privacy policy</h1>
-<p class="meta">${SEARCH_GRID_NAME} · Effective December 14, 2026</p>
+<p class="meta">${SEARCH_GRID_NAME} · Effective December 25, 2026</p>
 <p class="lede">This extension collects no personal information and sends nothing anywhere.</p>
 <h2>What it stores</h2>
-<p>Two settings you choose in its popup: the card width and the maximum video age in days. They are saved with Chrome's own settings storage (<code>chrome.storage.sync</code>). If you have Chrome sync turned on, Chrome copies them to your other computers through your Google account, the same way it syncs your other Chrome settings. The extension's author never receives them.</p>
-<p>The list of videos you hid with the Hide button: only each video's YouTube ID, such as <code>dQw4w9WgXcQ</code>. It is saved on this computer only (<code>chrome.storage.local</code>), is not synced, and the author never receives it. "Unhide all" in the popup clears it, and removing the extension deletes it.</p>
+<p>This page covers version 1.4.0. Version 1.3.1 and earlier store and read less: only the card width, the maximum video age and the videos you hid.</p>
+<p>The settings you choose in its popup or in the row above the search results: the card width, the maximum and minimum video age, the length and view limits, the order of results, and whether to hide past live streams, Shorts and suggestion rows. They are saved with Chrome's own settings storage (<code>chrome.storage.sync</code>). If you have Chrome sync turned on, Chrome copies them to your other computers through your Google account, the same way it syncs your other Chrome settings. The extension's author never receives them.</p>
+<p>The list of videos you hid with the Hide button: only each video's YouTube ID, such as <code>dQw4w9WgXcQ</code>. It is saved on this computer only (<code>chrome.storage.local</code>), is not synced, and the author never receives it. "Unhide all videos" in the popup ("Unhide all" before 1.4.0) clears it, and removing the extension deletes it.</p>
+<p>The list of channels you hid with the Hide channel button: each channel's YouTube handle or ID, such as <code>@example</code>, and its name, so the popup can show you the list. It is also saved on this computer only, is not synced, and the author never receives it. "Unhide" beside a channel in the popup takes it off the list, and removing the extension deletes the list.</p>
 <h2>What it reads</h2>
-<p>It runs only on youtube.com. To apply the recency filter it reads the date text shown on each video card, such as "3 days ago", in your browser. That text is used only to decide whether to hide the card. It is not saved or sent anywhere.</p>
+<p>It runs only on youtube.com. To filter and sort videos it reads what each video card shows, in your browser: the date text, such as "3 days ago", the length, the view count, and the links to the video and its channel. These are used only to decide whether to hide the card and where to place it. Nothing it reads is sent anywhere, and nothing is saved except the videos and channels you choose to hide.</p>
 <h2>What it doesn't do</h2>
 <ul>
 <li>No analytics, tracking, ads, or cookies.</li>
@@ -381,7 +383,7 @@ const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <h2>This website</h2>
 <p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the Offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it.COMMENTS_PRIVACY The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
 <h2>Permissions</h2>
-<p><strong>Storage</strong>, to save the two settings and the list of hidden videos. <strong>Access to youtube.com</strong>, to change how YouTube lists videos.</p>
+<p><strong>Storage</strong>, to save your settings and the lists of videos and channels you hid. <strong>Access to youtube.com</strong>, to change how YouTube lists videos.</p>
 <h2>Changes</h2>
 <p>If this ever changes, this page will be updated before the extension does, with a new effective date.</p>
 <h2>Contact</h2>
