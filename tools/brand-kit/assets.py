@@ -38,6 +38,7 @@ PLATFORMS = {
     'creditline': COMMON + ['chrome'],
     'cheatsheets': COMMON + ['vscode', 'vscode-view'],
     'citation-capture': COMMON,
+    'sectionmark': COMMON + ['chrome'],
     'fallacy-detector': COMMON,
     'reaper-react-bridge': COMMON + ['web-favicons'],
     'reaper-insert-lyrics': COMMON,
@@ -56,6 +57,8 @@ WHY = {
                    'VSX icon and a monochrome view icon for its sidebar.',
     'citation-capture': 'Docs only so far (Apps Script planned): GitHub and link-preview cards. '
                         'Workspace Marketplace icons wait until it ships as an add-on.',
+    'sectionmark': 'Chrome extension for the Chrome Web Store: the four extension icons, the store '
+                   'icon (96 px art in 128), the small promo tile and the marquee.',
     'fallacy-detector': 'Command-line tool: GitHub and link-preview cards only.',
     'reaper-react-bridge': 'Its React UIs open in a browser: favicons, plus the GitHub and link-preview cards.',
     'reaper-insert-lyrics': 'A single REAPER Lua script: GitHub and link-preview cards only.',
@@ -530,6 +533,11 @@ if __name__ == '__main__':
     root = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else root
     keys = sys.argv[3:] or list(PLATFORMS)
+    for k in keys:
+        if k not in PLATFORMS:
+            of = PRODUCTS.get(k, {}).get('variant_of')
+            sys.exit(f'{k} is a colour variant of {of}: only gen.py builds it.' if of
+                     else f'{k} has no platforms: add it to PLATFORMS and WHY in assets.py.')
     for k in keys:
         build(k, root, out)
         print('assets', k)

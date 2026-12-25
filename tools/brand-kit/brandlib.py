@@ -5,6 +5,9 @@ SVG masters need no fonts installed. Fonts: Source Serif 4 and Inter, both
 SIL Open Font License 1.1 (the fonts and their licences are in fonts/).
 """
 import os
+import sys
+from html import escape
+
 import cairosvg
 import uharfbuzz as hb
 from fontTools.ttLib import TTFont
@@ -34,21 +37,43 @@ _fonts = {}
 DATE = os.environ.get('BRAND_KIT_DATE', '2026-11-27')
 
 _private = []
+PRIVATE_NAMES = ('PRODUCTS', 'PLATFORMS', 'WHY', 'ORDER', 'LINEUP', 'builders')
+
+
+def _load_private(path):
+    import importlib.util
+    if not os.path.isfile(path):
+        sys.exit(f'BRAND_KIT_PRIVATE: there is no file {path}\n'
+                 'Set it to the folder that holds products_private.py, or unset it.')
+    spec = importlib.util.spec_from_file_location('products_private', path)
+    mod = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        at = getattr(e, 'lineno', None) if isinstance(e, SyntaxError) else None
+        tb = e.__traceback__
+        while tb:
+            if tb.tb_frame.f_code.co_filename == path:
+                at = tb.tb_lineno
+            tb = tb.tb_next
+        where = f'{path}, line {at}' if at else path
+        sys.exit(f'BRAND_KIT_PRIVATE: could not load {where}\n{type(e).__name__}: {e}')
+    missing = [n for n in PRIVATE_NAMES if not hasattr(mod, n)]
+    if missing:
+        sys.exit(f'BRAND_KIT_PRIVATE: {path} does not define {", ".join(missing)}')
+    return mod
 
 
 def private():
     """Products kept out of this public repo (standalone products that carry
     no OAT branding) live in a module outside it: products_private.py in the
-    folder named by BRAND_KIT_PRIVATE. Returns that module, or None."""
+    folder named by BRAND_KIT_PRIVATE. Returns that module, or None. Stops
+    with a message if the file is missing, broken or incomplete."""
     if not _private:
         mod = None
         d = os.environ.get('BRAND_KIT_PRIVATE')
         if d:
-            import importlib.util
-            path = os.path.join(d, 'products_private.py')
-            spec = importlib.util.spec_from_file_location('products_private', path)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
+            mod = _load_private(os.path.join(d, 'products_private.py'))
         _private.append(mod)
     return _private[0]
 
@@ -71,7 +96,9 @@ def _instance(key):
     inst = instancer.instantiateVariableFont(t, loc)
     os.makedirs(CACHE, exist_ok=True)
     out = os.path.join(CACHE, key + '.ttf')
-    inst.save(out)
+    tmp = f'{out}.{os.getpid()}'     # another build may be reading or making it too
+    inst.save(tmp)
+    os.replace(tmp, out)
     return out
 
 
@@ -80,7 +107,8 @@ def _font(key):
         path = os.path.join(CACHE, key + '.ttf')
         if not os.path.exists(path):
             path = _instance(key)
-        data = open(path, 'rb').read()
+        with open(path, 'rb') as f:
+            data = f.read()
         face = hb.Face(data)
         tt = TTFont(path)
         _fonts[key] = (hb.Font(face), tt, tt['head'].unitsPerEm, tt.getGlyphSet())
@@ -122,7 +150,7 @@ def text_width(text, font, size, track=0.0):
 
 
 def svg_doc(w, h, body, title=''):
-    t = f'<title>{title}</title>' if title else ''
+    t = f'<title>{escape(title, quote=False)}</title>' if title else ''
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" '
             f'width="{w}" height="{h}">{t}{body}</svg>\n')
 

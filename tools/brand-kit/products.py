@@ -155,6 +155,7 @@ PRODUCTS.update({
                   ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],
     ),
     'creditline-neon': dict(
+        variant_of='creditline',     # draft colours for gen.py only; not a product of its own
         name='CreditLine', store='cws',
         line="Save any image with its source, photographer and license.",
         endorsed=True, url='github.com/owencorpening/oat-creditline',
@@ -163,9 +164,9 @@ PRODUCTS.update({
         glyph=creditline_glyph,
         marquee_art=creditline_marquee_art, small_art=creditline_small_art,
         rules=['Repo name is oat-creditline; the product name is CreditLine (formerly Image Attribution Logger). One word, capital C and L.'],
-        swatches=[('Sage', '#3F6B4A', 'Icon face; accent on light'),
-                  ('Sage deep', '#2D4E36', 'Icon lip'),
-                  ('Sage light', '#A9CDB2', 'Accent on dark; dark-mode outline'),
+        swatches=[('Neon sage', '#2BDB82', 'Icon face'),
+                  ('Neon sage deep', '#16A353', 'Icon lip; accent on light'),
+                  ('Neon sage light', '#6EF3A6', 'Accent on dark; dark-mode outline'),
                   ('Brass light', BRASS_LIGHT, 'The line; one spot only'),
                   ('Ink', INK, 'Text on light; dark backgrounds'),
                   ('Limestone', LIMESTONE, 'Light backgrounds; text on dark')],

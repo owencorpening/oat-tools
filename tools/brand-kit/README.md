@@ -8,7 +8,7 @@ so a kit can be rebuilt at any time and a fix is made here, never in the files.
 ## Setup
 
     python3 -m venv .venv
-    .venv/bin/pip install fonttools brotli uharfbuzz cairosvg numpy scipy pillow
+    .venv/bin/pip install -r requirements.txt
 
 Motion loops also need `ffmpeg` on PATH. Fonts are Source Serif 4 and Inter
 (SIL OFL 1.1, licences in `fonts/`); static instances are cached in `.fonts/`.
@@ -50,6 +50,7 @@ Optional extras:
      out; skip `motion.py`.
    - `maskable_scale` (default 0.7): 0.61 or less keeps the whole tile inside
      the circle Android may crop a maskable icon to.
+   - `variant_of`: draft colours for another product. Only `gen.py` builds it.
    - `build_setup`: lines printed before the build commands in the kit's notes,
      such as the `BRAND_KIT_DATE` it was made with.
 2. Add a 3D hero builder to `heroes.py` and list it in `BUILDERS`.
@@ -66,8 +67,20 @@ Skip `heroes.py` for it, and start from a BRANDDIR that already holds
 Products that stand alone carry no OAT branding, so their entries are kept
 outside this repo. Point `BRAND_KIT_PRIVATE` at the folder that holds their
 `products_private.py`; the generator then knows them too. Without it, it builds
-only the products listed here. A product that isn't announced yet can wait
+only the products listed here. The file defines `PRODUCTS`, `PLATFORMS`, `WHY`,
+`ORDER`, `LINEUP` and `builders`; a missing or broken one stops the build with a
+message. A product that isn't announced yet can wait
 there as well.
+
+## Tests
+
+    npm test -- tools/brand-kit      # from the top of the repo
+
+One made-up product is built twice into a temporary folder, and every product
+is checked for its fields, contrast, accent, platforms and text that fits. The
+tests use this folder's `.venv`; without it, what needs its packages is skipped
+and says so. An accent two products share on purpose is listed in `SHARED` in
+the test.
 
 ## Files
 
@@ -80,6 +93,7 @@ there as well.
 | `heroes.py` | One 3D hero per product |
 | `layers.py` | Splits a hero into shadow, body, brass and top-face layers |
 | `assets.py` | Per-platform exports, notes, resolution matrix, export script, licence |
+| `section-outline.txt`, `draftsman-D-outline.txt` | Letter outlines the heroes and Draftsman's icon are drawn from |
 | `motion.py` | Four looping videos per product (calm, night spotlight, night storm, snow) |
 | `svgcairo.py` | Renders the kit's SVG through the system libcairo |
 | `readme_hero.py`, `lineup.py`, `contact.py`, `cornerstone_snow.py` | Extras above |

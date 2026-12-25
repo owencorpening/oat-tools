@@ -10,7 +10,9 @@ npm test -- stats-scraper tools/site/test/pages.test.js   # only these folders o
 The `Tests` workflow runs `npm test` on every pull request and push to `main`.
 
 - **Adding a test:** name it `something.test.js` or `test_something.py`,
-  anywhere. There is no list to add it to. It needs Node 24 and Python 3 only.
+  anywhere. There is no list to add it to. It needs Node 24 and Python 3 only
+  (the brand kit's tests also use the packages in `tools/brand-kit/.venv`, and
+  skip the drawing without them).
 - **Every failure is reported,** each with its full output, then a summary.
 - **Nothing is left out quietly.** A file that looks like a test but wouldn't
   run (`x.spec.js`, a helper in a `test` folder, a script that loads

@@ -3,7 +3,7 @@ for placing it on cards (assets.py) and relighting it (motion.py).
 
 All layers share the hero's 512 x 512 drawing space.
 """
-import os, re, sys
+import os, re, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import heroes
 import hero3d
@@ -95,9 +95,10 @@ def bbox(key, root, px=512):
     from svgcairo import render
     _, body, _ = parts(key, root)
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="{px}" height="{px}">{body}</svg>'
-    tmp = f'/tmp/_bbox_{key}.png'
-    render(svg, tmp, px, px)
-    a = np.asarray(Image.open(tmp))[..., 3] > 100
+    with tempfile.TemporaryDirectory() as d:     # its own, so two builds can run at once
+        tmp = os.path.join(d, 'bbox.png')
+        render(svg, tmp, px, px)
+        a = np.asarray(Image.open(tmp))[..., 3] > 100
     ys, xs = np.nonzero(a)
     k = 512 / px
     return xs.min() * k, ys.min() * k, (xs.max() + 1) * k, (ys.max() + 1) * k
