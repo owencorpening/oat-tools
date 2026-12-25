@@ -27,4 +27,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # For the brand kit's tests, which skip the drawing without these.
+      - run: |
+          python3 -m venv tools/brand-kit/.venv
+          tools/brand-kit/.venv/bin/pip install -q -r tools/brand-kit/requirements.txt
       - run: npm test

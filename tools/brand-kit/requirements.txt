@@ -1,0 +1,7 @@
+fonttools
+brotli
+uharfbuzz
+cairosvg
+numpy
+scipy
+pillow

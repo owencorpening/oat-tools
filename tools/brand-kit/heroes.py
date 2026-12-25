@@ -7,7 +7,8 @@ Writes BRANDDIR/<product>/icon-hero/<product>-icon-large{,-dark}.svg and
 -256/-512 PNGs (light = transparent background; dark = on its own ink
 rounded square).
 """
-import os, random, re, sys
+import os, random, re, sys, tempfile
+from html import escape
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 def _stub_missing():
@@ -119,12 +120,11 @@ def cheatsheets(p):
     return sc
 
 
-_SECTION = None
-
-
 def _section_path():
-    s = open(os.path.join(HERE, '..', 'citation-capture', 'icon', 'citation-capture-icon.svg')).read()
-    return re.search(r'<path d="(M212[^"]*)"', s).group(1)
+    """The section mark's outline, the same one the flat icon has: Source Serif 4
+    SemiBold, kept as a file so the hero needs no font tools."""
+    with open(os.path.join(HERE, 'section-outline.txt')) as f:
+        return f.read().strip()
 
 
 def citation_capture(p):
@@ -286,6 +286,7 @@ BUILDERS = {
     'creditline': creditline,
     'cheatsheets': cheatsheets,
     'citation-capture': citation_capture,
+    'sectionmark': citation_capture,     # Citation Capture's new name; same art
     'fallacy-detector': fallacy_detector,
     'reaper-react-bridge': reaper_react_bridge,
     'reaper-insert-lyrics': reaper_insert_lyrics,
@@ -301,7 +302,7 @@ def hero_svg(key, mode):
     sc = BUILDERS[key](p)
     body = sc.svg(mode=mode)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">'
-            f'<title>{p["name"]}</title>{body}</svg>\n')
+            f'<title>{escape(p["name"], quote=False)}</title>{body}</svg>\n')
 
 
 def build(key, root):
@@ -384,7 +385,8 @@ def lineup(root, cornerstone, out):
     stone = cs.resize((art - 56, art - 56), Image.LANCZOS)
     mask = Image.new('L', stone.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, *stone.size], radius=18, fill=255)
-    tmp = os.path.join('/tmp', '_hero_lineup.png')
+    fd, tmp = tempfile.mkstemp(suffix='.png')
+    os.close(fd)
     for row, mode in ((0, 'light'), (1, 'dark')):
         y0 = row * band + 18
         dr = ImageDraw.Draw(img)
@@ -411,6 +413,7 @@ def lineup(root, cornerstone, out):
             dr.text((cx, y0 + art + 22), name, font=f, fill=col, anchor='ms')
             dr.text((cx, y0 + art + 48), role.upper(), font=ImageFont.truetype(inter, 13),
                     fill=sub, anchor='ms')
+    os.remove(tmp)
     img.convert('RGB').save(out)
     return out
 
