@@ -44,6 +44,14 @@ Optional extras:
    For a Chrome extension, `marquee_art` and `small_art` are functions that
    draw the store tiles' picture. Without them the marquee gets Search Grid's
    results grid, which only suits Search Grid.
+   Optional keys:
+   - `url=None`: no web address on the cards, until there is one.
+   - `motion=False`: no motion loops. The notes, matrix and licence leave them
+     out; skip `motion.py`.
+   - `maskable_scale` (default 0.7): 0.61 or less keeps the whole tile inside
+     the circle Android may crop a maskable icon to.
+   - `build_setup`: lines printed before the build commands in the kit's notes,
+     such as the `BRAND_KIT_DATE` it was made with.
 2. Add a 3D hero builder to `heroes.py` and list it in `BUILDERS`.
 3. Add its platforms to `PLATFORMS` and the reason to `WHY` in `assets.py`.
 4. Build the kit as above and look at every file before copying any of it.
@@ -58,7 +66,8 @@ Skip `heroes.py` for it, and start from a BRANDDIR that already holds
 Products that stand alone carry no OAT branding, so their entries are kept
 outside this repo. Point `BRAND_KIT_PRIVATE` at the folder that holds their
 `products_private.py`; the generator then knows them too. Without it, it builds
-only the products listed here.
+only the products listed here. A product that isn't announced yet can wait
+there as well.
 
 ## Files
 
