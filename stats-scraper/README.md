@@ -706,9 +706,13 @@ docstring.
   `secret-tool lookup service fallacy-detector account stats-token > ~/.fallacy-stats-token`.
   The Worker reports today (UTC) and this month: runs, estimated spend
   against its $0.25/day and $3/month caps, checks turned away, and whether a
-  cap is hit. It keeps no history, so the 7-day and since-tracking run counts
-  are worked out from `worker.csv` (see `summarize_worker`). It doesn't
-  report unique visitors.
+  cap is hit. Once the version with a daily history is deployed
+  (fallacy-detector #39), it also reports today's visitors, refusals by kind
+  (visitor limits, spending caps) and the last 7 full days. The 7-day numbers
+  come from that history when it covers all 7 days; otherwise they are worked
+  out from `worker.csv` and marked approximate where they can't be exact (see
+  `summarize_worker`). Visitors are counted per day: someone who comes on two
+  days counts twice. A number the Worker didn't report is blank, not 0.
 - **`pypi`** (daily 04:20 and on Refresh now with `--force`) reads
   pypistats.org's recent downloads (day/week/month) and the version from
   pypi.org. A 404 or an empty answer from pypistats means "no data yet",
@@ -716,7 +720,8 @@ docstring.
   `pypi.lastRun`.
 
 **Output**, in `~/oat-data/stats/fallacy/` (backed up by the 04:00 job):
-`worker.csv` and `pypi.csv` (one row per pull), plus `worker-status.json`
+`worker.csv` and `pypi.csv` (one row per pull), `worker-history.json` (the
+Worker's days, from the last pull that had them), plus `worker-status.json`
 and `pypi-status.json` (last attempt, last good pull, and since when it has
 been failing). A failed pull writes no row.
 
@@ -728,7 +733,7 @@ as a failure.
 
 **Panel:** Analyze runs over the last 7 days and spend this month against
 $3 as big numbers, a bar for today's spend against $0.25, then runs,
-turned-away checks, PyPI downloads, visits to `/tools/fallacy-detector/`
+visitors, turned-away checks by kind, PyPI downloads, visits to `/tools/fallacy-detector/`
 (counted from the site's GoatCounter export, with no extra calls) and the
 PyPI version. Spend turns amber at 50% of its cap and red at 80%.
 

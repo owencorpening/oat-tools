@@ -10,6 +10,9 @@ Two pulls, each appending one row per run to a CSV in
            month: runs, estimated spend against its caps ($0.25/day,
            $3/month), checks turned away (per-visitor limits and caps
            together) and whether a cap is hit. Rows go to worker.csv.
+           From the version with a daily history (fallacy-detector #39), also
+           today's visitors, the two kinds of refusal, and the last 7 full
+           UTC days; the days go to worker-history.json, replaced each time.
            Run hourly by stats-hourly.sh and by Refresh now.
   pypi     pypistats.org "recent" downloads (last day/week/month) and the
            current version from pypi.org/pypi/fallacy-detector/json. Rows go
@@ -18,8 +21,11 @@ Two pulls, each appending one row per run to a CSV in
            the dashboard says "no data yet". Run daily at 04:20 by
            stats-fallacy-pypi.timer and by Refresh now (--force).
 
-The Worker keeps no history, so "runs in the last 7 days" and "runs since
-tracking began" are worked out from worker.csv (see summarize_worker).
+The last-7-days numbers come from the Worker's history once it covers the
+whole window. Until then (a Worker without one, or one that began counting
+less than 7 days ago) they are worked out from worker.csv. "Runs since tracking
+began" always is: the Worker's history goes back 7 days only. See
+summarize_worker. A number the Worker didn't report is blank, never 0.
 
 The stats token is read from ~/.fallacy-stats-token (override with
 FALLACY_STATS_TOKEN_FILE), which must be mode 600. It's never printed or
@@ -46,8 +52,10 @@ Usage: python3 -I fallacy_stats.py worker [--require-token] [--out DIR]
 import argparse
 import csv
 import datetime as dt
+import fcntl
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -75,7 +83,11 @@ WORKER_LAUNCH = "2026-12-03"   # deployed (fallacy-detector docs/demo-worker.md)
 
 WORKER_FIELDS = ["timestamp_utc", "day", "today_runs", "today_spent_usd", "today_cap_usd",
                  "today_turned_away", "today_cap_hit", "month", "month_runs", "month_spent_usd",
-                 "month_cap_usd", "month_cap_hit", "model"]
+                 "month_cap_usd", "month_cap_hit", "model",
+                 # Added later, so at the end. Blank in older rows, and when
+                 # the Worker doesn't report them.
+                 "today_visitors", "today_rate_limited", "today_cap_refused"]
+HISTORY_FIELDS = ["runs", "visitors", "rate_limited", "cap_refused", "turned_away"]
 PYPI_FIELDS = ["timestamp_utc", "last_day", "last_week", "last_month", "version"]
 
 
@@ -110,9 +122,28 @@ def parse_worker(data):
                 "month_spent_usd": float(data["month_spent_usd"]),
                 "month_cap_usd": float(data.get("month_cap_usd") or 3),
                 "month_cap_hit": bool(data.get("month_cap_hit")),
-                "model": str(data.get("model") or "")}
+                "model": str(data.get("model") or ""),
+                **{k: "" if data.get(k) is None else int(data[k])
+                   for k in ("today_visitors", "today_rate_limited", "today_cap_refused")}}
     except (TypeError, ValueError) as e:
         raise StatsError(f"/stats answer has a value that isn't a number ({e})") from None
+
+
+def parse_history(data):
+    """The /stats answer's days as [{date, runs, visitors, ...}], oldest first.
+    None when it has none, or one that can't be read: the panel then works
+    the 7 days out from worker.csv."""
+    days = data.get("history") if isinstance(data, dict) else None
+    if not isinstance(days, list) or not days:
+        return None
+    try:
+        out = [{"date": dt.date.fromisoformat(d["date"]).isoformat(), **{k: int(d[k]) for k in HISTORY_FIELDS}}
+               for d in days]
+    except (KeyError, TypeError, ValueError):
+        return None
+    if len({d["date"] for d in out}) != len(out):
+        return None
+    return sorted(out, key=lambda d: d["date"])
 
 
 def parse_pypistats(data):
@@ -188,14 +219,50 @@ def read_rows(path):
 
 
 def append_row(path, fields, row):
+    """Append a row. A file from before a column existed gets the column first,
+    at the end and blank in its old rows; nothing else in it changes."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    new = not path.exists() or path.stat().st_size == 0
-    with path.open("a", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=fields)
-        if new:
-            w.writeheader()
-        w.writerow(row)
+    lock = os.open(path.parent, os.O_RDONLY)  # the hourly job and Refresh now can meet here
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        new = not path.exists() or path.stat().st_size == 0
+        columns = list(fields) if new else _add_columns(path, fields)
+        with path.open("a", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=columns)
+            if new:
+                w.writeheader()
+            w.writerow(row)
+    finally:
+        os.close(lock)
     return path
+
+
+def _add_columns(path, fields):
+    """The file's columns, after adding any of `fields` it lacks."""
+    with path.open(newline="") as f:
+        columns = next(csv.reader(f))
+        added = [c for c in fields if c not in columns]
+        if not added:
+            return columns
+        n = len(columns)
+        tmp = path.with_suffix(".csv.tmp")
+        with tmp.open("w", newline="") as out:
+            w = csv.writer(out)
+            w.writerow(columns + added)
+            for r in csv.reader(f):
+                w.writerow(r + [""] * (n + len(added) - len(r)))
+            out.flush()
+            os.fsync(out.fileno())
+    shutil.copymode(path, tmp)
+    os.replace(tmp, path)
+    return columns + added
+
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data) + "\n")
+    os.replace(tmp, path)
 
 
 def read_status(path):
@@ -214,10 +281,7 @@ def write_status(path, state, at, error=None):
         since = since or at
     status = {"state": state, "at": at, "error": error,
               "lastGood": at if state == "ok" else prev.get("lastGood"), "since": since}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(status) + "\n")
-    os.replace(tmp, path)
+    write_json(path, status)
     return prev, status
 
 
@@ -252,13 +316,17 @@ def pull_worker(out, require_token=False, fetch=fetch_json, token_file=None):
         print(f"fallacy worker: {why}", file=sys.stderr if require_token else sys.stdout)
         return 1 if require_token else 0
     try:
-        row = parse_worker(fetch(WORKER_URL, {"Authorization": f"Bearer {token}"}))
+        answer = fetch(WORKER_URL, {"Authorization": f"Bearer {token}"})
+        row = parse_worker(answer)
     except StatsError as e:
         prev, _ = write_status(status_path, "error", at, str(e))
         if prev.get("state") == "ok":
             alert("Fallacy Detector stats unreachable", str(e))
         print(f"fallacy worker: {e}", file=sys.stderr)
         return 1
+    history = parse_history(answer)
+    if history:
+        write_json(out / "worker-history.json", {"at": at, "days": history})
     path = append_row(out / "worker.csv", WORKER_FIELDS, {"timestamp_utc": at, **row})
     write_status(status_path, "ok", at)
     print(f"fallacy worker: today {row['today_runs']} run(s) ${row['today_spent_usd']:.4f}, "
@@ -305,12 +373,39 @@ def _float(x):
         return None
 
 
-def summarize_worker(rows):
-    """Panel data from worker.csv rows: the latest answer, plus runs and
-    turned-away checks over the last 7 Worker (UTC) days and since tracking
-    began.
+def _week_from_history(history, last, window):
+    """The window's totals from the Worker's own days, or None unless they came
+    with the latest row and cover every day of the window."""
+    if not history or history.get("at") != last["timestamp_utc"]:
+        return None  # from an older pull: the Worker stopped sending it
+    days = {d["date"]: d for d in history.get("days") or []}
+    if any(d not in days for d in window):
+        return None
+    return {k: sum(days[d][k] for d in window) for k in HISTORY_FIELDS}
 
-    Runs come from the Worker's month counter. At any row,
+
+def _daily_max(pts, field, window):
+    """{day: highest value seen} for the window's days that have a value."""
+    out = {}
+    for r in pts:
+        v = _int(r.get(field))
+        if v is not None and r["day"] in window:
+            out[r["day"]] = max(out.get(r["day"], 0), v)
+    return out
+
+
+def summarize_worker(rows, history=None):
+    """Panel data from worker.csv rows and worker-history.json: the latest
+    answer, plus runs, visitors and turned-away checks over the last 7 Worker
+    (UTC) days, today included, and runs since tracking began.
+
+    When the history covers all 7 days they are its totals (weekSource
+    "history", nothing approximate). Otherwise weekSource is "rows" and they
+    are worked out as below. Visitors and the two kinds of refusal are None
+    when no row in the window has them: not measured is not 0. Visitors are
+    counted per day, so someone who came on two days counts twice.
+
+    From the rows: runs come from the Worker's month counter. At any row,
     month_runs - today_runs is exactly the month's runs before that day, so a
     row on day S gives the running total at the start of S. "Since tracking"
     adds each earlier month's highest month_runs (a check in the last hour of
@@ -365,7 +460,15 @@ def summarize_worker(rows):
     for r in pts:
         away[r["day"]] = max(away.get(r["day"], 0), _int(r.get("today_turned_away")) or 0)
     window = [(start + dt.timedelta(days=i)).isoformat() for i in range(7)]
-    away7 = sum(away.get(d, 0) for d in window)
+    week = _week_from_history(history, last, window)
+    if week:
+        week_runs, approx = week["runs"], False
+        visitors_days = 7
+    else:
+        seen = {k: _daily_max(pts, f"today_{k}", window) for k in ("visitors", "rate_limited", "cap_refused")}
+        week = {k: sum(v.values()) if v else None for k, v in seen.items()}
+        week["turned_away"] = sum(away.get(d, 0) for d in window)
+        visitors_days = len(seen["visitors"])
     cap_days = sorted({r["day"] for r in pts if r["day"] in window and r.get("today_cap_hit") == "True"})
     return {
         "at": last["timestamp_utc"], "day": last["day"], "month": last["month"],
@@ -378,7 +481,13 @@ def summarize_worker(rows):
         "monthCapHit": last.get("month_cap_hit") == "True",
         "model": last.get("model") or "",
         "weekRuns": week_runs, "weekApprox": approx, "weekFrom": start.isoformat(),
-        "weekAway": away7, "capHitDays": cap_days,
+        "weekAway": week["turned_away"], "weekSource": "history" if "runs" in week else "rows",
+        "weekVisitors": week["visitors"], "weekVisitorsDays": visitors_days,
+        "weekRateLimited": week["rate_limited"], "weekCapRefused": week["cap_refused"],
+        "todayVisitors": _int(last.get("today_visitors")),
+        "todayRateLimited": _int(last.get("today_rate_limited")),
+        "todayCapRefused": _int(last.get("today_cap_refused")),
+        "capHitDays": cap_days,
         "totalRuns": total, "first": pts[0]["timestamp_utc"], "rows": len(pts),
     }
 
@@ -396,7 +505,7 @@ def summarize_pypi(rows):
 def load(out=DEFAULT_OUT):
     """Everything the dashboard needs, from the files only (no network)."""
     out = Path(out)
-    return {"worker": summarize_worker(read_rows(out / "worker.csv")),
+    return {"worker": summarize_worker(read_rows(out / "worker.csv"), read_status(out / "worker-history.json")),
             "workerStatus": read_status(out / "worker-status.json") or None,
             "pypi": summarize_pypi(read_rows(out / "pypi.csv")),
             "pypiStatus": read_status(out / "pypi-status.json") or None}

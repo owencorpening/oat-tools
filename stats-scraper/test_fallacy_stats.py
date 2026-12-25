@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Tests for fallacy_stats.py: the Worker /stats parser (against the answer
-saved on 2026-12-04, testdata/fallacy-worker-stats.json), the PyPI parsers
+saved on 2026-12-04, testdata/fallacy-worker-stats.json, and one with visitors
+and a daily history, testdata/fallacy-worker-stats-history.json, made by
+running the Worker's own budget.js from fallacy-detector #39 on made-up
+visits, since it wasn't deployed yet), the PyPI parsers
 (testdata/pypi-fallacy-detector.json, saved the same day, and
 testdata/pypistats-recent.json, shaped like pypistats' documented answer,
 since the package had no data there yet), empty PyPI, a failed /stats, the
@@ -26,6 +29,7 @@ sys.path.insert(0, str(HERE))
 import fallacy_stats as fs  # noqa: E402
 
 WORKER = json.loads((HERE / "testdata/fallacy-worker-stats.json").read_text())
+NEW = json.loads((HERE / "testdata/fallacy-worker-stats-history.json").read_text())
 PYPI = json.loads((HERE / "testdata/pypi-fallacy-detector.json").read_text())
 PYPISTATS = json.loads((HERE / "testdata/pypistats-recent.json").read_text())
 
@@ -72,6 +76,26 @@ class ParseWorker(unittest.TestCase):
         d = copy.deepcopy(WORKER); del d["month_runs"]
         with self.assertRaisesRegex(fs.StatsError, "no month_runs"):
             fs.parse_worker(d)
+
+
+    def test_answer_without_the_new_fields_is_blank_not_zero(self):
+        r = fs.parse_worker(WORKER)
+        self.assertEqual((r["today_visitors"], r["today_rate_limited"], r["today_cap_refused"]), ("", "", ""))
+        self.assertIsNone(fs.parse_history(WORKER))
+
+    def test_answer_with_the_new_fields(self):
+        r = fs.parse_worker(NEW)
+        self.assertEqual((r["today_visitors"], r["today_rate_limited"], r["today_cap_refused"]), (2, 1, 0))
+        days = fs.parse_history(NEW)
+        self.assertEqual([d["date"] for d in days][::7], ["2026-12-28", "2027-01-04"])
+        self.assertEqual(days[4], {"date": "2027-01-01", "runs": 8, "visitors": 4, "rate_limited": 0,
+                                   "cap_refused": 2, "turned_away": 2})
+
+    def test_unreadable_history_is_no_history(self):
+        good = NEW["history"]
+        for bad in ([], {}, "x", [None], [{"date": "2027-01-04"}], [{**good[0], "date": "soon"}],
+                    [{**good[0], "runs": None}], [good[0], good[0]]):
+            self.assertIsNone(fs.parse_history({"history": bad}), bad)
 
 
 class ParsePypi(unittest.TestCase):
@@ -165,6 +189,56 @@ class WorkerPull(Tmp):
             self.assertNotIn("t" * 48, f.read_text())
 
 
+class Columns(Tmp):
+    OLD = fs.WORKER_FIELDS[:13]
+
+    def test_the_new_columns_are_last(self):
+        self.assertEqual(self.OLD[-1], "model")
+        self.assertEqual(len(fs.WORKER_FIELDS), 16)
+
+    def old_file(self):
+        path = self.out / "worker.csv"
+        for h in (1, 2, 3):
+            row = wrow(f"2026-12-04T0{h}:00:00Z", "2026-12-04", h, 5 + h)
+            fs.append_row(path, self.OLD, {**row, "model": 'a "quoted", model'})
+        return path
+
+    def test_old_rows_keep_every_value_and_later_pulls_only_append(self):
+        self.good_token()
+        path = self.old_file()
+        os.chmod(path, 0o640)
+        before = fs.read_rows(path)
+        with path.open(newline="") as f:
+            lines = f.read().split("\r\n")
+        for answer in (WORKER, NEW):
+            fs.pull_worker(self.out, fetch=lambda *a, **k: answer, token_file=self.token)
+        with path.open(newline="") as f:
+            after = f.read().split("\r\n")
+        self.assertEqual(after[1:4], [x + ",,," for x in lines[1:4]])
+        rows = fs.read_rows(path)
+        self.assertEqual([{k: r[k] for k in self.OLD} for r in rows[:3]], before)
+        self.assertEqual([r["today_visitors"] for r in rows], ["", "", "", "", "2"])
+        self.assertEqual(rows[4]["today_rate_limited"], "1")
+        self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()),
+                         ["worker-history.json", "worker-status.json", "worker.csv"])
+
+    def test_a_column_this_version_does_not_know_is_kept(self):
+        path = self.old_file()
+        fs.append_row(path, self.OLD + ["later"], {"timestamp_utc": "x", "later": "y"})
+        fs.append_row(path, fs.WORKER_FIELDS, {"timestamp_utc": "z", "today_visitors": 4})
+        rows = fs.read_rows(path)
+        self.assertEqual((rows[3]["later"], rows[4]["later"], rows[4]["today_visitors"]), ("y", "", "4"))
+
+    def test_a_failed_rewrite_leaves_the_file_alone(self):
+        path = self.old_file()
+        before = path.read_bytes()
+        with mock.patch.object(fs.os, "replace", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                fs.append_row(path, fs.WORKER_FIELDS, {"timestamp_utc": "z"})
+        self.assertEqual(path.read_bytes(), before)
+
+
 class PypiPull(Tmp):
     def test_counts_and_version(self):
         fetch = lambda url, *a, **k: PYPI if "pypi.org/pypi" in url else PYPISTATS
@@ -255,6 +329,61 @@ class WeekRuns(unittest.TestCase):
         self.assertEqual(s["weekAway"], 6)
         self.assertEqual(s["capHitDays"], ["2026-12-04"])
         self.assertEqual(s["todayAway"], 1)
+
+
+def new_row(ts, day, runs, month_runs, visitors, rate, cap, **k):
+    return {**wrow(ts, day, runs, month_runs, away=rate + cap, **k), "today_visitors": str(visitors),
+            "today_rate_limited": str(rate), "today_cap_refused": str(cap)}
+
+
+class WeekFromHistory(Tmp):
+    def pull(self, answer):
+        self.good_token()
+        fs.pull_worker(self.out, fetch=lambda *a, **k: answer, token_file=self.token)
+        return fs.load(self.out)["worker"]
+
+    def test_history_that_covers_the_window_is_used(self):
+        s = self.pull(NEW)
+        # Dec 29..Jan 4: the 8th, oldest day is left out
+        self.assertEqual((s["weekSource"], s["weekApprox"], s["weekFrom"]), ("history", False, "2026-12-29"))
+        self.assertEqual((s["weekRuns"], s["weekVisitors"], s["weekVisitorsDays"]), (20, 12, 7))
+        self.assertEqual((s["weekAway"], s["weekRateLimited"], s["weekCapRefused"]), (5, 3, 2))
+        self.assertEqual((s["todayVisitors"], s["todayRateLimited"], s["todayCapRefused"]), (2, 1, 0))
+
+    def test_before_the_deploy_nothing_is_shown_as_zero(self):
+        s = self.pull(WORKER)
+        self.assertEqual((s["weekSource"], s["weekRuns"], s["weekApprox"], s["weekAway"]), ("rows", 6, False, 0))
+        for k in ("todayVisitors", "todayRateLimited", "todayCapRefused", "weekVisitors", "weekRateLimited", "weekCapRefused"):
+            self.assertIsNone(s[k], k)
+        self.assertEqual(s["weekVisitorsDays"], 0)
+
+    def test_history_that_misses_a_day_is_not_used(self):
+        for gone in (1, 4, 7):
+            with self.subTest(gone=gone):
+                d = copy.deepcopy(NEW)
+                del d["history"][gone]
+                s = self.pull(d)
+                self.assertEqual((s["weekSource"], s["weekVisitors"], s["weekVisitorsDays"]), ("rows", 2, 1))
+        d = copy.deepcopy(NEW)
+        del d["history"][0]   # outside the window
+        self.assertEqual(self.pull(d)["weekSource"], "history")
+
+    def test_history_from_an_older_pull_is_not_used(self):
+        rows = [new_row("2027-01-04T10:00:00Z", "2027-01-04", 4, 14, 2, 1, 0, month="2027-01")]
+        days = fs.parse_history(NEW)
+        self.assertEqual(fs.summarize_worker(rows, {"at": "2027-01-04T10:00:00Z", "days": days})["weekSource"], "history")
+        self.assertEqual(fs.summarize_worker(rows, {"at": "2027-01-04T09:00:00Z", "days": days})["weekSource"], "rows")
+        self.assertEqual(fs.summarize_worker(rows, {})["weekSource"], "rows")
+
+    def test_the_first_days_after_the_deploy_add_up_what_the_rows_have(self):
+        rows = [wrow("2026-12-25T10:00:00Z", "2026-12-25", 3, 20, away=4),              # before
+                new_row("2026-12-26T10:00:00Z", "2026-12-26", 1, 21, 1, 0, 0),
+                new_row("2026-12-26T20:00:00Z", "2026-12-26", 5, 25, 4, 2, 1),
+                new_row("2026-12-27T10:00:00Z", "2026-12-27", 2, 27, 2, 1, 0)]
+        s = fs.summarize_worker(rows)
+        self.assertEqual((s["weekVisitors"], s["weekVisitorsDays"]), (6, 2))
+        # 4 refusals on the 25th have no kind
+        self.assertEqual((s["weekAway"], s["weekRateLimited"], s["weekCapRefused"]), (8, 3, 1))
 
 
 if __name__ == "__main__":
