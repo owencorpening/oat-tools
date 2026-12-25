@@ -22,6 +22,14 @@
         "icon": "$(table)"
       },
       {
+        "command": "oatTables.extractTables",
+        "title": "OAT Tables: Extract Tables to CSV"
+      },
+      {
+        "command": "oatTables.renderTables",
+        "title": "OAT Tables: Render Tables from CSV"
+      },
+      {
         "command": "oatTables.repairFigures",
         "title": "OAT Tables: Repair and Renumber Figures",
         "icon": "$(wrench)"
