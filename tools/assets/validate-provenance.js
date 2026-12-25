@@ -49,6 +49,8 @@ function parseArgs(argv) {
         break;
       case '--section':
         args.section = argv[++i];
+        // Without this, a forgotten folder name would check everything instead.
+        if (!args.section || args.section.startsWith('--')) throw new Error('--section needs a folder');
         break;
       case '--json':
         args.json = true;
@@ -79,19 +81,16 @@ function isIgnoredDir(name) {
   return name === '.git' || name === 'node_modules' || name === '__pycache__';
 }
 
-function readDirSafe(dir) {
-  try {
-    return fs.readdirSync(dir, { withFileTypes: true });
-  } catch (err) {
-    return [];
-  }
+// A file with nothing in it says no more about a picture than a missing one.
+function isEmpty(file) {
+  return fs.readFileSync(file, 'utf8').trim() === '';
 }
 
 function scan(root) {
   const assetDirs = [];
 
   function visit(dir) {
-    const entries = readDirSafe(dir);
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
     if (entries.length === 0) return;
 
     const imageFiles = entries
@@ -109,7 +108,8 @@ function scan(root) {
         path: dir,
         relPath: path.relative(root, dir) || '.',
         imageFiles,
-        missing
+        missing,
+        empty: REQUIRED_PROVENANCE.filter(file => present.has(file) && isEmpty(path.join(dir, file)))
       });
     }
 
@@ -123,16 +123,21 @@ function scan(root) {
   return assetDirs;
 }
 
+function isFailing(record) {
+  return record.missing.length > 0 || record.empty.length > 0;
+}
+
 function printTextReport(root, records, quiet) {
   const checked = records.length;
-  const failing = records.filter(record => record.missing.length > 0);
+  const failing = records.filter(isFailing);
 
   if (!quiet) {
     for (const record of records) {
-      if (record.missing.length === 0) continue;
+      if (!isFailing(record)) continue;
       console.log(`${record.relPath}`);
       console.log(`  images: ${record.imageFiles.join(', ')}`);
-      console.log(`  missing: ${record.missing.join(', ')}`);
+      if (record.missing.length) console.log(`  missing: ${record.missing.join(', ')}`);
+      if (record.empty.length) console.log(`  empty: ${record.empty.join(', ')}`);
     }
   }
 
@@ -165,8 +170,20 @@ function main() {
     process.exit(1);
   }
 
-  const records = scan(scanRoot);
-  const failing = records.filter(record => record.missing.length > 0);
+  if (!fs.statSync(scanRoot).isDirectory()) {
+    console.error(`OAT asset provenance: not a folder: ${scanRoot}`);
+    process.exit(1);
+  }
+
+  let records;
+  try {
+    records = scan(scanRoot);
+  } catch (err) {
+    // A folder that can't be read must not count as a clean one.
+    console.error(`OAT asset provenance: ${err.message}`);
+    process.exit(1);
+  }
+  const failing = records.filter(isFailing);
   const report = {
     assetRoot,
     scanRoot,

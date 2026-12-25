@@ -13,6 +13,8 @@ source — you apply it as you prepare each channel's copy.
 
 ## Usage
 
+From this folder:
+
 ```bash
 python3 add-utm.py linkedin < post.md > post.linkedin.md   # stdin  -> stdout
 python3 add-utm.py substack post.md > post.substack.md     # file   -> stdout
@@ -37,7 +39,12 @@ citations, and even other `owencorpening.github.io` paths that aren't `/oat-web`
 
 - **Idempotent / re-taggable** — an existing `utm_campaign` is replaced, so
   re-running (or tagging the same text for a different channel) is safe.
-- Other query params and the `#fragment` are preserved.
+- Everything else stays exactly as it was: other query params and the
+  `#fragment`, line endings, and all text that isn't an OAT link.
+- **Left alone, because a reader can't click them:** code (`` `inline` ``, fenced
+  blocks, `<code>`), a picture's own address, and an address inside a `mailto:`
+  link. A link around a picture is tagged.
+- With several files, one that can't be read stops the run before any is changed.
 - Works on Markdown links, reference definitions, bare URLs (trailing sentence
   punctuation is handled), and HTML `href=""`.
 - Applies to **clickable text** — a Substack post body, a LinkedIn/Buffer
