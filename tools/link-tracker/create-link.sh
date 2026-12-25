@@ -17,8 +17,26 @@ if [[ -z "$TOKEN" ]]; then
   exit 1
 fi
 
-curl -s -X POST "https://oat-link-tracker.owencorpening.workers.dev/admin/create" \
+# Python writes the JSON, so quotes and backslashes in a value stay part of it.
+BODY="$(python3 -c '
+import json, sys
+print(json.dumps(dict(zip(("slug", "destination_url", "campaign_label"), sys.argv[1:]))))
+' "$SLUG" "$DEST" "$CAMPAIGN")"
+
+# The status code comes back on a line of its own after the answer.
+if ! REPLY="$(curl -sS -X POST "https://oat-link-tracker.owencorpening.workers.dev/admin/create" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"slug\":\"$SLUG\",\"destination_url\":\"$DEST\",\"campaign_label\":\"$CAMPAIGN\"}" \
-  | python3 -m json.tool
+  -w '\n%{http_code}' \
+  --data-binary @- <<< "$BODY")"; then
+  echo "ERROR: Couldn't reach the link tracker. Check whether the link exists before you post it." >&2
+  exit 1
+fi
+STATUS="${REPLY##*$'\n'}"
+ANSWER="${REPLY%$'\n'*}"
+
+if [[ "$STATUS" != 200 ]]; then
+  echo "ERROR: No link created. The link tracker answered $STATUS: $ANSWER" >&2
+  exit 1
+fi
+python3 -m json.tool <<< "$ANSWER"
