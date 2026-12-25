@@ -69,7 +69,10 @@ The site is OAT with three parts under it (2026-11-22):
   it, replace the folder with a new export from the Offprint build.
 - Fallacy Detector (`/tools/fallacy-detector/`): a hand-made static page,
   kept in `static/tools/fallacy-detector/index.html` and copied through the
-  same way. Visitors paste a transcript and Claude flags the fallacies in it;
+  same way. Visitors paste a transcript or open a .txt, .srt or .vtt file, and
+  Claude flags the fallacies in it. `transcript.js` beside the page reads the
+  file in the browser, with the caption rules of the fallacy-detector repo's
+  `core/transcript.py`; raise the `?v=` in the page when it changes;
   the checks run on a Cloudflare Worker whose code, caps and guide live in
   the fallacy-detector repo (`worker/`, `docs/demo-worker.md`). The page's
   one setting is `WORKER_URL` near the top of its script. Its Free tools icon
@@ -273,7 +276,8 @@ script fails the build.
   fills the same 2.15:1 box. `?cornerstone=<name>` shows that variant in any
   season and isn't remembered, for testing.
 - **Fallacy Detector** (`/tools/fallacy-detector/`, Owen, 2026-12-03). It runs
-  its own inline script, loads the same fonts from Google Fonts, and sends the
+  its own inline script and `transcript.js` (which reads a file the visitor
+  opens, and sends nothing), loads the same fonts from Google Fonts, and sends the
   text a visitor submits to its Cloudflare Worker
   (`fallacy-detector.owencorpening.workers.dev`), which asks Claude and keeps
   nothing but spending totals and hashed visitor counts. The Worker answers
