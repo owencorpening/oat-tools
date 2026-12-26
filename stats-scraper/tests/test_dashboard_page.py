@@ -202,7 +202,9 @@ def make_site_fixtures(home):
     # Open issues: the last pull failed after a good one.
     (home / "oat-data" / "stats" / "github-issues.json").write_text(json.dumps(
         {"status": "error", "fetched": "2026-12-10T15:00:00Z", "error": "HTTP 502", "errorAt": "2026-12-10T16:00:00Z",
-         "issues": 7, "prs": 1, "repos": [{"repo": "riffkit", "issues": 7, "prs": 0}, {"repo": "oat-tools", "issues": 0, "prs": 1}]}))
+         "issues": 7, "needsOwen": 4, "runner": 2, "other": 1, "prs": 1,
+         "repos": [{"repo": "riffkit", "issues": 7, "needsOwen": 4, "runner": 2, "other": 1, "prs": 0},
+                   {"repo": "oat-tools", "issues": 0, "needsOwen": 0, "runner": 0, "other": 0, "prs": 1}]}))
     # A Chrome Web Store failure logged after its last pull day.
     logs = home / ".local" / "state" / "stats-scraper" / "logs"
     logs.mkdir(parents=True, exist_ok=True)
@@ -494,20 +496,35 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual((data["pulls"]["issues"]["last"], data["pulls"]["issues"]["failedAt"]),
                          ("2026-12-10T15:00:00Z", "2026-12-10T16:00:00Z"))
         js = next(b for a, b, _ in self.scripts if "application/json" not in a)
-        self.assertIn('href="https://github.com/owencorpening/${encodeURIComponent(r.repo)}/issues"', js)
         start = js.index("function issuesView")
-        fn = js[start:js.index("\n}\n", start) + 3]
+        end = js.index("function issuesTile")
+        fn = js[start:js.index("\n}\n", end) + 3]
+        before_split = {"status": "ok", "issues": 7, "prs": 1, "repos": [{"repo": "riffkit", "issues": 7, "prs": 1}]}
         states = [data["issues"], {"status": "error", "error": "HTTP 401"}, {"status": "none"},
-                  {"status": "ok", "issues": 0, "prs": 0, "repos": []}]
-        code = ("const fmt=String, ctWhen=t=>t;" + fn + f"for(const I of {json.dumps(states)})"
-                "{const v=issuesView(I);console.log([v.issues,v.prs,v.problem].join('|'));}")
+                  {"status": "ok", "issues": 0, "needsOwen": 0, "runner": 0, "other": 0, "prs": 0, "repos": []},
+                  {"status": "ok", "issues": 1, "needsOwen": 1, "runner": 0, "other": 0, "prs": 0, "repos": []}, before_split]
+        code = ("const fmt=String, ctWhen=t=>t, escH=t=>t;" + fn + f"console.log(JSON.stringify({json.dumps(states)}.map(I=>"
+                "{const v=issuesView(I);return {v,tile:issuesTile(I,v),table:issuesTable(v.rows)};})))")
         out = subprocess.run([self.node, "-e", code], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertEqual(out.stdout.splitlines(), [
-            "7|1|Last pull failed 2026-12-10T16:00:00Z: HTTP 502 — showing the counts from 2026-12-10T15:00:00Z",
-            "—|—|Last pull failed: HTTP 401 — no counts to show",
-            "—|—|Not pulled yet: no counts to show",
-            "0|0|"])
+        got = json.loads(out.stdout)
+        self.assertEqual([(g["v"]["needs"], g["v"]["issues"], g["v"]["prs"], g["v"]["problem"]) for g in got], [
+            ("4", "7", "1", "Last pull failed 2026-12-10T16:00:00Z: HTTP 502 — showing the counts from 2026-12-10T15:00:00Z"),
+            ("—", "—", "—", "Last pull failed: HTTP 401 — no counts to show"),
+            ("—", "—", "—", "Not pulled yet: no counts to show"),
+            ("0", "0", "0", None), ("1", "1", "0", None), ("—", "7", "1", None)])
+        text = lambda h: h and re.sub("<[^>]+>", "", h)
+        self.assertEqual([(text(g["tile"]["big"]), g["tile"]["label"]) for g in got], [
+            ("4 need you", "of 7 open issues · all repos"), (None, "open issues · all repos"), (None, "open issues · all repos"),
+            ("0 need you", "of 0 open issues · all repos"), ("1 needs you", "of 1 open issue · all repos"),
+            (None, "of 7 open issues · all repos")], "no count is a dash (null), never a zero")
+        self.assertEqual([(g["tile"]["warn"] or {}).get("level") for g in got], ["red", "red", "amber", None, None, None])
+        self.assertEqual(got[0]["tile"]["rows"], [{"k": "riffkit", "v": "4"}], "only repos with something for Owen")
+        rows = [re.findall(r"<t[hd]>(.*?)</t[hd]>", tr) for tr in got[0]["table"].split("</tr>")[:-1]]
+        self.assertEqual([[text(c) for c in r] for r in rows], [
+            ["Repo", "Needs Owen", "Runner", "Other", "Open PRs"], ["riffkit", "4", "2", "1", "0"], ["oat-tools", "0", "0", "0", "1"]])
+        self.assertIn('href="https://github.com/owencorpening/riffkit/issues?q=is%3Aissue%20is%3Aopen%20label%3Aneeds-owen"', rows[1][1])
+        self.assertIn('href="https://github.com/owencorpening/riffkit/issues"', rows[1][0])
 
     def test_stale_export_is_flagged(self):
         """The fixture export last ran Dec 5, 2026: long past 48 hours."""

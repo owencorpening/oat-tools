@@ -110,13 +110,21 @@ class Weekly(unittest.TestCase):
         self.assertEqual([(r["repo"], r["views"], r["uniques"]) for r in totals], [("oat-tools", "3", "2")])
 
 
-def repo(name, issues, prs=0):
-    """One repo as `gh repo list --json name,issues,pullRequests` gives it."""
-    return {"name": name, "issues": {"totalCount": issues}, "pullRequests": {"totalCount": prs}}
+def repo(name, issues, prs=0, needs=0, runner=0, both=0):
+    """One repo as ISSUES_QUERY gives it. needs and runner count every issue
+    with that label; both is how many of them have the two."""
+    n = {"issues": issues, "needsOwen": needs, "labelled": needs + runner - both, "pullRequests": prs}
+    return {"name": name, **{k: {"totalCount": v} for k, v in n.items()}}
+
+
+def answer(*repos, total=None):
+    return {"data": {"repositoryOwner": {"repositories": {
+        "totalCount": len(repos) if total is None else total, "nodes": list(repos)}}}}
 
 
 class OpenIssues(unittest.TestCase):
-    ANSWER = [repo("quiet", 0), repo("prs-only", 0, 2), repo("beta", 5), repo("Alpha", 5), repo("busy", 19), repo("five-and-pr", 5, 1)]
+    ANSWER = answer(repo("quiet", 0), repo("prs-only", 0, 2), repo("beta", 5), repo("Alpha", 5),
+                    repo("busy", 19, needs=1, runner=10), repo("five-and-pr", 5, 1), repo("mine", 4, needs=3, runner=2, both=1))
 
     def pull(self, d, **gh):
         with mock.patch.object(gt, "gh_json", **gh) as m:
@@ -125,17 +133,28 @@ class OpenIssues(unittest.TestCase):
 
     def test_totals_and_order(self):
         got = gt.parse_issues(self.ANSWER)
-        self.assertEqual((got["issues"], got["prs"]), (34, 3))
-        self.assertEqual([r["repo"] for r in got["repos"]], ["busy", "five-and-pr", "Alpha", "beta", "prs-only"],
-                         "most issues, then most PRs, then name; a repo with neither is left out")
+        self.assertEqual((got["issues"], got["prs"]), (38, 3))
+        self.assertEqual([r["repo"] for r in got["repos"]], ["mine", "busy", "five-and-pr", "Alpha", "beta", "prs-only"],
+                         "most needs-owen, then issues, then PRs, then name; a repo with neither is left out")
+
+    def test_split_by_label_adds_up_to_the_total(self):
+        got = gt.parse_issues(self.ANSWER)
+        split = {r["repo"]: (r["needsOwen"], r["runner"], r["other"]) for r in got["repos"]}
+        self.assertEqual(split["busy"], (1, 10, 8))
+        self.assertEqual(split["beta"], (0, 0, 5))
+        self.assertEqual(split["mine"], (3, 1, 0), "an issue with both labels counts once, as needs-owen")
+        self.assertEqual((got["needsOwen"], got["runner"], got["other"]), (4, 11, 23))
+        for r in [got, *got["repos"]]:
+            self.assertEqual(r["needsOwen"] + r["runner"] + r["other"], r["issues"])
 
     def test_a_good_pull_is_one_call(self):
         with tempfile.TemporaryDirectory() as d:
             err, saved, m = self.pull(d, return_value=self.ANSWER)
         self.assertIsNone(err)
-        self.assertEqual((saved["status"], saved["issues"]), ("ok", 34))
+        self.assertEqual((saved["status"], saved["issues"]), ("ok", 38))
         self.assertNotIn("error", saved)
-        m.assert_called_once_with("repo", "list", "owencorpening", "--limit", "200", "--json", "name,issues,pullRequests")
+        self.assertEqual(saved["repos"][0], {"repo": "mine", "issues": 4, "needsOwen": 3, "runner": 1, "other": 0, "prs": 0})
+        m.assert_called_once_with("api", "graphql", "-f", "owner=owencorpening", "-f", f"query={gt.ISSUES_QUERY}")
 
     def test_a_failure_keeps_the_last_good_counts_and_never_writes_zero(self):
         fail = {"side_effect": gh_error("HTTP 401: Bad credentials")}
@@ -145,12 +164,13 @@ class OpenIssues(unittest.TestCase):
             self.assertNotIn("issues", saved)
             good = self.pull(d, return_value=self.ANSWER)[1]
             saved = self.pull(d, **fail)[1]
-            self.assertEqual((saved["status"], saved["issues"], saved["fetched"]), ("error", 34, good["fetched"]))
+            self.assertEqual((saved["status"], saved["issues"], saved["fetched"]), ("error", 38, good["fetched"]))
+            self.assertEqual((saved["needsOwen"], saved["repos"]), (good["needsOwen"], good["repos"]))
 
     def test_an_empty_or_odd_answer_is_a_failure(self):
-        for answer in ([], [{"name": "x"}], None):
-            with self.subTest(answer=answer), tempfile.TemporaryDirectory() as d:
-                err, saved, _ = self.pull(d, return_value=answer)
+        for bad in (answer(), answer(repo("a", 1), total=101), answer({"name": "x"}), {"data": {"repositoryOwner": None}}, [], None):
+            with self.subTest(answer=bad), tempfile.TemporaryDirectory() as d:
+                err, saved, _ = self.pull(d, return_value=bad)
                 self.assertTrue(err)
                 self.assertEqual(saved["status"], "error")
 

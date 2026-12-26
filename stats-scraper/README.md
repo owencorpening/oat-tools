@@ -610,7 +610,7 @@ It writes to `~/oat-data/stats/` (`--out` to change), outside this repo:
 | `github-traffic-paths.csv` | `captured_on, repo, path, title, count, uniques`. The same kind of snapshot, for the most-viewed pages. |
 | `github-traffic-weekly.csv` | `week, repo, views, uniques, full`. GitHub's `per=week` buckets, keyed by the week's Monday (UTC): a week's uniques count each visitor once, unlike the daily ones added up. The oldest bucket starts mid-week, where the 14-day window does (`full=0`); a rerun keeps the most complete row per week. Older rows are never deleted. |
 | `github-traffic-totals.csv` | `captured_on, repo, views, uniques, clones, unique_cloners`. A snapshot of each repo's 14-day totals, like the referrers. |
-| `github-issues.json` | Open issues and open PRs per repo, and the totals, from one `gh repo list` call. Current counts only: each run replaces them. A failed pull keeps the last good counts and adds the error. |
+| `github-issues.json` | Open issues and open PRs per repo, and the totals, from one GraphQL call (`gh api graphql`). Open issues are split by label: `needsOwen`, `runner` and `other` (neither label) add up to `issues`, and an issue with both labels counts as `needsOwen`. Current counts only: each run replaces them. A failed pull keeps the last good counts and adds the error. |
 
 The dashboard's GitHub tile leads with **unique visitors per week** (the last
 full week, Monday to Sunday UTC, summed over repos), from the weekly file;
@@ -619,8 +619,10 @@ panel lists where visitors came from (the newest referrer snapshot, summed
 over repos, top 5 by unique visitors) and ranks repos by their 14-day unique
 visitors. Clones get one line: they're mostly automated.
 
-The **Open issues** panel reads `github-issues.json`: total open issues and PRs,
-then the repos that have any, most issues first, each linked to its issues page.
+The **Open issues** panel reads `github-issues.json`: the totals, then
+the repos that have any open issue or PR, with Needs Owen, Runner, Other and
+Open PRs, most Needs Owen first. The Needs Owen count opens that repo's
+`needs-owen` issues on GitHub. The tile leads with how many need Owen.
 If the last pull failed it says so, with the last good counts dated, or dashes
 if there are none. The same step pulls both, so the hourly job and Refresh now
 ("GitHub traffic") cover it.

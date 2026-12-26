@@ -677,7 +677,7 @@ def load_issues():
     try:
         with open(GH_ISSUES) as f:
             d = json.load(f)
-        return {k: d.get(k) for k in ("status", "fetched", "error", "errorAt", "issues", "prs", "repos")}
+        return {k: d.get(k) for k in ("status", "fetched", "error", "errorAt", "issues", "needsOwen", "runner", "other", "prs", "repos")}
     except FileNotFoundError:
         return {"status": "none"}
     except (OSError, ValueError, AttributeError) as e:
@@ -2215,29 +2215,42 @@ grid.appendChild(card({id:'github',name:'GitHub traffic',color:C.github,
 
 // Open issues and PRs per repo (github_traffic.py, hourly). A failed pull says
 // so and keeps the last good counts, dated; with none, the counts are dashes.
+// Counts saved before the split by label (Dec 26, 2026) have a total only.
 function issuesView(I){
   const have=typeof I.issues==='number'&&typeof I.prs==='number'&&Array.isArray(I.repos);
+  const count=n=>have&&typeof n==='number'?fmt(n):'—';
   let problem=null;
   if(I.status==='error') problem=`Last pull failed${I.errorAt?' '+ctWhen(I.errorAt):''}: ${I.error||'error'}`+(have?` — showing the counts from ${ctWhen(I.fetched)}`:' — no counts to show');
   else if(!have) problem='Not pulled yet: no counts to show';
-  return {have,problem,issues:have?fmt(I.issues):'—',prs:have?fmt(I.prs):'—',rows:have?I.repos:[]};
+  return {have,problem,needs:count(I.needsOwen),issues:have?fmt(I.issues):'—',prs:have?fmt(I.prs):'—',rows:have?I.repos:[]};
+}
+function issuesTable(rows){
+  const n=v=>typeof v==='number'?fmt(v):'—';
+  return '<tr><th>Repo</th><th>Needs Owen</th><th>Runner</th><th>Other</th><th>Open PRs</th></tr>'+rows.map(r=>{
+    const url=`https://github.com/owencorpening/${encodeURIComponent(r.repo)}/issues`;
+    const needs=r.needsOwen?`<a href="${url}?q=${encodeURIComponent('is:issue is:open label:needs-owen')}" target="_blank" rel="noopener">${n(r.needsOwen)}</a>`:n(r.needsOwen);
+    return `<tr><td><a href="${url}" target="_blank" rel="noopener">${escH(r.repo)}</a></td><td>${needs}</td><td>${n(r.runner)}</td><td>${n(r.other)}</td><td>${n(r.prs)}</td></tr>`;
+  }).join('');
+}
+function issuesTile(I,V){
+  return {big:V.needs==='—'?null:`${V.needs} <small>need${I.needsOwen===1?'s':''} you</small>`,
+    label:V.have?`of ${V.issues} open issue${I.issues===1?'':'s'} · all repos`:'open issues · all repos',
+    second:V.have?`<b>${V.prs}</b> open pull request${I.prs===1?'':'s'}`:null,
+    rows:V.rows.filter(r=>r.needsOwen).slice(0,3).map(r=>({k:r.repo,v:fmt(r.needsOwen)})),
+    warn:I.status==='error'?{level:'red',text:'last pull failed'}:V.problem?{level:'amber',text:'not pulled yet'}:null};
 }
 (function(){
   const I=DATA.issues||{}, V=issuesView(I), name='Open issues';
   const head=[];
   if(V.rows.length){
     const tb=document.createElement('table'); tb.className='rtab';
-    tb.innerHTML='<tr><th>Repo</th><th>Open issues</th><th>Open PRs</th></tr>'+V.rows.map(r=>
-      `<tr><td><a href="https://github.com/owencorpening/${encodeURIComponent(r.repo)}/issues" target="_blank" rel="noopener">${escH(r.repo)}</a></td><td>${fmt(r.issues)}</td><td>${fmt(r.prs)}</td></tr>`).join('');
+    tb.innerHTML=issuesTable(V.rows);
     head.push(tb);
   }else if(V.have){ const e=document.createElement('div'); e.className='empty'; e.textContent='No open issues or pull requests.'; head.push(e); }
   grid.appendChild(card({id:'issues',name,color:C.github,meta:'GitHub · all repos · those with none are left out',
     updated:I.fetched?[updatedLine(I.fetched,'hourly',2)]:[],pre:V.problem?[warnLine(V.problem)]:[],
-    tileDefs:[{l:'Open issues',v:V.issues},{l:'Open pull requests',v:V.prs}],head,top:null}));
-  sumTile({id:'issues',name,color:C.github,big:V.have?V.issues:null,label:'open issues · all repos',
-    second:V.have?`<b>${V.prs}</b> open pull request${I.prs===1?'':'s'}`:null,
-    rows:V.rows.slice(0,3).map(r=>({k:r.repo,v:fmt(r.issues)})),
-    warn:I.status==='error'?{level:'red',text:'last pull failed'}:V.problem?{level:'amber',text:'not pulled yet'}:null});
+    tileDefs:[{l:'Need Owen',v:V.needs},{l:'Open issues',v:V.issues},{l:'Open pull requests',v:V.prs}],head,top:null}));
+  sumTile({id:'issues',name,color:C.github,...issuesTile(I,V)});
 })();
 
 function capturePre(p){
