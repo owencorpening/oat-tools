@@ -520,6 +520,22 @@ class DashboardPageScripts(unittest.TestCase):
                              capture_output=True, text=True, check=True).stdout.strip()
         self.assertEqual(out, "comments waiting|comment waiting|comments waiting")
 
+    def test_old_live_counts_are_not_called_todays(self):
+        js = next(b for a, b, _ in self.scripts if "application/json" not in a)
+        cut = lambda start, end: js[js.index(start):js.index(end, js.index(start)) + len(end)]
+        code = (cut("const MON=", "\n") + cut("const fmtDate", "\n") + "const fmt=String;" + cut("function liveLabels", "; }\n")
+                + cut("function siteAfterLine", "\n}\n")
+                + "const days=[{day:'2026-11-10',visitors:4}];"
+                "for(const status of ['ok','error','no-key']){const lv={status,days};"
+                "console.log(Object.values(liveLabels(lv)).join('|')+'|'+siteAfterLine({live:lv},days));}")
+        out = subprocess.run([self.node, "-e", code], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        ok, *old = out.stdout.splitlines()
+        self.assertTrue(ok.startswith("today|Visitors today · live|Visitors, last 7 days · live|Today, Nov 10: "), ok)
+        self.assertEqual(old[0], old[1])
+        self.assertNotIn("oday", old[0])
+        self.assertTrue(old[0].startswith("on Nov 10|Visitors on Nov 10 · last good live count|Visitors, 7 days to Nov 10 "), old[0])
+
     def test_every_inline_script_parses(self):
         failures = []
         for i, (attrs, body, start) in enumerate(self.scripts, 1):

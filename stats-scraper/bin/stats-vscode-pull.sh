@@ -12,7 +12,10 @@ set -uo pipefail
 if [ -z "${STATS_LOCK_HELD:-}" ]; then
   mkdir -p "$HOME/.local/state/stats-scraper"
   exec 9>"$HOME/.local/state/stats-scraper/stats.lock"
-  flock -w 1800 9 || { echo "another stats job held the lock for 30 min; giving up" >&2; exit 1; }
+  flock -w "${STATS_LOCK_WAIT:-1800}" 9 || { # 30 min
+    mkdir -p "$HOME/.local/state/stats-scraper/logs"
+    echo "[$(date -Is)] vscode pull FAILED: another stats job held the lock" >>"$HOME/.local/state/stats-scraper/logs/failures.log"
+    echo "another stats job held the lock too long; giving up" >&2; exit 1; }
   export STATS_LOCK_HELD=1
 fi
 HERE="$(dirname "$(readlink -f "$0")")"

@@ -63,6 +63,9 @@ def keyring_key():
 
 
 def get(key, attempts=3):
+    if not (key.isascii() and key.isprintable()) or " " in key:
+        # http.client would refuse it with a message that has the whole key in it.
+        raise RuntimeError("the Buy Me a Coffee Worker token in the keyring has a space, a line break or an odd character in it; store it again")
     req_url = f"{WORKER}/stats"
     for i in range(attempts):
         req = urllib.request.Request(req_url, headers={"Authorization": f"Bearer {key}",

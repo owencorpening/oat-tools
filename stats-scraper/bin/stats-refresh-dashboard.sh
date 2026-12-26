@@ -30,7 +30,10 @@ done
 if [ -z "${STATS_LOCK_HELD:-}" ]; then
   mkdir -p "$HOME/.local/state/stats-scraper"
   exec 9>"$HOME/.local/state/stats-scraper/stats.lock"
-  flock -w 1800 9 || { echo "another stats job held the lock for 30 min; giving up" >&2; exit 1; }
+  flock -w "${STATS_LOCK_WAIT:-1800}" 9 || { # 30 min
+    mkdir -p "$HOME/.local/state/stats-scraper/logs"
+    echo "[$(date -Is)] dashboard rebuild FAILED: another stats job held the lock" >>"$HOME/.local/state/stats-scraper/logs/failures.log"
+    echo "another stats job held the lock too long; giving up" >&2; exit 1; }
   export STATS_LOCK_HELD=1
 fi
 export NVM_DIR="$HOME/.nvm"
@@ -73,7 +76,12 @@ LOG="$LOG_DIR/dashboard-$(date +%Y-%m-%d).log"
   else
     echo "WARN: couldn't read oat-analytics origin/main; the site panel uses the local clone and says so"
   fi
-  if python3 -I "$HOME/dev/oat-tools/stats-scraper/bin/build-dashboard.py" && [ $COMMIT = 1 ]; then
+  python3 -I "$HOME/dev/oat-tools/stats-scraper/bin/build-dashboard.py"
+  build_rc=$?
+  if [ $build_rc -ne 0 ]; then
+    RC=1   # the page still shows the old numbers
+    echo "[$(date -Is)] dashboard rebuild FAILED rc=$build_rc — $LOG" >>"$LOG_DIR/failures.log"
+  elif [ $COMMIT = 1 ]; then
     # Back up the GitHub traffic CSVs (written by the nightly
     # github_traffic.py) and the Chrome Web Store numbers (cws/, written by
     # cws_stats.py) and the VS Code store counts (vscode/, written by
@@ -94,6 +102,8 @@ LOG="$LOG_DIR/dashboard-$(date +%Y-%m-%d).log"
   [ -n "$ST_TMP" ] && rm -f "$ST_TMP"
   echo "=== done $(date -Is) ==="
 } >>"$LOG" 2>&1
+
+[ "${build_rc:-0}" -ne 0 ] && echo "dashboard rebuild FAILED: rc=$build_rc, see $LOG"   # Refresh now shows this
 
 # prune dashboard logs older than 120 days
 find "$LOG_DIR" -name 'dashboard-*.log' -mtime +120 -delete 2>/dev/null || true

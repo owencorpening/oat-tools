@@ -11,9 +11,12 @@ alone.
 Writes ~/oat-data/stats/goatcounter-recent.json (override with --out):
   {"fetched": "<UTC ISO>", "status": "ok" | "no-key" | "error",
    "days": [{"day": "YYYY-MM-DD", "visitors": N}, ...],   # last 7 days
-   "hourly": [N x 24] for the latest day, "total": N, "error": "..."}
+   "hourly": [N x 24] for the latest day, "total": N (of those days),
+   "error": "...", "errorAt": "<UTC ISO>", "lastGood": "<UTC ISO>"}
 On an error the last good days/hourly are kept, so the dashboard keeps
-showing them, marked with the error.
+showing them, marked with the error. "fetched" is then still the time of
+those numbers. With no key it is the time of the try, and "lastGood" is the
+time of the numbers.
 
 The API key is read from the keyring (never a file, never printed):
   secret-tool store --label="OAT stats GoatCounter API key" \\
@@ -38,6 +41,7 @@ Usage: python3 -I goatcounter_recent.py [--dry-run] [--require-key] [--out DIR]
 """
 import argparse
 import datetime as dt
+import http.client
 import json
 import os
 import subprocess
@@ -78,6 +82,9 @@ def window(now):
 
 
 def fetch(key, start, end, attempts=3):
+    if not (key.isascii() and key.isprintable()) or " " in key:
+        # http.client would refuse it with a message that has the whole key in it.
+        raise RuntimeError("the GoatCounter API key in the keyring has a space, a line break or an odd character in it; store it again")
     url = f"{API}/stats/total?" + urllib.parse.urlencode({"start": start, "end": end})
     for i in range(attempts):
         req = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}",
@@ -91,24 +98,26 @@ def fetch(key, start, end, attempts=3):
                 continue
             hint = {401: " (key missing or wrong)", 403: " (key lacks permission to read stats)"}.get(e.code, "")
             raise RuntimeError(f"GoatCounter answered {e.code}{hint}") from None
-        except urllib.error.URLError as e:
+        except (OSError, http.client.HTTPException) as e:  # no connection, a slow answer or one cut short
             if i < attempts - 1:
                 time.sleep(5 * (i + 1))
                 continue
-            raise RuntimeError(f"couldn't reach GoatCounter: {e.reason}") from None
+            raise RuntimeError(f"couldn't reach GoatCounter: {getattr(e, 'reason', None) or e}") from None
+        except ValueError:
+            raise RuntimeError("GoatCounter's answer isn't valid JSON") from None
 
 
 def parse(resp):
-    stats = resp.get("stats")
-    if not isinstance(stats, list):
-        raise RuntimeError(f"unexpected reply from /stats/total (keys: {sorted(resp)})")
-    days = sorted(({"day": s["day"][:10], "visitors": int(s.get("daily") or 0),
-                    "hourly": [int(h or 0) for h in (s.get("hourly") or [])]} for s in stats),
-                  key=lambda d: d["day"])
+    try:
+        days = sorted(({"day": s["day"][:10], "visitors": int(s.get("daily") or 0),
+                        "hourly": [int(h or 0) for h in (s.get("hourly") or [])]} for s in resp["stats"]),
+                      key=lambda d: d["day"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise RuntimeError("GoatCounter's answer from /stats/total doesn't have the numbers in it") from None
     days = days[-DAYS:]
     hourly = days[-1]["hourly"] if days else []
     return {"days": [{"day": d["day"], "visitors": d["visitors"]} for d in days],
-            "hourly": hourly, "total": int(resp.get("total") or sum(d["visitors"] for d in days))}
+            "hourly": hourly, "total": sum(d["visitors"] for d in days)}
 
 
 def alert_key_missing(since):
@@ -151,10 +160,15 @@ def main():
         prev = json.loads(path.read_text())
     except Exception:
         prev = {}
+    if not isinstance(prev, dict):
+        prev = {}
     fetched = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    # When the numbers being kept are from.
+    good = prev.get("lastGood" if prev.get("status") == "no-key" else "fetched")
     if not key:
         since = prev.get("noKeySince") if prev.get("status") == "no-key" else None
         write(path, {**{k: prev[k] for k in ("days", "hourly", "total") if k in prev},
+                     **({"lastGood": good} if good else {}),
                      "fetched": fetched, "status": "no-key", "noKeySince": since or fetched})
         if prev.get("status") in ("ok", "error"):  # it was working: alert once, on the change
             alert_key_missing(fetched)
@@ -166,7 +180,8 @@ def main():
     try:
         data = parse(fetch(key, start, end))
     except Exception as e:
-        write(path, {**{k: prev[k] for k in ("days", "hourly", "total", "fetched") if k in prev},
+        write(path, {**{k: prev[k] for k in ("days", "hourly", "total") if k in prev},
+                     **({"fetched": good} if good else {}),
                      "status": "error", "error": str(e), "errorAt": fetched})
         print(f"goatcounter: {e}", file=sys.stderr)
         return 1

@@ -101,6 +101,13 @@ class Pull(unittest.TestCase):
     def saved(self):
         return json.loads((self.out / gr.FILE).read_text())
 
+    def test_a_key_with_a_line_break_is_not_shown(self):
+        """http.client puts the whole header, key and all, in its message."""
+        rc, out = self.run_main(key="made-up-first-half\nmade-up-second-half", get=gr.get)
+        self.assertEqual(rc, 1)
+        self.assertIn("key in the keyring", out)
+        self.assertNotIn("made-up", out + (self.out / gr.FILE).read_text())
+
     def test_writes_groups_tables_and_campaigns(self):
         get, calls = fake_gc()
         rc, out = self.run_main(get=get)

@@ -26,15 +26,21 @@ export PATH="$HOME/.local/bin:$PATH"
 
 LOG_DIR="$HOME/.local/state/stats-scraper/logs"
 mkdir -p "$LOG_DIR"
+
+# One weekly pull at a time. Not the lock the other jobs share: this can take
+# half an hour, and the hourly job would give up waiting. The rebuild at the
+# end takes the shared one itself.
+exec 8>"$HOME/.local/state/stats-scraper/weekly-pull.lock"
+flock -n 8 || { echo "another weekly pull is running; leaving it to that one" >&2; exit 1; }
+
 LOG="$LOG_DIR/pull-$(date +%Y-%m-%d_%H%M%S).log"
 
 PROMPT='Read /home/owen/dev/oat-tools/stats-scraper/prompt-template.md in full and carry out the instructions in its "Prompt" section exactly, including reading config.local.json first for substackSubdomain, outputPath, and postsPerPull. Pull Substack only: do not open, fetch or read any linkedin.com page. Follow the "Substack dates omit the year" section. This requires the playwright-stats MCP server; if it is not available, stop and report rather than scraping another way. Do every step including step 5 (update lastRun) and step 6 (commit and push the ~/oat-data/stats repo).'
 
 {
   echo "=== stats weekly pull $(date -Is) ==="
-  cd "$HOME/dev/oat-tools/stats-scraper" || exit 1
   # Isolated browser profile; headless has no approver, so skip permission prompts.
-  timeout 1800 claude -p "$PROMPT" --dangerously-skip-permissions
+  cd "$HOME/dev/oat-tools/stats-scraper" && timeout 1800 claude -p "$PROMPT" --dangerously-skip-permissions 8>&-   # a browser left open mustn't keep the lock
 } >>"$LOG" 2>&1
 rc=$?
 echo "=== exit rc=$rc $(date -Is) ===" >>"$LOG"
@@ -56,7 +62,8 @@ fi
 
 # Rebuild the dashboard from the fresh data. Shared with the nightly dashboard
 # timer — it logs separately and only commits when the data actually changed.
-"$(dirname "$(readlink -f "$0")")/stats-refresh-dashboard.sh" || true
+"$(dirname "$(readlink -f "$0")")/stats-refresh-dashboard.sh"
+dash_rc=$?   # it logs its own failure
 
 if [ $rc -ne 0 ]; then
   echo "[$(date -Is)] stats pull FAILED rc=$rc — $LOG" >>"$LOG_DIR/failures.log"
@@ -66,4 +73,6 @@ fi
 
 # prune logs older than 120 days
 find "$LOG_DIR" -name 'pull-*.log' -mtime +120 -delete 2>/dev/null || true
-exit $rc
+# The first step that failed gives the exit code.
+for code in $rc $cws_rc $dash_rc; do [ "$code" -ne 0 ] && exit "$code"; done
+exit 0
