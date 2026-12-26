@@ -159,6 +159,9 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     const privacy = read(out, 'tools/search-grid/privacy/index.html');
     assert.ok(privacy.includes('collects no personal information'));
     assert.ok(privacy.includes('The list of channels you hid') && !privacy.includes('two settings'), 'privacy page covers what 1.4.0 stores');
+    assert.ok(privacy.includes('red bar') && privacy.includes('Hide watched videos starts with the first version after 1.4.0'), 'privacy page covers Hide watched videos and says when it starts');
+    assert.ok(['Microsoft Edge', 'Google account in Chrome', 'Firefox'].every((b) => privacy.includes(b)) && !/Chrome's own|Chrome sync/.test(privacy), 'privacy page fits every browser, not only Chrome');
+    assert.ok(['Spanish', 'Newest first', 'Hide channel'].every((t) => grid.includes(t)) && !grid.includes('when YouTube is set to English'), 'support page describes 1.4.0');
     assert.ok(privacy.includes('<link rel="canonical" href="https://owencorpening.github.io/oat-web/tools/search-grid/privacy/">'));
     assert.ok(read(out, 'about/index.html').includes('href="../tools/search-grid/"'), 'About links the extension page');
 

@@ -336,26 +336,41 @@ const OAT_STATS_PRIVACY_BODY = `<div class="about">
 // Product pages for the Search Grid Chrome extension
 // (owencorpening/oat-searchgrid). The Chrome Web Store links to these as
 // the extension's support page and privacy policy, so their URLs must not
-// change. Wording matches that repo's store/listing.md.
+// change. Wording matches that repo's store/listing.md. The product page
+// describes the released version; the privacy page may run ahead of it, and says
+// which version each thing starts with. It has to fit every browser's store, so
+// it names no browser as the only one.
 const SEARCH_GRID_NAME = 'Search Grid &amp; Recency Filter for YouTube™';
 const SEARCH_GRID_REPO = 'https://github.com/owencorpening/oat-searchgrid';
 const SEARCH_GRID_STORE = 'https://chromewebstore.google.com/detail/search-grid-recency-filte/ljghjhddjnnnjmaakpimcbidjckddgdf';
 const SEARCH_GRID_BODY = `<div class="about">
 <h1>${SEARCH_GRID_NAME}</h1>
 <p class="meta">Free Chrome extension</p>
-<p class="lede">Search results on YouTube come as one long list. This extension lays them out as a grid instead, and can hide videos older than a number of days you choose.</p>
+<p class="lede">Search results on YouTube come as one long list. This extension lays them out as a grid instead. It can also hide old videos, sort the results, and filter them by length and views.</p>
 <p><a class="cta" href="${SEARCH_GRID_STORE}">Add to Chrome</a></p>
 <h2>What it does</h2>
 <ul>
 <li><strong>Grid view for search results.</strong> Pick a card width; the number of columns follows your window size.</li>
-<li><strong>Recency filter.</strong> Hide videos older than a number of days you choose, on search results and on the home page. Off until you turn it on.</li>
-<li><strong>Hide a video.</strong> Click Hide on any video card to stop seeing that video. The popup shows how many you've hidden, and "Unhide all" brings them back.</li>
+<li><strong>Recency filter.</strong> A row above the search results has Any, Hour, Day, Week, Month and Year. One click hides anything older. The row says how many videos are hidden and can show them again. The popup takes any other number of days.</li>
+<li><strong>Newer than, or a range.</strong> Hide videos newer than an age too, or set both for a range such as 1 week to 1 year old.</li>
+<li><strong>Length and views.</strong> Keep only videos longer or shorter than a number of minutes, or with at least so many views.</li>
+<li><strong>Hide past live streams.</strong> Streams that are live now or upcoming stay, and so do premieres.</li>
+<li><strong>Newest first, or most viewed.</strong> Sort the search results loaded so far. More are sorted in as they load.</li>
+<li><strong>Hide Shorts and suggestion rows.</strong> Take Shorts, and rows such as "People also watched", out of search results.</li>
+<li><strong>Hide a video or a channel.</strong> Click Hide on a video to stop seeing it, or Hide channel to stop seeing everything from its channel. The popup brings them back.</li>
 </ul>
-<p>Click the toolbar icon, set the card width and the number of days, and press Save. Changes apply right away.</p>
+<p>The age, length, views and past stream filters work on search results, the home page and channel pages. All the filters and sorting are off until you turn them on.</p>
+<p>The row above the results applies at once. For the other settings, click the toolbar icon, make your change and press Save. You don't need to reload the page.</p>
 <h2>Install</h2>
 <p>Get it free from the <a href="${SEARCH_GRID_STORE}">Chrome Web Store</a>. Developers can also <a href="${SEARCH_GRID_REPO}">build from source on GitHub</a> by following the README there.</p>
 <h2>Limits</h2>
-<p>The recency filter reads YouTube's English date text, so it works when YouTube is set to English. Videos with no date, such as live streams and Shorts shelves, are always shown.</p>
+<ul>
+<li><strong>Languages.</strong> The age, views and past stream filters and the sorting read YouTube's own text, so they work when YouTube is in English (US, British or Indian), Spanish, Portuguese, French, German, Hindi, Japanese or Indonesian. In any other language they leave every video alone. The length filter works in any language. The extension's own buttons and popup are in English.</li>
+<li><strong>Loaded results only.</strong> It filters and sorts what YouTube has loaded and doesn't fetch more, so a short limit such as Hour can leave few videos until you scroll.</li>
+<li><strong>Rounded numbers.</strong> YouTube rounds ages and view counts, so the filters are approximate: "1 year ago" can be almost two years.</li>
+<li><strong>Videos that show nothing to read.</strong> A video with no date, length or view count isn't hidden by that filter. Streams that are live now, upcoming videos and Shorts rows show no date.</li>
+<li><strong>Keyboard and screen readers.</strong> Sorting changes only what you see. The Tab key and screen readers keep YouTube's order.</li>
+</ul>
 <h2>Support</h2>
 <p>Found a bug or have a question? <a href="${SEARCH_GRID_REPO}/issues">Open an issue on GitHub</a>. It's a free side project, so replies may take a few days.</p>
 ${supportLine('Search Grid')}
@@ -364,26 +379,28 @@ ${supportLine('Search Grid')}
 </div>`;
 const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <h1>Privacy policy</h1>
-<p class="meta">${SEARCH_GRID_NAME} · Effective December 25, 2026</p>
+<p class="meta">${SEARCH_GRID_NAME} · Effective December 26, 2026</p>
 <p class="lede">This extension collects no personal information and sends nothing anywhere.</p>
 <h2>What it stores</h2>
-<p>This page covers version 1.4.0. Version 1.3.1 and earlier store and read less: only the card width, the maximum video age and the videos you hid.</p>
-<p>The settings you choose in its popup or in the row above the search results: the card width, the maximum and minimum video age, the length and view limits, the order of results, and whether to hide past live streams, Shorts and suggestion rows. They are saved with Chrome's own settings storage (<code>chrome.storage.sync</code>). If you have Chrome sync turned on, Chrome copies them to your other computers through your Google account, the same way it syncs your other Chrome settings. The extension's author never receives them.</p>
-<p>The list of videos you hid with the Hide button: only each video's YouTube ID, such as <code>dQw4w9WgXcQ</code>. It is saved on this computer only (<code>chrome.storage.local</code>), is not synced, and the author never receives it. "Unhide all videos" in the popup ("Unhide all" before 1.4.0) clears it, and removing the extension deletes it.</p>
+<p>This page covers version 1.4.0 and the version after it. Hide watched videos starts with the first version after 1.4.0; everything else here is in 1.4.0. Version 1.3.1 and earlier store and read less: only the card width, the maximum video age and the videos you hid.</p>
+<p>The settings you choose in its popup or in the row above the search results: the card width, the maximum and minimum video age, the length and view limits, the order of results, and whether to hide past live streams, Shorts and suggestion rows. After 1.4.0 there are two more: whether to hide watched videos, and the percentage that counts as watched. They are saved with your browser's own settings storage (<code>storage.sync</code>). If you have turned on sync in your browser, it may copy them to your other computers through the account you use there: a Microsoft account in Microsoft Edge, a Google account in Chrome, a Mozilla account in Firefox. The extension's author never receives them.</p>
+<p>The list of videos you hid with the Hide button: only each video's YouTube ID, such as <code>dQw4w9WgXcQ</code>. It is saved on this computer only (<code>storage.local</code>), is not synced, and the author never receives it. "Unhide all videos" in the popup ("Unhide all" before 1.4.0) clears it, and removing the extension deletes it.</p>
 <p>The list of channels you hid with the Hide channel button: each channel's YouTube handle or ID, such as <code>@example</code>, and its name, so the popup can show you the list. It is also saved on this computer only, is not synced, and the author never receives it. "Unhide" beside a channel in the popup takes it off the list, and removing the extension deletes the list.</p>
 <h2>What it reads</h2>
-<p>It runs only on youtube.com. To filter and sort videos it reads what each video card shows, in your browser: the date text, such as "3 days ago", the length, the view count, and the links to the video and its channel. These are used only to decide whether to hide the card and where to place it. Nothing it reads is sent anywhere, and nothing is saved except the videos and channels you choose to hide.</p>
+<p>It runs only on www.youtube.com. To filter and sort videos it reads what each video card shows, in your browser: the date text, such as "3 days ago", the length, the view count, and the links to the video and its channel, with the channel's name. These are used only to decide whether to hide the card and where to place it, and to list the channels you hid.</p>
+<p>After 1.4.0, if you turn on Hide watched videos, it also reads the red bar YouTube draws on the thumbnail of a video you have watched, to see how much of it you watched. It reads the bar only while that setting is on, uses it only to decide whether to hide the card, and doesn't save it.</p>
+<p> Nothing it reads is sent anywhere, and nothing is saved except the videos and channels you choose to hide.</p>
 <h2>What it doesn't do</h2>
 <ul>
 <li>No analytics, tracking, ads, or cookies.</li>
 <li>No network requests of its own and no remote code.</li>
-<li>No reading of your browsing history, account, or anything outside youtube.com.</li>
+<li>No reading of your browser's history, your account details, or anything outside www.youtube.com. The red bar above is the only sign of what you have watched that it reads.</li>
 <li>Nothing is sold or shared with anyone.</li>
 </ul>
 <h2>This website</h2>
 <p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the Offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it.COMMENTS_PRIVACY The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
 <h2>Permissions</h2>
-<p><strong>Storage</strong>, to save your settings and the lists of videos and channels you hid. <strong>Access to youtube.com</strong>, to change how YouTube lists videos.</p>
+<p><strong>Storage</strong>, to save your settings and the lists of videos and channels you hid. <strong>Access to www.youtube.com</strong>, to change how YouTube lists videos.</p>
 <h2>Changes</h2>
 <p>If this ever changes, this page will be updated before the extension does, with a new effective date.</p>
 <h2>Contact</h2>
@@ -1253,7 +1270,7 @@ async function writeSite(articles, outDir, options = {}) {
   // Search Grid extension: support page and privacy policy (fixed URLs).
   writeFile(outDir, 'tools/search-grid/index.html', sitePage({
     title: `Search Grid & Recency Filter for YouTube · ${SITE_NAME}`,
-    description: 'Free Chrome extension: YouTube™ search results as a grid you size, plus a recency filter that hides videos older than the days you choose.',
+    description: 'Free Chrome extension: YouTube™ search results as a grid you size. Hide old videos, filter by length and views, and sort by newest or most viewed.',
     canonical: canonical('tools/search-grid/'),
     pixel: pixel('tools/search-grid/'),
     rootPrefix: '../../',
@@ -1263,7 +1280,7 @@ async function writeSite(articles, outDir, options = {}) {
   }));
   writeFile(outDir, 'tools/search-grid/privacy/index.html', sitePage({
     title: `Privacy policy · Search Grid & Recency Filter for YouTube · ${SITE_NAME}`,
-    description: 'Privacy policy for the Search Grid & Recency Filter Chrome extension: it collects no personal information and sends nothing anywhere.',
+    description: 'Privacy policy for the Search Grid & Recency Filter browser extension: it collects no personal information and sends nothing anywhere.',
     canonical: canonical('tools/search-grid/privacy/'),
     pixel: pixel('tools/search-grid/privacy/'),
     rootPrefix: '../../../',
