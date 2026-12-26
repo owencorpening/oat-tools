@@ -4,7 +4,11 @@
 #   Primary auth: credentials/service-account.json (relative to script dir)
 #   Fallback auth: TOKEN or GOOGLE_OAUTH_TOKEN env var
 #
-# Requires: curl, google-chrome, convert (ImageMagick), python3, google-auth
+# Requires: curl, node with puppeteer (see screenshot-html.sh), convert and
+# identify (ImageMagick), python3, google-auth
+#
+# A picture is replaced only by a finished new one. When a table fails, the one
+# that is there stays, the message says so, and the exit code is 1.
 
 set -euo pipefail
 
@@ -73,10 +77,10 @@ OAT_CSS='
 
 fetch_values() {
   local sheet_id="$1"
-  # Get all values from Sheet1 (A1:Z100 is wide enough)
+  # The whole of Sheet1: the answer holds only the cells in use
   curl -sf \
     -H "Authorization: Bearer $TOKEN" \
-    "https://sheets.googleapis.com/v4/spreadsheets/${sheet_id}/values/Sheet1!A1:Z100"
+    "https://sheets.googleapis.com/v4/spreadsheets/${sheet_id}/values/Sheet1"
 }
 
 generate_html() {
@@ -85,10 +89,10 @@ generate_html() {
 
   # Parse rows from JSON using python3 (built-in, no deps)
   python3 - "$json" "$out_html" "$OAT_CSS" <<'PYEOF'
-import sys, json
+import html, json, sys
 
 json_file, out_html, css = sys.argv[1], sys.argv[2], sys.argv[3]
-with open(json_file) as f:
+with open(json_file, encoding='utf-8') as f:
   data = json.load(f)
 
 rows = data.get('values', [])
@@ -99,18 +103,22 @@ if not rows:
 headers = rows[0]
 data_rows = rows[1:]
 
-# Pad rows to header length
-ncols = len(headers)
+# Sheets leaves out empty cells at the end of a row, the header's too
+ncols = max(len(r) for r in rows)
+headers = headers + [''] * (ncols - len(headers))
 data_rows = [r + [''] * (ncols - len(r)) for r in data_rows]
 
-th_html = ''.join(f'<th>{h}</th>' for h in headers)
+def cell_html(value):
+  return html.escape(str(value)).replace('\r\n', '\n').replace('\n', '<br>')
+
+th_html = ''.join(f'<th>{cell_html(h)}</th>' for h in headers)
 tr_html = ''
 for i, row in enumerate(data_rows):
   cls = 'even' if (i + 1) % 2 == 0 else 'odd'
-  tds = ''.join(f'<td>{cell}</td>' for cell in row[:ncols])
+  tds = ''.join(f'<td>{cell_html(cell)}</td>' for cell in row)
   tr_html += f'<tr class="{cls}">{tds}</tr>\n'
 
-html = f'''<!DOCTYPE html>
+page = f'''<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <style>{css}</style>
 </head><body>
@@ -120,35 +128,31 @@ html = f'''<!DOCTYPE html>
 </table>
 </body></html>'''
 
-with open(out_html, 'w') as f:
-  f.write(html)
+with open(out_html, 'w', encoding='utf-8') as f:
+  f.write(page)
 print(f"HTML written: {out_html}")
 PYEOF
 }
 
+# Called from an `if`, where bash turns `set -e` off: every step says for itself
+# that it failed. The picture is put in place last, in one move.
 screenshot_html() {
   local html="$1"
   local out_png="$2"
-  local tmp_png="${TMPDIR_RENDER}/raw-$(basename "$out_png")"
+  local raw="${TMPDIR_RENDER}/raw.png"
+  local framed="${TMPDIR_RENDER}/framed.png"
+  rm -f "$raw" "$framed"
 
-  google-chrome \
-    --headless \
-    --disable-gpu \
-    --no-sandbox \
-    --hide-scrollbars \
-    --screenshot="$tmp_png" \
-    --window-size=2400,900 \
-    "file://${html}" \
-    2>/dev/null
+  # Measures the table first, so a big one isn't cut off at the window's edge
+  bash "${SCRIPT_DIR}/screenshot-html.sh" "$html" "$raw" 2400 table 1 > /dev/null || return 1
 
-  # Trim whitespace, add 10px white border
-  convert "$tmp_png" \
-    -trim +repage \
-    -bordercolor white -border 10 \
-    "$out_png"
+  # 10px white border
+  convert "$raw" -bordercolor white -border 10 "$framed" || return 1
 
   local dims
-  dims=$(identify -format "%wx%h" "$out_png")
+  dims=$(identify -format "%wx%h" "$framed") || return 1
+  mkdir -p "$(dirname "$out_png")" || return 1
+  mv -f "$framed" "$out_png" || return 1
   echo "  PNG: $dims → $out_png"
 }
 
@@ -191,9 +195,9 @@ for name in "${!SHEETS[@]}"; do
   fi
 
   # Screenshot
-  mkdir -p "$out_dir"
   if ! screenshot_html "$html_file" "$out_png"; then
     echo "  FAILED: screenshot error"
+    if [[ -f "$out_png" ]]; then echo "  The old picture is still there: $out_png"; fi
     FAILED=$((FAILED + 1))
     continue
   fi
@@ -204,4 +208,5 @@ if [[ $FAILED -eq 0 ]]; then
   echo "All tables rendered. Push images repo to publish."
 else
   echo "${FAILED} table(s) failed."
+  exit 1
 fi

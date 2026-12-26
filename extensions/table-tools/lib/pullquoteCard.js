@@ -4,9 +4,11 @@
 // Pullquote commands (extension.js) and tools/pullquotes/add-pullquotes.js, so
 // there is one design. Spec: oat-standards/sops/actions/sop-blockquote-image.md
 
+// Markdown's \* is a star and \$ a dollar sign. A backslash before anything
+// else, as in C:\new, is a backslash.
 function escapeHtml(s) {
   return String(s)
-    .replace(/\\(.)/g, '$1')
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -53,6 +55,7 @@ function renderPullquoteHtml(text) {
     line-height:1.3;
     margin:0;
     text-align:center;
+    overflow-wrap:anywhere; /* a word longer than the card breaks; it isn't cut off */
   }
   .quote-text::before{
     content:'\\201C';
@@ -119,6 +122,7 @@ function renderNavyPullquoteHtml(text) {
     color:#fff;
     line-height:40px;
     margin:0;
+    overflow-wrap:anywhere;
     position:relative;
   }
   .watermark{

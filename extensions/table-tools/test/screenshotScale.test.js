@@ -19,6 +19,7 @@ fs.mkdirSync(fake, { recursive: true });
 fs.writeFileSync(path.join(fake, 'index.js'), `
 const viewports = [];
 const element = {
+  evaluate: async () => null, // no text cut off
   boundingBox: async () => ({ x: 0, y: 0, width: 812.4, height: 240 }),
   screenshot: async () => require('fs').writeFileSync(${JSON.stringify(log)}, JSON.stringify(viewports))
 };
