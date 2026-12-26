@@ -13,7 +13,8 @@
 #               the code: re-run once, never fix or revert
 #   diagnose    not a regression: same code as the last passing run (an
 #               outside cause such as an API, a token or a flaky test), no
-#               passing run to compare with, or only bot commits since
+#               passing run to compare with, only bot commits since, or an
+#               answer from GitHub that can't be used
 #   fix         commits by a person since the last passing run: fix or revert
 #   revert-fix  the fixer's own fix commit failed: revert it and its suspects
 set -euo pipefail
@@ -65,9 +66,14 @@ fi
 # (TRIAGE_IGNORE_LATER=1 turns this off, for testing against old runs.)
 CREATED=$(j .created_at)
 LATER=$(gh api -X GET "repos/$REPO/actions/workflows/$WF_ID/runs" -f branch="$BRANCH" -f status=success \
-  -f created=">=$CREATED" -F per_page=20 -q "[.workflow_runs[] | select(.id > $RUN_ID) | .id][0] // empty")
+  -f created=">=$CREATED" -F per_page=20 -q "[.workflow_runs[] | select(.id > $RUN_ID) | .id][0] // \"none\"")
+NOW=$(read_api "repos/$REPO/actions/runs/$RUN_ID" -q '.status + " " + (.conclusion // "")' || true)
+# No answer isn't "no": then nobody knows whether it has passed since, so it's only diagnosed.
+UNSURE=""
+if [ -z "$LATER" ] || [ -z "${NOW// /}" ]; then UNSURE="GitHub wouldn't say whether the workflow has passed since"; fi
+[ "$LATER" != none ] || LATER=""
 # A re-run of this same run (same id, a later attempt) that passed counts too.
-if [ -z "$LATER" ] && [ "$(read_api "repos/$REPO/actions/runs/$RUN_ID" -q '.status + " " + (.conclusion // "")' || true)" = "completed success" ]; then
+if [ -z "$LATER" ] && [ "$NOW" = "completed success" ]; then
   LATER="$RUN_ID, re-run"
 fi
 if [ -z "${TRIAGE_IGNORE_LATER:-}" ] && [ -n "$LATER" ]; then
@@ -90,6 +96,7 @@ if [ -z "$RAN_FAILED" ] && [ -n "$NO_RUNNER" ]; then
   note "Not the code: the failed job(s) never ran ($NO_RUNNER): GitHub had no runner for them (no steps, no log). Nothing to fix or revert."
   out mode infra; exit 0
 fi
+[ -n "$RAN_FAILED" ] || UNSURE="GitHub lists no failed job for this run"
 [ -n "$NO_RUNNER" ] && note "Never ran (no runner, ignored): $NO_RUNNER"
 
 # Failed-job logs, last 300 lines each (secrets are already masked by GitHub).
@@ -126,6 +133,11 @@ if grep -v -e '^===== job: ' -e '^(log unavailable' -e '^$' "$CTX/log.txt" | gre
 else
   out logs none
   note "No failed job left a log, so the fixer won't revert anything on this run."
+fi
+
+if [ -n "$UNSURE" ]; then
+  note "Diagnose only: $UNSURE. Nothing is fixed or reverted."
+  out mode diagnose; exit 0
 fi
 
 # OSes the fixer only reports on, per repo: the repo's Actions variable
@@ -165,8 +177,9 @@ if [ -n "$HOLD_OS" ]; then
   fi
 fi
 
-# The fixer's own commits carry a "CI-fixer:" trailer.
-MSG=$(git log -1 --format=%B "$SHA" 2>/dev/null || true)
+# The fixer's own commits carry a "CI-fixer:" trailer. The author counts too: a
+# person's squash merge can quote the trailer, and isn't the fixer's work.
+MSG=$(git log -1 --author='^ci-fixer <' --no-walk --format=%B "$SHA" 2>/dev/null || true)
 FIXER=$(printf '%s\n' "$MSG" | sed -n 's/^CI-fixer: *//p' | head -1)
 if [ "$FIXER" = fix ]; then
   SUSPECTS=$(printf '%s\n' "$MSG" | sed -n 's/^CI-fixer-suspects: *//p' | head -1)
@@ -207,5 +220,5 @@ fi
 note "Suspect commits (since the last pass, oldest first):"
 while read -r s; do note "- $(git log -1 --format='%h %an: %s' "$s")"; done <"$CTX/suspects.txt"
 while read -r s; do git show --stat --patch --format='commit %H%nAuthor: %an%nDate: %ad%n%n%B' "$s"; done <"$CTX/suspects.txt" \
-  | head -c 300000 >"$CTX/suspects.patch"
+  | head -c 300000 >"$CTX/suspects.patch" || true   # git's complaint when head stops reading isn't a failure
 out mode fix

@@ -30,6 +30,8 @@ verified fix. Either way, open an issue saying what happened.
    the failure:
    - same commit, never passed, rewritten history, or only bot commits since:
      **diagnose** (not a regression: a service, a token, a flaky test)
+   - GitHub won't say whether the workflow has passed since, or lists no failed
+     job for the run: **diagnose**
    - commits by a person since: **fix**, with those commits as suspects
    - the failing commit is the fixer's own fix: **revert-fix**
    - every failed job that ran is on an OS listed in the repo's Actions
@@ -58,6 +60,8 @@ verified fix. Either way, open an issue saying what happened.
      fix: nothing is reverted and an issue says why. With no log there's
      nothing to tie the failure to the suspects (2026-12-01: an empty log and
      `cannot_fix` reverted riffkit's PR #21 as 1448d17);
+   - Claude blames only commits that aren't suspects: nothing is reverted and
+     an issue says so. If it names some suspects too, only those count;
    - otherwise the offending commits are reverted in one commit
      (`CI-fixer: revert`) and pushed, unless the workflow has passed since
      (a re-run of the failed run, or a later run) or GitHub won't say whether
@@ -66,6 +70,7 @@ verified fix. Either way, open an issue saying what happened.
      build, because pushes made with the workflow token don't start CI;
    - and opens an issue labelled `ci-fixer` (or comments on the open one with
      the same title).
+   A merge commit among them stands for the suspects it brought in.
    If the re-run of a fix fails, the next fixer run reverts the fix and the
    commits it fixed. It never acts on its own revert, so it can't loop.
 
