@@ -10,6 +10,7 @@ scripts.
 | Tool | Purpose |
 |------|---------|
 | `assets/validate-provenance.js` | Checks final asset folders for required provenance files. |
+| `assets/replaced-assets-report.js` | Lists image folders in oat-assets that nothing seems to use. It only reports. See `assets/README.md`. |
 | `carousels/export-carousel.js` | Exports Marp carousel markdown to PDF with the OAT content standards theme. |
 | `blockiness/blockiness-report.js` | Scores articles for text-blockiness to triage pullquote candidates; `--max-run=300` gives pass/fail against the SOP blockiness line; optional `--classify-lists` pass flags bullet lists that are actually disguised tables/arguments/paragraphs. |
 | `pullquotes/add-pullquotes.js` | Picks verbatim pull quotes for a draft or a folder of drafts, renders the cards into oat-assets and places them. See `pullquotes/README.md`. |

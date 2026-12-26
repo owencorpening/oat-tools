@@ -7,6 +7,7 @@
     "export:carousel": "node tools/carousels/export-carousel.js",
     "bookmarklet:build": "node tools/bookmarklet/build-bookmarklet.js",
     "validate:assets": "node tools/assets/validate-provenance.js",
+    "report:replaced-assets": "node tools/assets/replaced-assets-report.js",
     "add-pullquotes": "node tools/pullquotes/add-pullquotes.js",
     "place-pullquotes": "node tools/pullquotes/place-pullquotes.js",
     "tables:extract": "node extensions/table-tools/scripts/tables.js extract",
