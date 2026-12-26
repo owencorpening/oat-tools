@@ -199,6 +199,10 @@ def make_site_fixtures(home):
     # GitHub traffic: the last run failed after a good one.
     (home / "oat-data" / "stats" / "github-traffic-status.json").write_text(json.dumps(
         {"ok": False, "at": "2026-12-10T16:00:00Z", "error": "1 repo failed", "lastGood": "2026-12-10T15:00:00Z"}))
+    # Open issues: the last pull failed after a good one.
+    (home / "oat-data" / "stats" / "github-issues.json").write_text(json.dumps(
+        {"status": "error", "fetched": "2026-12-10T15:00:00Z", "error": "HTTP 502", "errorAt": "2026-12-10T16:00:00Z",
+         "issues": 7, "prs": 1, "repos": [{"repo": "riffkit", "issues": 7, "prs": 0}, {"repo": "oat-tools", "issues": 0, "prs": 1}]}))
     # A Chrome Web Store failure logged after its last pull day.
     logs = home / ".local" / "state" / "stats-scraper" / "logs"
     logs.mkdir(parents=True, exist_ok=True)
@@ -385,7 +389,7 @@ class DashboardPageScripts(unittest.TestCase):
         tiles = set(re.findall(r"sumTile\(\{id:'([\w-]+)'", js))
         boxes = set(re.findall(r"moreBox\('([\w-]+)'", js)) | cards
         self.assertEqual(cards, {"work", "jobs", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
-                                 "comments", "builds"})
+                                 "comments", "builds", "issues"})
         # Extra tiles open another tile's panel (panel:'...').
         extra = dict(re.findall(r"sumTile\(\{id:'([\w-]+)',panel:'([\w-]+)'", js))
         self.assertEqual(extra, {"gtusers": "gt", "sources": "site"})
@@ -401,7 +405,7 @@ class DashboardPageScripts(unittest.TestCase):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         p = data["pulls"]
         self.assertEqual(set(p), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
-                                  "gtusers", "sources", "jobs", "comments", "builds"})
+                                  "gtusers", "sources", "jobs", "comments", "builds", "issues"})
         # Wording comes from the timers in systemd/.
         self.assertEqual(p["kit"]["every"], "hourly")
         self.assertEqual(p["vscode"]["every"], "daily at 4:15 AM")
@@ -483,6 +487,27 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual(data["github"]["top"], [{"label": "riffkit", "value": 9, "sub": "10 views"},
                                                  {"label": "oat-tools", "value": 6, "sub": "50 views"}])
         self.assertNotIn("clones", json.dumps(data["github"]["top"]))
+
+    def test_open_issues_panel(self):
+        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
+        self.assertEqual([r["repo"] for r in data["issues"]["repos"]], ["riffkit", "oat-tools"], "the pull's order is kept")
+        self.assertEqual((data["pulls"]["issues"]["last"], data["pulls"]["issues"]["failedAt"]),
+                         ("2026-12-10T15:00:00Z", "2026-12-10T16:00:00Z"))
+        js = next(b for a, b, _ in self.scripts if "application/json" not in a)
+        self.assertIn('href="https://github.com/owencorpening/${encodeURIComponent(r.repo)}/issues"', js)
+        start = js.index("function issuesView")
+        fn = js[start:js.index("\n}\n", start) + 3]
+        states = [data["issues"], {"status": "error", "error": "HTTP 401"}, {"status": "none"},
+                  {"status": "ok", "issues": 0, "prs": 0, "repos": []}]
+        code = ("const fmt=String, ctWhen=t=>t;" + fn + f"for(const I of {json.dumps(states)})"
+                "{const v=issuesView(I);console.log([v.issues,v.prs,v.problem].join('|'));}")
+        out = subprocess.run([self.node, "-e", code], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.splitlines(), [
+            "7|1|Last pull failed 2026-12-10T16:00:00Z: HTTP 502 — showing the counts from 2026-12-10T15:00:00Z",
+            "—|—|Last pull failed: HTTP 401 — no counts to show",
+            "—|—|Not pulled yet: no counts to show",
+            "0|0|"])
 
     def test_stale_export_is_flagged(self):
         """The fixture export last ran Dec 5, 2026: long past 48 hours."""
