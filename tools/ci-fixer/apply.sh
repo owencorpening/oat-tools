@@ -23,8 +23,9 @@ git remote set-url origin "${PUSH_URL:-https://x-access-token:${GH_TOKEN}@github
 issue() { # title, body
   gh label create ci-fixer --color B60205 --description "Opened by the CI fixer" -R "$REPO" >/dev/null 2>&1 || true
   local n
-  n=$(gh issue list -R "$REPO" --label ci-fixer --state open --search "in:title \"$1\"" --json number,title \
-        -q ".[] | select(.title == \"$1\") | .number" | head -1)
+  # jq gets the title as a value: a quote in it must not end the filter.
+  n=$(gh issue list -R "$REPO" --label ci-fixer --state open --search "in:title \"${1//\"/ }\"" --json number,title |
+        jq -r --arg title "$1" '[.[] | select(.title == $title) | .number][0] // empty')
   if [ -n "$n" ]; then gh issue comment "$n" -R "$REPO" --body "$2" >/dev/null; echo "commented on #$n"
   else gh issue create -R "$REPO" --title "$1" --label ci-fixer --body "$2"; fi
 }
@@ -41,9 +42,29 @@ rerun() {
 push() {
   for attempt in 1 2; do
     git push origin "HEAD:$BRANCH" && return 0
-    [ $attempt = 1 ] && git pull --rebase origin "$BRANCH"
+    # If it no longer fits on the new tip, stop: half-way through a rebase HEAD
+    # is the remote's own tip, and pushing that "works".
+    if [ $attempt = 1 ] && ! git pull --rebase origin "$BRANCH"; then git rebase --abort || true; return 1; fi
   done
   return 1
+}
+
+# Of the given commits (any way of writing them), the suspects: full SHAs, one a line.
+only_suspects() {
+  local s full
+  for s in "$@"; do
+    full=$(git rev-parse -q --verify --end-of-options "$s^{commit}" 2>/dev/null) || continue
+    grep -xF -e "$full" "$CTX/suspects.txt" || true
+  done
+}
+
+# Git won't revert a merge commit as it is, so it stands for the suspects it brought in.
+without_merges() {
+  local s
+  for s in "$@"; do
+    if git rev-parse -q --verify "$s^2" >/dev/null; then git rev-list --no-merges "$s^1..$s" | grep -xF -f "$CTX/suspects.txt" || true
+    else git rev-parse "$s"; fi
+  done
 }
 
 # Revert the given commits (newest first) in one commit. Returns 1 on conflict.
@@ -52,8 +73,10 @@ revert() { # reason, shas...
   local shas=() s
   for s in "$@"; do git cat-file -e "$s^{commit}" 2>/dev/null && shas+=("$s"); done
   [ ${#shas[@]} -gt 0 ] || return 1
+  # Newest first, by history: a rebase gives commits the same second, so times don't tell.
+  mapfile -t shas < <(git rev-list --topo-order "$TIP" | grep -xF -f <(without_merges "${shas[@]}"))
+  [ ${#shas[@]} -gt 0 ] || return 1
   git reset -q --hard "$TIP"; git clean -qfd
-  mapfile -t shas < <(git rev-list --no-walk=sorted "${shas[@]}")   # newest first
   git revert --no-commit "${shas[@]}" || { git revert --abort || true; return 1; }
   git commit -q -F - <<EOF
 Revert $(short "${shas[@]}"): broke $WF_NAME
@@ -77,11 +100,13 @@ EOF
 # workflow has passed: say that, and don't revert on a guess.
 passed_since() {
   local now later unknown="GitHub wouldn't say whether the workflow has passed since"
-  now=$(gh api "repos/$REPO/actions/runs/$RUN_ID" -q '.status + " " + (.conclusion // "")' 2>/dev/null) || { echo "$unknown"; return 0; }
+  now=$(gh api "repos/$REPO/actions/runs/$RUN_ID" -q '.status + " " + (.conclusion // "")' 2>/dev/null) || now=""
+  if [ -z "${now// /}" ]; then echo "$unknown"; return 0; fi
   if [ "$now" = "completed success" ]; then echo "a re-run of the failed run passed before the fixer acted, so the failure didn't hold"; return 0; fi
   later=$(gh api -X GET "repos/$REPO/actions/workflows/$WF_ID/runs" -f branch="$BRANCH" -f status=success -F per_page=20 \
-    -q "[.workflow_runs[] | select(.id > $RUN_ID) | .id][0] // empty" 2>/dev/null) || { echo "$unknown"; return 0; }
-  if [ -n "$later" ]; then echo "a later run ($later) passed before the fixer acted, so the failure didn't hold"; return 0; fi
+    -q "[.workflow_runs[] | select(.id > $RUN_ID) | .id][0] // \"none\"" 2>/dev/null) || later=""
+  if [ -z "$later" ]; then echo "$unknown"; return 0; fi
+  if [ "$later" != none ]; then echo "a later run ($later) passed before the fixer acted, so the failure didn't hold"; return 0; fi
   return 1
 }
 
@@ -141,7 +166,8 @@ Claude didn't produce a diagnosis (see the fixer run). Nothing was changed."
 
 fix)
   mapfile -t suspects <"$CTX/suspects.txt"
-  verdict=$(r .verdict); mapfile -t offending < <(r '.offending[]?')
+  verdict=$(r .verdict); mapfile -t named < <(r '.offending[]?')
+  mapfile -t offending < <(only_suspects "${named[@]}")   # never anything older, or a bot's
   [ ${#offending[@]} -gt 0 ] || offending=("${suspects[@]}")
 
   # Claude reproduced the job and found the code isn't at fault (a flake, a
@@ -170,6 +196,18 @@ Nothing was changed. If it was a flake, re-run the workflow; if it keeps failing
 **Summary:** $(r .summary)
 
 Nothing was changed. Look at the run; if a job never started, re-run it."
+    exit 0
+  fi
+  # Claude blames only commits that aren't suspects: reverting the suspects would be a guess.
+  if [ "$verdict" != fixed ] && [ ${#named[@]} -gt 0 ] && [ -z "$(only_suspects "${named[@]}")" ]; then
+    git reset -q --hard "$TIP"; git clean -qfd
+    issue "CI failure: $WF_NAME" "$(body_common)
+
+**Not reverted:** Claude blamed ${named[*]}, which isn't a suspect. The suspects are $(short "${suspects[@]}").
+
+**Summary:** $(r .summary)
+
+Nothing was changed. **The branch is still broken.**"
     exit 0
   fi
   # Claude must not commit: if it did, keep its changes but drop the commits.
