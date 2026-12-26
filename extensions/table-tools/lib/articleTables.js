@@ -258,7 +258,8 @@ function readSource(root, csv) {
 
 // A link in a cell stays whole in the CSV; a picture can only show its words.
 function shownText(value) {
-  return value.replace(/\[([^\]]+)\]\((?:https?:|mailto:)[^)\s]*\)/g, '$1');
+  // The address may hold brackets of its own, as Wikipedia's do, and a title may follow it.
+  return value.replace(/\[([^\]]+)\]\((?:https?:|mailto:)(?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)/g, '$1');
 }
 
 // generated/<series>/part-09 for part09-table-x, generated/<series>/<slug> for <slug>-table-x.
