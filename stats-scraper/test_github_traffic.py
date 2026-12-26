@@ -2,6 +2,7 @@
 No network: gh is never called."""
 import contextlib
 import io
+import json
 import subprocess
 import tempfile
 import unittest
@@ -52,6 +53,7 @@ class LastLine(unittest.TestCase):
 
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(gt, "pull_issues", return_value=None), \
                 mock.patch.object(gt, "list_repos", return_value=["Draftsman", "oat-lab"]), \
                 mock.patch.object(gt, "traffic", side_effect=traffic), \
                 mock.patch.object(gt, "own_action_clones", return_value=[]), \
@@ -94,6 +96,7 @@ class Weekly(unittest.TestCase):
                                      {"timestamp": "2026-12-15T00:00:00Z", "count": 3, "uniques": 2}]},
                                  "views?per=week": PER_WEEK})
         with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(gt, "pull_issues", return_value=None), \
                 mock.patch.object(gt, "list_repos", return_value=["oat-tools"]), \
                 mock.patch.object(gt, "traffic", side_effect=lambda repo, kind: answers[kind]), \
                 mock.patch.object(gt, "own_action_clones", return_value=[]), \
@@ -105,6 +108,63 @@ class Weekly(unittest.TestCase):
         self.assertEqual([(r["week"], r["uniques"], r["full"]) for r in weekly],
                          [("2026-12-07", "2", "0"), ("2026-12-14", "2", "1"), ("2026-12-21", "0", "1")])
         self.assertEqual([(r["repo"], r["views"], r["uniques"]) for r in totals], [("oat-tools", "3", "2")])
+
+
+def repo(name, issues, prs=0):
+    """One repo as `gh repo list --json name,issues,pullRequests` gives it."""
+    return {"name": name, "issues": {"totalCount": issues}, "pullRequests": {"totalCount": prs}}
+
+
+class OpenIssues(unittest.TestCase):
+    ANSWER = [repo("quiet", 0), repo("prs-only", 0, 2), repo("beta", 5), repo("Alpha", 5), repo("busy", 19), repo("five-and-pr", 5, 1)]
+
+    def pull(self, d, **gh):
+        with mock.patch.object(gt, "gh_json", **gh) as m:
+            err = gt.pull_issues(d)
+        return err, json.loads((Path(d) / gt.ISSUES_FILE).read_text()), m
+
+    def test_totals_and_order(self):
+        got = gt.parse_issues(self.ANSWER)
+        self.assertEqual((got["issues"], got["prs"]), (34, 3))
+        self.assertEqual([r["repo"] for r in got["repos"]], ["busy", "five-and-pr", "Alpha", "beta", "prs-only"],
+                         "most issues, then most PRs, then name; a repo with neither is left out")
+
+    def test_a_good_pull_is_one_call(self):
+        with tempfile.TemporaryDirectory() as d:
+            err, saved, m = self.pull(d, return_value=self.ANSWER)
+        self.assertIsNone(err)
+        self.assertEqual((saved["status"], saved["issues"]), ("ok", 34))
+        self.assertNotIn("error", saved)
+        m.assert_called_once_with("repo", "list", "owencorpening", "--limit", "200", "--json", "name,issues,pullRequests")
+
+    def test_a_failure_keeps_the_last_good_counts_and_never_writes_zero(self):
+        fail = {"side_effect": gh_error("HTTP 401: Bad credentials")}
+        with tempfile.TemporaryDirectory() as d:
+            err, saved, _ = self.pull(d, **fail)
+            self.assertEqual((err, saved["status"], saved["error"]), ("HTTP 401: Bad credentials", "error", err))
+            self.assertNotIn("issues", saved)
+            good = self.pull(d, return_value=self.ANSWER)[1]
+            saved = self.pull(d, **fail)[1]
+            self.assertEqual((saved["status"], saved["issues"], saved["fetched"]), ("error", 34, good["fetched"]))
+
+    def test_an_empty_or_odd_answer_is_a_failure(self):
+        for answer in ([], [{"name": "x"}], None):
+            with self.subTest(answer=answer), tempfile.TemporaryDirectory() as d:
+                err, saved, _ = self.pull(d, return_value=answer)
+                self.assertTrue(err)
+                self.assertEqual(saved["status"], "error")
+
+    def test_refresh_now_names_the_failure_and_traffic_stays_good(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(gt, "pull_issues", return_value="HTTP 401"), \
+                mock.patch.object(gt, "list_repos", return_value=[]), \
+                mock.patch.object(gt, "own_action_clones", return_value=[]), \
+                mock.patch("sys.argv", ["github_traffic.py", "--out", d]), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(gt.main(), 1)
+            self.assertTrue(json.loads((Path(d) / gt.STATUS_FILE).read_text())["ok"])
+        self.assertEqual(out.getvalue().strip().splitlines()[-1], "open issues couldn't be read: HTTP 401")
 
 
 if __name__ == "__main__":

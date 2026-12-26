@@ -32,6 +32,11 @@ Outputs (default dir ~/oat-data/stats, override with --out):
                                 One row per run per cloned repo; runs already
                                 listed are not fetched again. Lets the dashboard
                                 separate my own workflows from outside clones.
+  github-issues.json            Open issues and open PRs per repo, for the
+                                dashboard's Open issues panel (pull_issues).
+                                Current counts only, replaced by each run; a
+                                failed pull keeps the last good counts and
+                                records the error beside them.
 
 Speed: the API calls run WORKERS at a time (each one is ~0.8 s, mostly
 GitHub's own latency, so a sequential run took ~3.5 minutes). Whether a repo
@@ -85,14 +90,58 @@ def list_repos():
     return sorted(r["name"] for r in repos if not r["isFork"])
 
 
-def traffic(repo, kind, sleep=time.sleep):
+def gh_retry(*args, sleep=time.sleep):
+    """gh_json, tried again after a GitHub 5xx."""
     for wait in (*RETRY_WAITS, None):
         try:
-            return gh_json("api", f"repos/{OWNER}/{repo}/traffic/{kind}")
+            return gh_json(*args)
         except subprocess.CalledProcessError as e:
             if wait is None or not SERVER_ERROR.search(e.stderr or ""):
                 raise
             sleep(wait)
+
+
+def traffic(repo, kind, sleep=time.sleep):
+    return gh_retry("api", f"repos/{OWNER}/{repo}/traffic/{kind}", sleep=sleep)
+
+
+ISSUES_FILE = "github-issues.json"
+
+
+def parse_issues(repos):
+    """gh's `repo list --json name,issues,pullRequests` answer (gh counts only
+    open ones) as {"issues", "prs", "repos": [{"repo", "issues", "prs"}]}:
+    totals, and the repos with any, most issues first (then most PRs, then by
+    name). An empty answer is an error, not zero issues: I have repos."""
+    if not repos:
+        raise ValueError("GitHub listed no repos")
+    rows = [{"repo": r["name"], "issues": r["issues"]["totalCount"], "prs": r["pullRequests"]["totalCount"]}
+            for r in repos]
+    return {"issues": sum(r["issues"] for r in rows), "prs": sum(r["prs"] for r in rows),
+            "repos": sorted((r for r in rows if r["issues"] or r["prs"]),
+                            key=lambda r: (-r["issues"], -r["prs"], r["repo"].lower()))}
+
+
+def pull_issues(out):
+    """Write github-issues.json; returns None, or what went wrong. "fetched" is
+    the last good pull, whose counts a failed one keeps."""
+    path = Path(out) / ISSUES_FILE
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    error = None
+    try:
+        data = {"status": "ok", "fetched": now, **parse_issues(
+            gh_retry("repo", "list", OWNER, "--limit", "200", "--json", "name,issues,pullRequests"))}
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as e:
+        error = (getattr(e, "stderr", None) or "").strip() or f"{type(e).__name__}: {e}"
+        try:
+            prev = json.loads(path.read_text())
+        except (OSError, ValueError):
+            prev = {}
+        data = {**prev, "status": "error", "error": error, "errorAt": now}
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data) + "\n")
+    os.replace(tmp, path)
+    return error
 
 
 def weekly_rows(repo, weekly):
@@ -258,6 +307,11 @@ def main():
     captured_repos = set()
     failed = []
 
+    # First, so a traffic failure can't stop it.
+    issues_error = pull_issues(args.out)
+    if issues_error:
+        print(f"open issues: ERROR {issues_error}")
+
     all_repos = list_repos()
     kinds = ("views", "clones", "popular/referrers", "popular/paths", "views?per=week")
     pool = ThreadPoolExecutor(max_workers=WORKERS)
@@ -343,12 +397,15 @@ def main():
                 if not (r["captured_on"] == today and r["repo"] in captured_repos)]
         write_csv(path, fields, kept + new)
 
-    if failed:
-        line = failure_line(failed)
-        print(line)
-        write_status(args.out, False, line)
+    # The status file is about the traffic only; github-issues.json has its own.
+    line = failure_line(failed) if failed else None
+    write_status(args.out, not failed, line)
+    problems = [line] if line else []
+    if issues_error:
+        problems.append(f"open issues couldn't be read: {issues_error}")
+    if problems:
+        print(" · ".join(problems))
         return 1
-    write_status(args.out, True, None)
     return 0
 
 

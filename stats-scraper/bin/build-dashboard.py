@@ -6,6 +6,7 @@ Reads (all local, all optional — a missing source renders as an empty panel):
                                           ones from before 2026-12-07 (history)
   ~/oat-data/stats/linkedin/              LinkedIn exports (linkedin_exports.py)
   ~/oat-data/stats/github-traffic-daily.csv   GitHub repo traffic per day
+  ~/oat-data/stats/github-issues.json     open issues and PRs per repo (github_traffic.py)
   ~/dev/oat-analytics/data/pageviews.csv  GoatCounter site pageviews
   ~/dev/oat-analytics/data/state.json     when that export last ran
   ~/oat-data/stats/github-actions-clones.csv  clones made by my own workflows
@@ -51,6 +52,7 @@ ACTIONS = os.path.join(HOME, "oat-data/stats/github-actions-clones.csv")
 GH_WEEKLY = os.path.join(HOME, "oat-data/stats/github-traffic-weekly.csv")
 GH_TOTALS = os.path.join(HOME, "oat-data/stats/github-traffic-totals.csv")
 GH_REFS = os.path.join(HOME, "oat-data/stats/github-traffic-referrers.csv")
+GH_ISSUES = os.path.join(HOME, "oat-data/stats/github-issues.json")
 CWS_DIR = os.environ.get("OAT_CWS_DIR") or os.path.join(HOME, "oat-data/stats/cws")
 GC_RECENT = os.environ.get("OAT_GC_RECENT") or os.path.join(HOME, "oat-data/stats/goatcounter-recent.json")
 VSCODE_DIR = os.environ.get("OAT_VSCODE_DIR") or os.path.join(HOME, "oat-data/stats/vscode")
@@ -669,6 +671,18 @@ def load_builds():
     except (OSError, ValueError, KeyError, TypeError):
         return {"checked": None, "hours": 25, "repos": 0, "failures": [], "errors": []}
 
+def load_issues():
+    """Open issues and PRs per repo, from github_traffic.py (pull_issues). A
+    missing or unreadable file is a problem to show, never zero issues."""
+    try:
+        with open(GH_ISSUES) as f:
+            d = json.load(f)
+        return {k: d.get(k) for k in ("status", "fetched", "error", "errorAt", "issues", "prs", "repos")}
+    except FileNotFoundError:
+        return {"status": "none"}
+    except (OSError, ValueError, AttributeError) as e:
+        return {"status": "error", "error": f"couldn't read github-issues.json: {e}"}
+
 def load_kit():
     """Newsletter subscriber counts from kit_stats.py (Kit API v4). A missing
     file reads as no-key: the pull has never run with a key."""
@@ -904,6 +918,7 @@ DATA = {
     "kit": load_kit(),
     "comments": load_comments(),
     "builds": load_builds(),
+    "issues": load_issues(),
     "stripe": load_stripe(),
     "gt": load_gt(),
     "bmc": load_bmc(),
@@ -977,6 +992,7 @@ TILE_SCHEDULE = {
     "sources":  ("stats-hourly.timer", None),        # goatcounter_refs.py + the daily export
     "jobs":     ("stats-hourly.timer", None),        # jobs_progress.py: gh at each rebuild
     "github":   ("stats-hourly.timer", None),        # github_traffic.py
+    "issues":   ("stats-hourly.timer", None),        # github_traffic.py (pull_issues)
     "linkedin": ("stats-hourly.timer", "Imports your downloaded exports"),  # linkedin_exports.py import
     "substack": ("stats-weekly-pull.timer", None),   # the weekly Claude pull
     "site":     ("stats-hourly.timer", None),        # goatcounter_recent.py
@@ -1086,6 +1102,7 @@ def tile_pulls():
     gh_status = os.path.join(stats, "github-traffic-status.json")
     # Before github_traffic.py first writes its status file: the CSV's write time.
     got["github"] = _status_file(gh_status) if os.path.exists(gh_status) else (DATA["github"].get("updated"), None)
+    got["issues"] = (DATA["issues"].get("fetched"), DATA["issues"].get("errorAt") if DATA["issues"]["status"] == "error" else None)
     got["linkedin"] = (DATA["linkedin"].get("updated"), None)
     sub_last = DATA["substack"].get("updated")
     got["substack"] = (sub_last, _failures_after("stats pull FAILED", sub_last))
@@ -2195,6 +2212,33 @@ grid.appendChild(card({id:'github',name:'GitHub traffic',color:C.github,
     second:uw.thisWeek?`this week so far <b>${fmt(uw.thisWeek.value)}</b> (${uw.thisWeek.days} day${uw.thisWeek.days===1?'':'s'})`:null,
     rows,delta,series:g.trend,
     warn:gt.latest&&daysAgo(gt.latest)>2?{level:'amber',text:`latest day ${fmtDate(gt.latest)}`}:null}); }
+
+// Open issues and PRs per repo (github_traffic.py, hourly). A failed pull says
+// so and keeps the last good counts, dated; with none, the counts are dashes.
+function issuesView(I){
+  const have=typeof I.issues==='number'&&typeof I.prs==='number'&&Array.isArray(I.repos);
+  let problem=null;
+  if(I.status==='error') problem=`Last pull failed${I.errorAt?' '+ctWhen(I.errorAt):''}: ${I.error||'error'}`+(have?` — showing the counts from ${ctWhen(I.fetched)}`:' — no counts to show');
+  else if(!have) problem='Not pulled yet: no counts to show';
+  return {have,problem,issues:have?fmt(I.issues):'—',prs:have?fmt(I.prs):'—',rows:have?I.repos:[]};
+}
+(function(){
+  const I=DATA.issues||{}, V=issuesView(I), name='Open issues';
+  const head=[];
+  if(V.rows.length){
+    const tb=document.createElement('table'); tb.className='rtab';
+    tb.innerHTML='<tr><th>Repo</th><th>Open issues</th><th>Open PRs</th></tr>'+V.rows.map(r=>
+      `<tr><td><a href="https://github.com/owencorpening/${encodeURIComponent(r.repo)}/issues" target="_blank" rel="noopener">${escH(r.repo)}</a></td><td>${fmt(r.issues)}</td><td>${fmt(r.prs)}</td></tr>`).join('');
+    head.push(tb);
+  }else if(V.have){ const e=document.createElement('div'); e.className='empty'; e.textContent='No open issues or pull requests.'; head.push(e); }
+  grid.appendChild(card({id:'issues',name,color:C.github,meta:'GitHub · all repos · those with none are left out',
+    updated:I.fetched?[updatedLine(I.fetched,'hourly',2)]:[],pre:V.problem?[warnLine(V.problem)]:[],
+    tileDefs:[{l:'Open issues',v:V.issues},{l:'Open pull requests',v:V.prs}],head,top:null}));
+  sumTile({id:'issues',name,color:C.github,big:V.have?V.issues:null,label:'open issues · all repos',
+    second:V.have?`<b>${V.prs}</b> open pull request${I.prs===1?'':'s'}`:null,
+    rows:V.rows.slice(0,3).map(r=>({k:r.repo,v:fmt(r.issues)})),
+    warn:I.status==='error'?{level:'red',text:'last pull failed'}:V.problem?{level:'amber',text:'not pulled yet'}:null});
+})();
 
 function capturePre(p){
   const out=[];
