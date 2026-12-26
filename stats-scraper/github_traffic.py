@@ -32,7 +32,8 @@ Outputs (default dir ~/oat-data/stats, override with --out):
                                 One row per run per cloned repo; runs already
                                 listed are not fetched again. Lets the dashboard
                                 separate my own workflows from outside clones.
-  github-issues.json            Open issues and open PRs per repo, for the
+  github-issues.json            Open issues (split by label: needs-owen,
+                                runner, other) and open PRs per repo, for the
                                 dashboard's Open issues panel (pull_issues).
                                 Current counts only, replaced by each run; a
                                 failed pull keeps the last good counts and
@@ -108,18 +109,45 @@ def traffic(repo, kind, sleep=time.sleep):
 ISSUES_FILE = "github-issues.json"
 
 
-def parse_issues(repos):
-    """gh's `repo list --json name,issues,pullRequests` answer (gh counts only
-    open ones) as {"issues", "prs", "repos": [{"repo", "issues", "prs"}]}:
-    totals, and the repos with any, most issues first (then most PRs, then by
-    name). An empty answer is an error, not zero issues: I have repos."""
+# One request for every repo. `gh repo list --json issues` gives totals only, so
+# the label counts need GraphQL. A list of labels matches issues with any of them.
+ISSUES_QUERY = """query($owner: String!) {
+  repositoryOwner(login: $owner) {
+    repositories(first: 100, ownerAffiliations: OWNER) {
+      totalCount
+      nodes {
+        name
+        issues(states: OPEN) { totalCount }
+        needsOwen: issues(states: OPEN, labels: ["needs-owen"]) { totalCount }
+        labelled: issues(states: OPEN, labels: ["needs-owen", "runner"]) { totalCount }
+        pullRequests(states: OPEN) { totalCount }
+      }
+    }
+  }
+}"""
+
+
+def parse_issues(answer):
+    """ISSUES_QUERY's answer as {"issues", "needsOwen", "runner", "other",
+    "prs", "repos": [{"repo", and the same five}]}: totals, and the repos with
+    any open issue or PR, most needs-owen first (then most issues, most PRs, name).
+    The three label counts add up to "issues": an issue with both labels counts
+    as needs-owen only, and "other" has neither. An empty answer is an error,
+    not zero issues (I have repos), and so is one that left repos out."""
+    found = answer["data"]["repositoryOwner"]["repositories"]
+    repos = found["nodes"]
     if not repos:
         raise ValueError("GitHub listed no repos")
-    rows = [{"repo": r["name"], "issues": r["issues"]["totalCount"], "prs": r["pullRequests"]["totalCount"]}
-            for r in repos]
-    return {"issues": sum(r["issues"] for r in rows), "prs": sum(r["prs"] for r in rows),
+    if len(repos) != found["totalCount"]:
+        raise ValueError(f"GitHub listed {len(repos)} of {found['totalCount']} repos")
+    rows = []
+    for r in repos:
+        total, needs, labelled, prs = (r[k]["totalCount"] for k in ("issues", "needsOwen", "labelled", "pullRequests"))
+        rows.append({"repo": r["name"], "issues": total, "needsOwen": needs, "runner": labelled - needs,
+                     "other": total - labelled, "prs": prs})
+    return {**{k: sum(r[k] for r in rows) for k in ("issues", "needsOwen", "runner", "other", "prs")},
             "repos": sorted((r for r in rows if r["issues"] or r["prs"]),
-                            key=lambda r: (-r["issues"], -r["prs"], r["repo"].lower()))}
+                            key=lambda r: (-r["needsOwen"], -r["issues"], -r["prs"], r["repo"].lower()))}
 
 
 def pull_issues(out):
@@ -130,7 +158,7 @@ def pull_issues(out):
     error = None
     try:
         data = {"status": "ok", "fetched": now, **parse_issues(
-            gh_retry("repo", "list", OWNER, "--limit", "200", "--json", "name,issues,pullRequests"))}
+            gh_retry("api", "graphql", "-f", f"owner={OWNER}", "-f", f"query={ISSUES_QUERY}"))}
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as e:
         error = (getattr(e, "stderr", None) or "").strip() or f"{type(e).__name__}: {e}"
         try:
