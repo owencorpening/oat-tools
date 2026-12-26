@@ -66,7 +66,7 @@ history 2026-08-06.
 - [x] One-time login inside isolated profile
 - [x] First test run against real LinkedIn/Substack accounts
 - [x] Add LinkedIn alongside Substack (both platforms pulling)
-- [ ] Wire CSV output into Ghost Tracker's GAS/Sheet ingestion path
+- [ ] #1, the CSV in a Google Sheet: recommended against on 2026-12-25 (docs/evaluations/stats-to-sheet.md). Owen decides
 - [ ] Set weekly cadence (manual trigger or scheduled)
 
 ## Notes

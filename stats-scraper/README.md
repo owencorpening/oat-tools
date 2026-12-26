@@ -336,8 +336,9 @@ blank (`-`):
 | Open rate, engagement rate | — | ✓ |
 | Subscriber and revenue columns | — | ✓ |
 
-From there it either stays as a CSV or feeds the Ghost Tracker Google Sheet
-ingestion path (GAS, zero-infra, consistent with the rest of the OAT stack).
+It stays a CSV. To look at it in a Google Sheet, import it by hand: the steps, and
+why there is no script for it, are in
+[docs/evaluations/stats-to-sheet.md](../docs/evaluations/stats-to-sheet.md).
 
 ## Live site counts
 
