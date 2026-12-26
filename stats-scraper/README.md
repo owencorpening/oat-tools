@@ -168,7 +168,14 @@ The five jobs' systemd user units live in [`systemd/`](systemd/):
 
 None of the hourly or daily jobs use Claude; only the Sunday pull does. A
 shared lock (`~/.local/state/stats-scraper/stats.lock`) keeps the jobs from
-running at the same moment.
+running at the same moment; one that waits 30 minutes for it gives up and says
+so in `failures.log`. The Sunday pull has a lock of its own, because it can take
+that long, and only its rebuild at the end takes the shared one.
+
+A failed step never stops the ones after it. The job then exits with an error
+(`systemctl --user --failed` lists it), and `failures.log` names what failed:
+one line for an hourly run, with no pop-up, and one line each for the rest. A
+failed rebuild is there too, since the page then still shows the old numbers.
 
 Why these intervals (checked 2026-11-27):
 

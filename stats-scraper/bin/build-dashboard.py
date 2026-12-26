@@ -2270,7 +2270,8 @@ function siteAfterLine(st, lvDays){
   const pd=st.partialDay;
   if(pd) parts.push(`${fmtDate(pd.day)} so far: <b>${fmt(pd.views)}</b> pageview${pd.views===1?'':'s'} <span class="wmuted">(export only reaches ${pd.through}, so not plotted)</span>`);
   const lt=lvDays.length?lvDays[lvDays.length-1]:null;
-  if(lt) parts.push(`Today, ${fmtDate(lt.day)}: <b>${fmt(lt.visitors)}</b> visitor${lt.visitors===1?'':'s'} <span class="wmuted">(live, hourly; visitors, not pageviews)</span>`);
+  const ok=st.live&&st.live.status==='ok';
+  if(lt) parts.push(`${ok?'Today, ':''}${fmtDate(lt.day)}: <b>${fmt(lt.visitors)}</b> visitor${lt.visitors===1?'':'s'} <span class="wmuted">(${ok?'live, hourly':'the last good live count'}; visitors, not pageviews)</span>`);
   return parts.length?parts.join('<br>'):null;
 }
 const st=DATA.site, lv=st.live;
@@ -2285,6 +2286,11 @@ if(lv && lv.status==='no-key' && lv.noKeySince){ const d=document.createElement(
 if(lv && lv.status==='error') sPre.push(warnLine(`live counts: last hourly fetch failed (${lv.error}) — showing the last good ones`));
 if(!lv || lv.status==='no-key') sPre.push(noteLine('Live hourly visitor counts are off: no GoatCounter API key in the keyring. Add one with <code>secret-tool store --label="OAT stats GoatCounter API key" service oat-stats account goatcounter-api-key</code>.'));
 const lvDays=(lv&&lv.days)||[];
+// "today" only when the last hourly fetch worked; else the day the numbers are from.
+function liveLabels(lv){
+  const d=lv&&lv.days&&lv.days.length?lv.days[lv.days.length-1].day:null;
+  return lv&&lv.status==='ok'?{day:'today',tile:'Visitors today · live',week:'Visitors, last 7 days · live'}
+    :{day:'on '+fmtDate(d),tile:`Visitors on ${fmtDate(d)} · last good live count`,week:`Visitors, 7 days to ${fmtDate(d)} · last good live count`}; }
 const rf=st.refs;
 // Referrers (visitors) today and last 7 days, Reddit and HN added up, and
 // utm_campaign counts: goatcounter_refs.py, hourly and at Refresh now.
@@ -2351,8 +2357,8 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
   meta:'GoatCounter · counted from the clean-slate reset, Nov 23 8:43pm Central',
   updated:sUpd, pre:sPre,
   tileDefs:[{l:'Pageviews since reset',v:fmt(st.tiles.views||0)},{l:'First visits since reset',v:fmt(st.tiles.visitors||0)}]
-    .concat(lvDays.length?[{l:'Visitors today · live',v:fmt(lvDays[lvDays.length-1].visitors)},
-                           {l:'Visitors, last 7 days · live',v:fmt(lvDays.reduce((a,d)=>a+d.visitors,0))}]:[]),
+    .concat(lvDays.length?[{l:liveLabels(lv).tile,v:fmt(lvDays[lvDays.length-1].visitors)},
+                           {l:liveLabels(lv).week,v:fmt(lvDays.reduce((a,d)=>a+d.visitors,0))}]:[]),
   post:[noteLine("GoatCounter's own totals run higher: they still include the 24 self-test pageviews from Nov 22–23 that the reset dropped from this log. Days are Central time, like GoatCounter.")],
   extra:siteExtra,
   series:st.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'zero',area:true,unit:'pageviews'},
@@ -2372,7 +2378,7 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
   sumTile({id:'site',name:'OAT site',color:C.site,
     big:ok?fmt(w.thisWeek):null,label:ok?(w.partial?`pageviews · ${w.partial.days} days`:'pageviews · last 7 complete days'):BUILDING,
     second:src,
-    third:`<b>${fmt(st.tiles.views||0)}</b> since the reset`+(lvDays.length?` · <b>${fmt(lvDays[lvDays.length-1].visitors)}</b> visitors today`:''),
+    third:`<b>${fmt(st.tiles.views||0)}</b> since the reset`+(lvDays.length?` · <b>${fmt(lvDays[lvDays.length-1].visitors)}</b> visitors ${liveLabels(lv).day}`:''),
     delta:weekDeltaOr(w,'pageviews'),series:st.trend,warn}); }
 
 // Pages & sources: the site's top pages over the same 7 complete days as the

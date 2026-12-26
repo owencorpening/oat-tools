@@ -71,6 +71,9 @@ def keyring_key():
 
 
 def get(key, path, params, attempts=3):
+    if not (key.isascii() and key.isprintable()) or " " in key:
+        # http.client would refuse it with a message that has the whole key in it.
+        raise RuntimeError("the Stripe key in the keyring has a space, a line break or an odd character in it; store it again")
     url = f"{API}{path}?" + urllib.parse.urlencode(params)
     for i in range(attempts):
         req = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}"})
