@@ -269,7 +269,8 @@ no row. "HN desk (local)" is `~/oat-data/hn-desk/index.html`, written by
 This server also saves that page's notes, commented threads and karma log, in
 `~/oat-data/hn-desk/mine.json`.
 
-**Build failures.** Failed GitHub Actions runs across all repos, from
+**Build failures.** Failed GitHub Actions runs across all repos, on main or an
+open PR's branch and not yet followed by a pass, from
 `~/oat-data/build-watch/latest.json`, which `local-routines/bin/build_watch.py`
 writes daily at 7:41 AM. The panel changes at the next hourly rebuild.
 

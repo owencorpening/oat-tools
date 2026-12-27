@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""GitHub Actions runs that failed in the last 25 hours, across all my repos.
+"""GitHub Actions runs that failed in the last 25 hours and still matter, across
+all my repos: on a default branch or a branch with an open PR, with no later run
+of the same workflow on that branch that passed.
 
 Prints one line per failure, writes ~/oat-data/build-watch/latest.json (read
 by the dashboard's Build failures panel) and shows a desktop notification only
@@ -11,6 +13,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 OWNER = "owencorpening"
 HOURS = 25  # an hour more than the timer's day, so runs can't fall between two checks
@@ -34,6 +37,28 @@ def parse_runs(repo, payload, now):
     return out
 
 
+def watched(runs, repo, default, prs):
+    """The runs on the default branch or on an open PR's branch. A fork's branch
+    can share a name with one of mine, so the repo it is in counts too."""
+    live = {(f"{OWNER}/{repo}".lower(), default)}
+    for p in prs:
+        head = p.get("head") or {}
+        live.add((((head.get("repo") or {}).get("full_name") or "").lower(), head.get("ref")))
+    return [r for r in runs if (((r.get("head_repository") or {}).get("full_name") or "").lower(), r.get("head_branch")) in live]
+
+
+def still_failing(runs, passed):
+    """The runs with no later pass. `passed` gives the number of the last run that
+    passed, by workflow, branch and head repo. Run numbers go up by one per
+    workflow, and a re-run keeps its number: re-running an old commit until it
+    passes doesn't clear a newer failure."""
+    return [r for r in runs if r["run_number"] > passed.get(run_key(r), 0)]
+
+
+def run_key(r):
+    return r["workflow_id"], r.get("head_branch"), (r.get("head_repository") or {}).get("full_name")
+
+
 def new_failures(current, previous):
     seen = {(f.get("id"), f.get("attempt")) for f in (previous or {}).get("failures", [])}
     return [f for f in current if (f["id"], f["attempt"]) not in seen]
@@ -50,18 +75,32 @@ def gh(*args):
     return json.loads(r.stdout)
 
 
-def check(repo, now):
+def last_pass(repo, key):
+    """The number of the last passed run for this workflow, branch and head repo, or 0."""
+    workflow, branch, head = key
+    runs = gh("api", f"repos/{OWNER}/{repo}/actions/workflows/{workflow}/runs?branch={quote(branch, safe='')}&status=success&per_page=100")
+    return max((r["run_number"] for r in runs.get("workflow_runs") or [] if run_key(r) == key), default=0)
+
+
+def check(repo, default, now):
     try:
-        return parse_runs(repo, gh("api", f"repos/{OWNER}/{repo}/actions/runs?status=failure&per_page=100"), now), None
+        runs = gh("api", f"repos/{OWNER}/{repo}/actions/runs?status=failure&per_page=100").get("workflow_runs") or []
+        recent = {f["id"] for f in parse_runs(repo, {"workflow_runs": runs}, now)}
+        runs = [r for r in runs if r["id"] in recent]
+        if runs:  # most repos have none, and need no more requests
+            runs = watched(runs, repo, default, gh("api", f"repos/{OWNER}/{repo}/pulls?state=open&per_page=100"))
+            runs = still_failing(runs, {k: last_pass(repo, k) for k in {run_key(r) for r in runs}})
+        return parse_runs(repo, {"workflow_runs": runs}, now), None
     except (RuntimeError, ValueError, subprocess.SubprocessError) as e:
         return [], f"{repo}: {e}"
 
 
 def main():
     now = datetime.now(timezone.utc)
-    repos = [r["name"] for r in gh("repo", "list", OWNER, "--limit", "1000", "--no-archived", "--json", "name")]
+    repos = [(r["name"], (r.get("defaultBranchRef") or {}).get("name"))
+             for r in gh("repo", "list", OWNER, "--limit", "1000", "--no-archived", "--json", "name,defaultBranchRef")]
     with ThreadPoolExecutor(8) as pool:
-        results = list(pool.map(lambda r: check(r, now), repos))
+        results = list(pool.map(lambda r: check(*r, now), repos))
     failures = sorted((f for fs, _ in results for f in fs), key=lambda f: f["time"], reverse=True)
     errors = [e for _, e in results if e]
     if repos and len(errors) == len(repos):
@@ -78,7 +117,7 @@ def main():
     tmp.replace(OUT)
     for f in failures:
         print(line(f))
-    print(f"{len(failures)} failed run(s) in {HOURS} hours across {len(repos)} repos, {len(new)} new")
+    print(f"{len(failures)} failed run(s) on live branches in {HOURS} hours across {len(repos)} repos, {len(new)} new")
     for e in errors:
         print(f"not read: {e}", file=sys.stderr)
     if new:
