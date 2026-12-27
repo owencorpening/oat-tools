@@ -22,8 +22,12 @@ npm run bookmarklet:build
 ## What It Writes
 
 The bookmarklet sends `POST /captures/image` with the current page URL, the best
-direct image URL it can find, photographer/license hints, and an optional
+direct image URL it can find, the photographer if the page names one, and an optional
 `intakeSection` routing hint from a local helper at `http://localhost:9876/`.
+
+It sends `MANUAL CHECK REQUIRED` as the license, except on Unsplash, Pexels and
+Pixabay, where the Worker fills it in. When it's done it shows the photographer,
+license and status the ledger saved.
 
 The Worker normalizes that request into an `asset` row with `status = staged`,
 enriches Unsplash/Pexels photographer metadata when provider API keys are

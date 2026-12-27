@@ -88,7 +88,8 @@ Steps:
 What the bookmarklet does:
 
 - Captures the page URL and best direct image URL it can find.
-- Captures photographer and license hints when the page exposes them.
+- Captures the photographer when the page names one. The license is the Worker's
+  on Unsplash, Pexels and Pixabay, and `MANUAL CHECK REQUIRED` elsewhere.
 - Posts those fields to `POST /captures/image` on the D1 ledger Worker.
 - Lets the Worker enrich Unsplash/Pexels photographer metadata when provider API
   keys are configured.
