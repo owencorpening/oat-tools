@@ -74,8 +74,20 @@ npm run ledger:dev:node
 ```
 
 This serves the same Worker request handler at `http://127.0.0.1:8787`, applies
-the local schema automatically, and stores its SQLite ledger at
-`tools/d1/worker/.wrangler/state/local-ledger.sqlite`.
+the migrations the ledger hasn't had yet, and stores its SQLite ledger at
+`tools/d1/worker/.wrangler/state/local-ledger.sqlite`. Ctrl+C stops it.
+
+| Setting | What it does |
+| --- | --- |
+| `LEDGER_API_TOKEN` | Every request must send it. Without one, only this computer is answered |
+| `PORT` | Another port than 8787 |
+| `HOST` | Another address than 127.0.0.1. One that other computers can reach needs a token too |
+| `LEDGER_SQLITE_PATH` | Another ledger file, in a folder that exists |
+
+**Without a token it refuses pages of other websites**, which could otherwise
+read and change the ledger from any open tab. That includes the capture
+bookmarklet: to use it with this server, set a `LEDGER_API_TOKEN` and put the
+same token in the bookmarklet.
 
 ## Worker API
 

@@ -10,7 +10,7 @@ The pipeline keeps file writes, Git commits, and draft edits behind a confirmati
 
 1. In VS Code settings, set `oatImages.ledgerApiUrl` to `https://oat-publishing-ledger.owencorpening.workers.dev` and `oatImages.ledgerApiToken` to the Worker's `LEDGER_API_TOKEN` secret value. No local server needed.
 
-   (For local Worker development instead: `npm run ledger:dev`, point `ledgerApiUrl` at `http://127.0.0.1:8787`, and skip the token.)
+   (For local Worker development instead: `npm run ledger:dev:node`, point `ledgerApiUrl` at `http://127.0.0.1:8787`, and skip the token. `npm run ledger:dev` does need one, as `LEDGER_API_TOKEN` in `tools/d1/worker/.dev.vars`.)
 
 2. Optionally install the [D1 image capture bookmarklet](../../tools/bookmarklet/README.md) for one-click image capture while browsing.
 
