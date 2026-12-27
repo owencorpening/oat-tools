@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { slugFromName } = require('./imageRecord');
+const { hasProvenance, slugFromName } = require('./imageRecord');
 
 function fromUrl(input = {}) {
   requireFields(input, ['id', 'url']);
@@ -100,10 +100,6 @@ function withStatus(asset) {
     ...asset,
     status: asset.status || (hasProvenance(asset) ? 'candidate' : 'needs-provenance')
   };
-}
-
-function hasProvenance(asset) {
-  return Boolean(asset.photographer && asset.license && (asset.sourceUrl || asset.sourcePath));
 }
 
 function titleFromUrl(url) {

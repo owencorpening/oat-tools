@@ -12,6 +12,7 @@ const compact = source
   .join(' ')
   .replace(/\s+/g, ' ')
   .trim()
-  .replace(/;$/, '');
+  .replace(/;$/, '')
+  .replace(/%/g, '%25'); // the browser decodes the address before it runs it
 
 process.stdout.write(`javascript:void(${compact})\n`);

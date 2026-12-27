@@ -31,11 +31,19 @@
     if (bestCdn) return bestCdn;
 
     var og = document.querySelector('meta[property="og:image"], meta[name="twitter:image"]');
-    if (og && og.getAttribute('content')) return og.getAttribute('content');
+    if (og && og.getAttribute('content')) return absolute(og.getAttribute('content'));
 
     return bestImage(imgs, function (src) {
       return directImage.test(src);
     });
+  }
+
+  function absolute(src) {
+    try {
+      return new URL(src, document.baseURI).href;
+    } catch (error) {
+      return '';
+    }
   }
 
   function bestImage(imgs, predicate) {
@@ -43,9 +51,10 @@
     var bestArea = 0;
     imgs.forEach(function (img) {
       imageCandidates(img).forEach(function (src) {
+        src = absolute(src);
         if (!src || !predicate(src)) return;
         var area = (img.naturalWidth || img.width || 0) * (img.naturalHeight || img.height || 0);
-        if (area >= bestArea) {
+        if (!bestSrc || area > bestArea) {
           bestArea = area;
           bestSrc = src;
         }
@@ -66,23 +75,31 @@
   }
 
   function photographerName() {
-    var author = document.querySelector(
-      'a[rel="author"], a[itemprop="author"] span, [data-testid*="photographer"], [data-testid*="author"], a[href^="/@"]'
+    var name = firstText(
+      'a[rel="author"], a[itemprop="author"] span, [data-testid*="photographer"], [data-testid*="author"], a[href^="/@"]',
+      function (text) { return text; }
     );
-    if (author) return clean(author.innerText || author.textContent);
-
-    var byline = document.querySelector('[class*="photographer"], [class*="author"], [class*="byline"]');
-    if (byline && /by\s+/i.test(byline.innerText || byline.textContent || '')) {
-      return clean((byline.innerText || byline.textContent).replace(/.*by\s+/i, ''));
-    }
-    return 'UNKNOWN';
+    // The first "by" only: a name can have one too, as in Libby Smith.
+    return name || firstText(
+      '[class*="photographer"], [class*="author"], [class*="byline"]',
+      function (text) { return /\bby\s/i.test(text) ? clean(text.replace(/^.*?\bby\s+/i, '')) : ''; }
+    ) || 'UNKNOWN';
   }
 
-  function licenseFor(url) {
-    if (/pexels\.com|pixabay\.com|unsplash\.com/i.test(url)) {
-      return 'CC0 Equivalent (No Attribution)';
+  // The first of these elements that has a name. A link around a portrait has no text.
+  function firstText(selector, read) {
+    var found = document.querySelectorAll(selector);
+    for (var i = 0; i < found.length; i++) {
+      var name = read(clean(found[i].innerText || found[i].textContent));
+      if (name) return name;
     }
-    return 'MANUAL CHECK REQUIRED';
+    return '';
+  }
+
+  // Nothing for the three stock sites: the Worker knows their licenses. By the
+  // site's name, as a search for site:unsplash.com has it in its address too.
+  function licenseFor(hostname) {
+    return /(^|\.)(pexels|pixabay|unsplash)\.com$/i.test(hostname) ? undefined : 'MANUAL CHECK REQUIRED';
   }
 
   function configuredToken() {
@@ -98,7 +115,7 @@
 
   function currentIntakeSection() {
     return fetch(INTAKE_SECTION_URL)
-      .then(function (response) { return response.text(); })
+      .then(function (response) { return response.ok ? response.text() : ''; })
       .catch(function () { return ''; });
   }
 
@@ -113,7 +130,7 @@
       sourceUrl: pageUrl,
       imageSrc: bestImageSrc() || '',
       photographer: photographerName(),
-      license: licenseFor(pageUrl),
+      license: licenseFor(window.location.hostname),
       intakeSection: clean(intakeSection)
     };
     var token = configuredToken();
@@ -128,12 +145,14 @@
     }).then(function (response) {
       if (!response.ok) throw new Error('Ledger returned HTTP ' + response.status);
       return response.json();
-    }).then(function () {
+    }).then(function (saved) {
+      var asset = saved.asset || {};
       alert(
         'OAT image captured\n\n' +
         'Name: ' + payload.displayName + '\n' +
-        'Photographer: ' + payload.photographer + '\n' +
-        'Status: staged'
+        'Photographer: ' + (asset.photographer || payload.photographer) + '\n' +
+        'License: ' + (asset.license || payload.license || 'see the ledger') + '\n' +
+        'Status: ' + (asset.status || 'saved')
       );
     });
   }
