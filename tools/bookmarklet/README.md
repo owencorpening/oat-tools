@@ -9,8 +9,9 @@ OAT publishing ledger Worker. It does not write to Google Sheets.
 2. Replace `YOUR_LEDGER_API_URL_HERE` with the ledger Worker URL.
    For local testing, use `http://127.0.0.1:8787`.
 3. If the Worker has `LEDGER_API_TOKEN` set, replace
-   `YOUR_LEDGER_API_TOKEN_HERE` with that token. Leave the placeholder in place
-   for a local Worker with no token.
+   `YOUR_LEDGER_API_TOKEN_HERE` with that token. The local server
+   (`npm run ledger:dev:node`) needs one too: without it, it refuses requests
+   from web pages, and the bookmarklet runs on one.
 4. Run:
 
 ```bash
