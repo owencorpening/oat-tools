@@ -7,7 +7,7 @@ start, and notifications wait for the desktop.
 
 | Timer | When | What |
 |---|---|---|
-| `oat-build-watch` | daily 7:41 AM | Failed GitHub Actions runs of the last 25 hours in every repo. Writes `~/oat-data/build-watch/latest.json` (dashboard: Build failures); notifies only about new ones. No AI. |
+| `oat-build-watch` | daily 7:41 AM | Failed GitHub Actions runs of the last 25 hours in every repo, on the default branch or a branch with an open PR, until a later run of the same workflow on that branch passes. Tags (releases) aren't covered. Writes `~/oat-data/build-watch/latest.json` (dashboard: Build failures); notifies only about new ones. No AI. |
 | `oat-hn-desk` | 7:13 AM and 4:13 PM | HN threads worth a comment, at <http://127.0.0.1:8790/hn-desk/>. One `claude -p` call. |
 | `oat-reminder-backlog` | Mondays 4:12 PM | Weekly backlog review: says to run `oat-backlog` |
 | `oat-reminder-linkedin-export` | Sundays 2:43 PM | Download the LinkedIn analytics export |

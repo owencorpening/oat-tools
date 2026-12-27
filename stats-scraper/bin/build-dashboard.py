@@ -2488,7 +2488,7 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
   if(B.checked) pre.push(updatedLine(B.checked,'checked daily',26));
   if(!B.checked) pre.push(warnLine('Not checked yet: is oat-build-watch.timer on?'));
   if(B.errors.length) pre.push(warnLine(`Couldn't read ${B.errors.length} repo${B.errors.length===1?'':'s'}: ${B.errors.join('; ')}`));
-  const none=document.createElement('div'); none.className='empty'; none.textContent=`No failed runs in the last ${B.hours} hours.`;
+  const none=document.createElement('div'); none.className='empty'; none.textContent=`No failed run left on a main branch or an open PR, from the last ${B.hours} hours.`;
   grid.appendChild(card({id:'builds',name,color,meta:`GitHub Actions · ${B.repos} repos · the ${B.hours} hours before each check`,
     pre,head:!B.checked?[]:F.length?[rows(F.slice(0,6))]:[none],extra:F.length>6?rows(F.slice(6)):null,hint:'older failures',top:null}));
   sumTile({id:'builds',name,color,big:B.checked?fmt(F.length):null,label:`failed run${F.length===1?'':'s'} in ${B.hours} hours`,
