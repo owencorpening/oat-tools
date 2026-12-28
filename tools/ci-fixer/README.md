@@ -91,14 +91,22 @@ verified fix. Either way, open an issue saying what happened.
 Rerun `install-callers.sh` after adding or renaming a workflow in a repo.
 oat-web is skipped: oat-content's publish job replaces its whole contents, so
 a caller there would be wiped; oat-content has its own.
+It replaces only a file it wrote itself, so the fixer or a hand-made workflow
+at that path stays as it is. `--dry-run` prints the file and writes nothing.
+
+Both scripts go on to the other repos when one fails, name the ones that
+failed at the end and exit 1. Paste the token when asked: given on the command
+line it is refused.
 Workflows should have a `workflow_dispatch:` trigger, so the fixer can re-run
 them to confirm a fix.
 
 ## Testing
 
-`npm test -- tools/ci-fixer` runs both scripts against made-up runs in a
+`npm test -- tools/ci-fixer` runs `triage.sh` and `apply.sh` against made-up runs in a
 temporary folder, with stand-ins for `gh`, `curl` and `sleep`: nothing
-contacts GitHub. The rest of this section is for trying them by hand.
+contacts GitHub. `install-callers.sh` and `set-claude-token.sh` are tested the
+same way in `test/setup-scripts.test.js`, with a stand-in keyring too. The rest
+of this section is for trying `triage.sh` and `apply.sh` by hand.
 
 Triage against an old run:
 

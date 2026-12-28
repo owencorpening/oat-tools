@@ -12,28 +12,39 @@
 # claude-oauth-token), so later runs reuse it without asking. --new asks again
 # and replaces the kept one.
 # Rerun it when you add a repo with a workflow, or when the token is replaced.
+# A repo that fails is reported, the others still get the secret, and the script
+# exits 1.
+set +ax # "bash -x" would print the token, and exporting would hand it to every command
+unset token
 set -euo pipefail
 OWNER=owencorpening
-NEW=0; [ "${1:-}" = --new ] && { NEW=1; shift; }
 KEYRING=(service ci-fixer account claude-oauth-token)
+NEW=0; repos=(); failed=()
+for arg in "$@"; do
+  if [ "$arg" = --new ]; then NEW=1
+  elif [[ "$arg" == *sk-ant-* ]]; then
+    echo "That looks like a token. Don't put it on the command line, where the shell's history keeps it: run this without it and paste it when asked. Nothing stored. Replace that token if others use this computer." >&2; exit 2
+  elif [[ "$arg" =~ ^\.?[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then repos+=("$arg")
+  else echo "usage: $0 [--new] [repo ...] (repo names without $OWNER/)" >&2; exit 2; fi
+done
 
-if [ $# -gt 0 ]; then
-  repos=("$@")
-else
+if [ ${#repos[@]} -eq 0 ]; then
   echo "Finding repos with workflows (about a minute)..."
-  mapfile -t repos < <(
-    gh repo list "$OWNER" --limit 200 --json name,isFork,isArchived \
-      -q '.[] | select((.isFork or .isArchived) | not) | .name' |
-    while read -r r; do
-      # Workflow files and GitHub Pages builds count; Dependabot's
-      # dependency-graph job doesn't (nothing committed can break it).
-      n=$(gh api "repos/$OWNER/$r/actions/workflows" \
-            -q '[.workflows[] | select(.path | startswith("dynamic/dependabot") | not)] | length' 2>/dev/null || true)
-      printf '.' >&2
-      [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt 0 ] && echo "$r"
-    done
-  )
+  all=$(gh repo list "$OWNER" --limit 200 --json name,isFork,isArchived \
+    -q '.[] | select((.isFork or .isArchived) | not) | .name') || { echo "Couldn't list the repos. Nothing stored." >&2; exit 1; }
+  for r in $all; do
+    # Workflow files and GitHub Pages builds count; Dependabot's
+    # dependency-graph job doesn't (nothing committed can break it).
+    printf '.' >&2
+    if n=$(gh api "repos/$OWNER/$r/actions/workflows" \
+          -q '[.workflows[] | select(.path | startswith("dynamic/dependabot") | not)] | length' 2>/dev/null) && [[ "$n" =~ ^[0-9]+$ ]]; then
+      [ "$n" -eq 0 ] || repos+=("$r")
+    else
+      failed+=("$r")
+    fi
+  done
   echo >&2
+  [ ${#failed[@]} -eq 0 ] || echo "Couldn't see whether these have workflows, so they're left out: ${failed[*]}" >&2
 fi
 [ ${#repos[@]} -gt 0 ] || { echo "No repos with workflows found." >&2; exit 1; }
 echo "Repos: ${repos[*]}"
@@ -45,7 +56,7 @@ if [ $NEW = 0 ] && command -v secret-tool >/dev/null; then
 fi
 from_prompt=0
 if [ -z "$token" ]; then
-  read -rsp "Paste the token from 'claude setup-token' (hidden), then Enter: " token; echo
+  read -rsp "Paste the token from 'claude setup-token' (hidden), then Enter: " token || true; echo
   from_prompt=1
 fi
 token="${token//[[:space:]]/}"
@@ -60,12 +71,16 @@ fi
 
 if [ $from_prompt = 1 ] && command -v secret-tool >/dev/null; then
   printf '%s' "$token" | secret-tool store --label="CI fixer: Claude Code OAuth token" "${KEYRING[@]}" \
-    && echo "Kept it in the keyring for next time."
+    && echo "Kept it in the keyring for next time." || echo "Couldn't keep it in the keyring, so the next run asks again." >&2
 fi
 
 for r in "${repos[@]}"; do
-  printf '%s' "$token" | gh secret set CLAUDE_CODE_OAUTH_TOKEN -R "$OWNER/$r" >/dev/null
-  echo "  set in $r"
+  if printf '%s' "$token" | gh secret set CLAUDE_CODE_OAUTH_TOKEN -R "$OWNER/$r" >/dev/null; then
+    echo "  set in $r"
+  else
+    echo "  NOT set in $r" >&2; failed+=("$r")
+  fi
 done
 unset token
+[ ${#failed[@]} -eq 0 ] || { echo "Not done: ${failed[*]}. Rerun with those names." >&2; exit 1; }
 echo "Done. Check with: gh secret list -R $OWNER/<repo>"
