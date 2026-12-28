@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Nothing may be loaded from, or sent to, anywhere but this page's own folder. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cutrate</title>
+  <meta name="description" content="Point your phone at a TV and see how fast the picture changes.">
+  <meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1E2226" media="(prefers-color-scheme: dark)">
+  <meta name="referrer" content="no-referrer">
+  <meta property="og:title" content="Cutrate">
+  <meta property="og:description" content="Point your phone at a TV and see how fast the picture changes.">
+  <meta property="og:image" content="icons/og-image-1200x630.png">
+  <link rel="icon" href="icons/favicon.ico" sizes="32x32">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header><img src="icons/favicon.svg" alt="" width="36" height="36"><h1>Cutrate</h1></header>
+
+  <main>
+    <section id="start" aria-labelledby="startTitle">
+      <h2 id="startTitle" tabindex="-1">See how fast a TV picture changes</h2>
+      <p>Point your phone's rear camera at a TV for 30 seconds. Cutrate counts the cuts and the flashes.</p>
+      <p>Everything happens on this phone. Nothing is recorded, saved or sent.</p>
+      <p class="care"><strong>If flashing lights can affect you,</strong> ask someone else to do this. Cutrate can't tell you that a picture is safe.</p>
+      <div class="controls"><button id="open" class="main">Open the camera</button></div>
+      <noscript><p class="care">Cutrate needs JavaScript to be on.</p></noscript>
+    </section>
+
+    <section id="aim" aria-labelledby="aimTitle" hidden>
+      <h2 id="aimTitle" tabindex="-1">Mark the TV's screen</h2>
+      <p id="aimHelp">Tap near a corner of the screen to move the box's corner there, or drag a corner. Fit it just inside the picture. With a keyboard, press Tab to reach a corner and the arrow keys to move it; with Shift it goes further.</p>
+      <div id="stage" role="application" aria-label="Box around the TV's screen">
+        <canvas id="view" role="img" aria-label="What the camera sees"></canvas>
+        <div id="box"></div>
+        <button class="corner" data-corner="tl" aria-label="Top left corner. Arrow keys move it, Shift and arrow keys move it further."></button>
+        <button class="corner" data-corner="tr" aria-label="Top right corner. Arrow keys move it, Shift and arrow keys move it further."></button>
+        <button class="corner" data-corner="bl" aria-label="Bottom left corner. Arrow keys move it, Shift and arrow keys move it further."></button>
+        <button class="corner" data-corner="br" aria-label="Bottom right corner. Arrow keys move it, Shift and arrow keys move it further."></button>
+      </div>
+      <p id="pace" class="small">The picture here updates only 3 times a second, so this page can't flash with the TV.</p>
+      <div class="controls">
+        <button id="measure" class="main">Start: 30 seconds</button>
+        <button id="fresh" hidden>New picture</button>
+        <button id="whole">TV fills the view</button>
+        <button id="cancel">Close the camera</button>
+      </div>
+    </section>
+
+    <section id="measuring" aria-labelledby="measuringTitle" hidden>
+      <h2 id="measuringTitle" tabindex="-1">Hold still</h2>
+      <p id="left" class="number">30</p>
+      <p id="leftWords">seconds left</p>
+      <progress id="progress" max="30" value="0" aria-label="Time measured"></progress>
+      <p>Keep the phone steady and the whole screen in view. Leaning on something helps.</p>
+      <div class="controls"><button id="stop" class="main">Stop now</button></div>
+    </section>
+
+    <section id="result" aria-labelledby="resultTitle" hidden>
+      <h2 id="resultTitle" tabindex="-1">Result</h2>
+      <p id="warning" class="care" hidden></p>
+      <div id="numbers"></div>
+      <div id="timeline"></div>
+      <details id="times"><summary>Every time, in seconds</summary><div id="timesList"></div></details>
+      <ul id="notes" class="small"></ul>
+      <div class="controls"><button id="again" class="main">Measure again</button></div>
+    </section>
+
+    <section id="trouble" aria-labelledby="troubleTitle" hidden>
+      <h2 id="troubleTitle" tabindex="-1"></h2>
+      <p id="troubleText"></p>
+      <div class="controls"><button id="retry" class="main">Try again</button></div>
+    </section>
+    <p id="said" class="unseen" role="status"></p>
+  </main>
+
+  <footer><strong>AN OAT TOOL</strong> from Owen's Applied Thinking: <em>Where reasoning meets the real world.</em></footer>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

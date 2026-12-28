@@ -7,13 +7,15 @@
 // Every page is complete HTML. The site runs one pinned, integrity-checked
 // analytics script (GoatCounter's count.js, when a GoatCounter code is set)
 // and no other JavaScript; that counter is also the only outside request.
-// Two approved exceptions, static pages only (see SCRIPT_EXCEPTIONS and the
+// Three approved exceptions, static pages only (see SCRIPT_EXCEPTIONS and the
 // rule in README.md): the offprint index at /tools/offprint/ (Owen,
-// 2026-11-29) and the Fallacy Detector at /tools/fallacy-detector/ (Owen,
-// 2026-12-03). Each runs its own inline script and loads its fonts from
-// Google Fonts; the Fallacy Detector also sends the text a visitor submits to
-// its Cloudflare Worker. Article bodies may not carry scripts (render.js).
-// A third exception, for article pages (Owen, 2026-12-12): when comments are
+// 2026-11-29), the Fallacy Detector at /tools/fallacy-detector/ (Owen,
+// 2026-12-03) and Cutrate's tool at /tools/cutrate/app/ (Owen, 2026-12-27).
+// The first two run their own inline script and load their fonts from Google
+// Fonts; the Fallacy Detector also sends the text a visitor submits to its
+// Cloudflare Worker. Cutrate's loads only its own files and sends nothing.
+// Article bodies may not carry scripts (render.js).
+// Another exception, for article pages (Owen, 2026-12-12): when comments are
 // configured, each article page loads the site's own comments.js, which reads
 // and posts comments through the comments Worker and loads Cloudflare
 // Turnstile only once a visitor starts filling in the comment form.
@@ -47,8 +49,9 @@ const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // Tool icons, 128 px: riffkit-icon.png from riffkit's brand/master/riffkit-icon.svg,
 // creditline-icon.png from oat-assets' brand/creditline/icon/creditline-icon-128.png,
 // fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page,
-// draftsman-icon.png from oat-assets' brand/draftsman/icon/draftsman-icon-128.png.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'creditline-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'riffkit-og.png', 'product-row-light.png', 'product-row-dark.png'];
+// draftsman-icon.png from oat-assets' brand/draftsman/icon/draftsman-icon-128.png,
+// cutrate-icon.png from oat-cutrate's brand/icon/cutrate-icon-128.png.
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'creditline-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'cutrate-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'riffkit-og.png', 'cutrate-og.png', 'product-row-light.png', 'product-row-dark.png'];
 // Link-preview images (og:image). Every page gets the default unless it has
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
@@ -70,6 +73,7 @@ const OG_PAGES = {
   'tools/fallacy-detector/': OG_PRODUCT('fallacy-detector'),
   'tools/sectionmark/': OG_PRODUCT('citation-capture'),
   'tools/riffkit/': OG_PRODUCT('riffkit'),
+  'tools/cutrate/': OG_PRODUCT('cutrate'),
 };
 // Hand-made pages and their files, copied to the same paths in the output
 // byte for byte (static/tools/offprint/ -> tools/offprint/). The build only
@@ -77,7 +81,12 @@ const OG_PAGES = {
 // visitor counter. A static file may never replace a generated one.
 const STATIC_SRC = path.join(__dirname, '..', 'static');
 // The only pages allowed their own JavaScript (see the rule in README.md).
-const SCRIPT_EXCEPTIONS = new Set(['tools/offprint/index.html', 'tools/fallacy-detector/index.html']);
+const SCRIPT_EXCEPTIONS = new Set(['tools/offprint/index.html', 'tools/fallacy-detector/index.html', 'tools/cutrate/app/index.html']);
+// A tool's own page, copied byte for byte: no canonical link, preview tags or
+// visitor counter, and not in the sitemap, as the product page above it stands
+// for it. Cutrate says that nothing is sent, and its offline copy is made for
+// exactly these files. Such a page must bring its own Content-Security-Policy.
+const UNTOUCHED_PAGES = new Set(['tools/cutrate/app/index.html']);
 // The only page allowed a javascript: link: the Citation Capture bookmarklet
 // button, which a visitor drags to their bookmarks bar (see README.md).
 const BOOKMARKLET_PAGES = new Set(['tools/sectionmark/index.html']);
@@ -250,7 +259,11 @@ const FREE_TOOLS = [
   // (static/tools/fallacy-detector/); its checks run on a Cloudflare Worker
   // (fallacy-detector repo, worker/).
   { name: 'Fallacy Detector', short: 'Fallacy Detector', href: 'tools/fallacy-detector/', local: true, icon: 'brand/fallacy-detector-icon.png',
-    note: 'Free, in your browser · Paste a transcript or open a caption file, and Claude flags the logical fallacies in it. No account needed.' }
+    note: 'Free, in your browser · Paste a transcript or open a caption file, and Claude flags the logical fallacies in it. No account needed.' },
+  // Wording: the page's own (added 2026-12-27). A static page (static/tools/cutrate/);
+  // the tool itself is in app/ below it, from the oat-cutrate repo.
+  { name: 'Cutrate', short: 'Cutrate', href: 'tools/cutrate/', local: true, icon: 'brand/cutrate-icon.png',
+    note: 'Free, in your phone&#39;s browser · Point your phone at a TV and see how fast the picture changes: cuts per minute and flashes per second. A rough check, not a medical test. Nothing is saved or sent.' }
 ];
 function toolsList(rootPrefix, thumbs) {
   const items = FREE_TOOLS.map((t) => {
@@ -398,7 +411,7 @@ const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <li>Nothing is sold or shared with anyone.</li>
 </ul>
 <h2>This website</h2>
-<p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the Offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it.COMMENTS_PRIVACY The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
+<p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the Offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it. Cutrate (/tools/cutrate/app/) also runs its own script, which works on your device and sends nothing; that page has no counter.COMMENTS_PRIVACY The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
 <h2>Permissions</h2>
 <p><strong>Storage</strong>, to save your settings and the lists of videos and channels you hid. <strong>Access to www.youtube.com</strong>, to change how YouTube lists videos.</p>
 <h2>Changes</h2>
@@ -1360,6 +1373,10 @@ async function writeSite(articles, outDir, options = {}) {
 
   // Static pages and files, copied through (see STATIC_SRC).
   copyStatic(STATIC_SRC, outDir, (rel, html) => {
+    if (UNTOUCHED_PAGES.has(rel)) {
+      if (!/<meta http-equiv="Content-Security-Policy" content="default-src 'none';/.test(html)) throw new Error(`static page ${rel} is copied as it is, so it needs its own Content-Security-Policy`);
+      return html;
+    }
     const url = rel.replace(/(^|\/)index\.html$/, '$1');
     const title = (/<title>([^<]*)<\/title>/.exec(html) || [])[1] || SITE_NAME;
     const canon = canonical(url);

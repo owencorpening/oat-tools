@@ -96,6 +96,15 @@ The site is OAT with three parts under it (2026-11-22):
   update the page when the beta version, platforms or timings there change.
   The hero, favicons and touch icon beside it, and its preview card
   (`brand/riffkit-og.png`), are copies from that repo's `brand/`.
+- Cutrate (`/tools/cutrate/`, Owen, 2026-12-27): a hand-made static page with
+  no script, kept in `static/tools/cutrate/index.html`. Its text is from the
+  private oat-cutrate repo's `docs/site-page.md`; change "not on a real phone
+  and TV" only to what was really tried. The tool itself is in
+  `static/tools/cutrate/app/`, served at `/tools/cutrate/app/`: oat-cutrate's
+  `app/` folder byte for byte (branch `site-page-ready`, 21c7f21). To update
+  it, replace that whole folder with the newer `app/`; its `sw.js` carries a
+  version made from the files, which is how phones get the new one. Its icon,
+  hero, favicons and preview card are copies from that repo's `brand/`.
 - Life stories (`/writing/family/life-stories/`, Owen, 2026-12-22): the page
   for his life stories and family tree service, beside the Family series and
   linked from the Family series page (a short box under the list). Wording
@@ -120,8 +129,8 @@ Support line (Owen, 2026-12-08): each tool page, and the Free tools list,
 ends with "If <tool> is useful to you, you can buy me a coffee", linking to
 buymeacoffee.com/owencorpening, the same wording as the line at the end of
 his articles. The generated pages get it from `supportLine()` in
-`lib/writeSite.js`; the four static pages (Offprint, Fallacy Detector,
-Sectionmark, Riffkit) carry it in their own footers, so put it back when one of
+`lib/writeSite.js`; the five static pages (Offprint, Fallacy Detector,
+Sectionmark, Riffkit, Cutrate) carry it in their own footers, so put it back when one of
 them is replaced with a new export or copy. Privacy pages, Draftsman and
 OAT stats don't carry it.
 
@@ -141,7 +150,7 @@ analytics script (GoatCounter, the visitor counter below) and no other
 JavaScript; the counter's requests are the only outside ones a page makes
 on its own (the newsletter box sends to Kit only when a visitor presses
 Subscribe). The exceptions are the Offprint page, the home page's
-cornerstone swap, the Fallacy Detector page and article comments (see the rule
+cornerstone swap, the Fallacy Detector page, Cutrate's tool and article comments (see the rule
 below). Every image a published article uses is downloaded into
 `assets/` and the page points at the copy. Links between published
 articles become site links; Substack `?r=` referral codes are removed.
@@ -213,7 +222,7 @@ on product pages, which show the product's own card: Search Grid (and its
 privacy page), Cheatsheets and Fallacy Detector use oat-assets'
 `brand/<product>/exports/og-image-1200x630.png`, copied in as
 `brand/<product>-og.png` (Fallacy Detector's is its web-demo card,
-`og-image-site-1200x630.png`); Riffkit's comes from its own repo; Offprint has `brand/offprint-og.png`. The list is
+`og-image-site-1200x630.png`); Riffkit's and Cutrate's come from their own repos; Offprint has `brand/offprint-og.png`. The list is
 `OG_PAGES` in `lib/writeSite.js`. When a card changes in oat-assets, copy it
 in again.
 
@@ -252,9 +261,9 @@ event handler fails the build (`lib/render.js`), and the tests check that the
 counter is the only script on a page. Adding any other script means changing
 this rule here first.
 
-Four approved exceptions: the Offprint and Fallacy Detector pages, the home
-page's cornerstone swap, and article pages' comments. `SCRIPT_EXCEPTIONS` in
-`lib/writeSite.js` names the two static pages; any other static page with a
+Five approved exceptions: the Offprint and Fallacy Detector pages, Cutrate's
+tool, the home page's cornerstone swap, and article pages' comments.
+`SCRIPT_EXCEPTIONS` in `lib/writeSite.js` names the three static pages; any other static page with a
 script fails the build.
 
 - **Offprint** (`/tools/offprint/`, Owen, 2026-11-29), the Bell System
@@ -282,7 +291,13 @@ script fails the build.
   (`fallacy-detector.owencorpening.workers.dev`), which asks Claude and keeps
   nothing but spending totals and hashed visitor counts. The Worker answers
   only pages from `https://owensappliedthinking.com`.
-
+- **Cutrate's tool** (`/tools/cutrate/app/`, Owen, 2026-12-27; the product
+  page above it has no script). It runs its own modules from `js/`, which use
+  the phone's camera and measure on the phone, and `sw.js`, which keeps a copy
+  of the tool's own files so it opens offline. Its own Content-Security-Policy
+  allows nothing outside its folder and no requests by script. The build copies
+  this page as it is (`UNTOUCHED_PAGES` in `lib/writeSite.js`): no visitor
+  counter, so "nothing is sent" is true, and not in the sitemap.
 - **Comments on article pages** (Owen, 2026-12-12). When `COMMENTS_API` and
   `TURNSTILE_SITEKEY` in `build-site.js` are both set, every article page gets
   a Comments section after the newsletter box and loads the site's own
