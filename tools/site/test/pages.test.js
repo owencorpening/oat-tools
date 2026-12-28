@@ -891,6 +891,15 @@ test('reads the series file from main', () => {
   assert.throws(() => readSeries(dir), /lowercase/);
 });
 
+test('captions skip the photo credit under the banner, not under other figures', () => {
+  const figure = (file, credit) => `<figure>\n  <a href="https://example.com/x.jpg"><img src="https://example.com/${file}" alt=""></a>\n  <figcaption>${credit}</figcaption>\n</figure>\n\n`;
+  const text = 'The first real paragraph, long enough to be used as the caption.';
+  const banner = figure('brand/Bridge/bridge.jpg', 'Photo: somebody, CC0, via <a href="https://example.com/">Wikimedia Commons</a>');
+  const chart = figure('chart.png', 'A chart with a caption long enough to be used here.');
+  assert.strictEqual(firstParagraph(`# Title\n\n${banner}${text}\n`), text);
+  assert.strictEqual(firstParagraph(`${chart}${banner}${text}\n`), 'A chart with a caption long enough to be used here.');
+});
+
 test('captions skip the brand block and keep hyphens', () => {
   const body = [
     '<img src="x.png" alt="It\'s not activism. It\'s not theory. It\'s engineering.">',
