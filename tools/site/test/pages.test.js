@@ -120,13 +120,13 @@ test('builds home, series, article and not-found pages with no JavaScript when n
       }
     })(out);
     const htmlFiles = files.filter((f) => f.endsWith('.html')).sort();
-    assert.deepStrictEqual(htmlFiles, ['404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html', 'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/offprint/index.html', 'tools/riffkit/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html', 'tools/sectionmark/index.html', 'vectors/essay/index.html', 'vectors/index.html', 'w1/index.html', 'w2/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html', 'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html', 'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html']);
+    assert.deepStrictEqual(htmlFiles, ['404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html', 'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/cutrate/app/index.html', 'tools/cutrate/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/offprint/index.html', 'tools/riffkit/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html', 'tools/sectionmark/index.html', 'vectors/essay/index.html', 'vectors/index.html', 'w1/index.html', 'w2/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html', 'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html', 'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html']);
     assert.strictEqual(files.filter((f) => f.startsWith('assets/')).length, 1, 'one image, copied once');
     assert.strictEqual(img.hits.length, 1, 'image downloaded once');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/cornerstone/')).sort(),
       loadCornerstone().files.map((f) => `brand/cornerstone/${f}`).sort(), 'every cornerstone variant copied, seasons.json not');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/') && !f.startsWith('brand/cornerstone/')).sort(),
-      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cheatsheets-og.png', 'brand/citation-capture-og.png', 'brand/creditline-icon.png', 'brand/draftsman-icon.png', 'brand/fallacy-detector-icon.png', 'brand/fallacy-detector-og.png', 'brand/favicon-32.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/product-row-dark.png', 'brand/product-row-light.png', 'brand/riffkit-icon.png', 'brand/riffkit-og.png', 'brand/search-grid-icon.png', 'brand/search-grid-og.png'],
+      ['brand/apple-touch-icon.png', 'brand/cheatsheets-icon.png', 'brand/cheatsheets-og.png', 'brand/citation-capture-og.png', 'brand/creditline-icon.png', 'brand/cutrate-icon.png', 'brand/cutrate-og.png', 'brand/draftsman-icon.png', 'brand/fallacy-detector-icon.png', 'brand/fallacy-detector-og.png', 'brand/favicon-32.png', 'brand/oat-mark.png', 'brand/offprint-og.png', 'brand/og-default.png', 'brand/product-row-dark.png', 'brand/product-row-light.png', 'brand/riffkit-icon.png', 'brand/riffkit-og.png', 'brand/search-grid-icon.png', 'brand/search-grid-og.png'],
       'brand files copied from the repo, not downloaded');
 
     // Carousel short links: /wN/ forwards to water Part N with the campaign tag, no counter, not in the sitemap.
@@ -346,6 +346,10 @@ test('sitemap.xml lists every page at its canonical address, and no Moved page o
   const expected = [];
   for (const rel of html) {
     const text = read(out, rel);
+    if (rel === 'tools/cutrate/app/index.html') { // copied as it is; its product page is listed
+      assert.ok(!sitemap.includes('tools/cutrate/app/'), `${rel} is not in the sitemap`);
+      continue;
+    }
     if (rel === '404.html' || text.includes('http-equiv="refresh"')) {
       const url = `https://owensappliedthinking.com/${rel.replace(/index\.html$/, '')}`;
       assert.ok(!locs.includes(url), `${rel} (Moved or 404) is not in the sitemap`);
@@ -531,6 +535,54 @@ test('Riffkit has its own page, with no script but the counter, listed on Free t
   }
 });
 
+test('Cutrate has its own page, with its warnings, listed on Free tools and About', async () => {
+  const original = fs.readFileSync(path.join(__dirname, '..', 'static', 'tools', 'cutrate', 'index.html'), 'utf8');
+  assert.ok(!/<script|javascript:|\son\w+=/i.test(original), 'no JavaScript of its own');
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat' });
+  const page = read(out, 'tools/cutrate/index.html');
+  assert.strictEqual((page.match(/<script/g) || []).length, 1, 'only the counter');
+  assert.ok(page.includes('p=/tools/cutrate/'), 'counted at its own path');
+  assert.ok(page.includes('<link rel="canonical" href="https://owensappliedthinking.com/tools/cutrate/">'));
+  for (const m of original.matchAll(/(?:src|srcset|href)="([^":#]+\.\w+)"/g)) {
+    assert.ok(fs.existsSync(path.join(out, 'tools/cutrate', m[1])), `${m[1]} copied through`);
+  }
+  // The warnings stay, and the one about flashing lights comes before the link to the tool.
+  for (const words of ['ask someone else to do this', "can't tell you that a picture is safe", 'not a medical or compliance test', 'red flashes, small flashing patches or striped patterns', 'not on a real phone and TV', "isn't recorded, saved or sent", 'Where reasoning meets the real world.']) {
+    assert.ok(original.includes(words), words);
+  }
+  assert.ok(original.indexOf('If flashing lights can affect you') < original.indexOf('<a class="main" href="app/">Open Cutrate</a>'));
+  const sitemap = read(out, 'sitemap.xml');
+  assert.ok(sitemap.includes('<loc>https://owensappliedthinking.com/tools/cutrate/</loc>') && !sitemap.includes('cutrate/app'));
+  for (const f of ['tools/index.html', 'about/index.html']) {
+    assert.ok(read(out, f).includes('<a href="../tools/cutrate/">Cutrate</a>'), `listed on ${f}`);
+  }
+  assert.ok(read(out, 'tools/index.html').includes('src="../brand/cutrate-icon.png"'));
+});
+
+test("Cutrate's tool is copied byte for byte, uses only its own folder, and is never counted", async () => {
+  const src = path.join(__dirname, '..', 'static', 'tools', 'cutrate', 'app');
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat' });
+  const built = path.join(out, 'tools/cutrate/app');
+  const files = fs.readdirSync(src, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(src, path.join(e.parentPath, e.name))).sort();
+  assert.deepStrictEqual(files, ['icons/apple-touch-icon-180.png', 'icons/favicon-32.png', 'icons/favicon.ico', 'icons/favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/og-image-1200x630.png', 'index.html', 'js/camera.js', 'js/detector.js', 'js/main.js', 'js/report.js', 'manifest.webmanifest', 'style.css', 'sw.js']);
+  for (const f of files) assert.ok(fs.readFileSync(path.join(built, f)).equals(fs.readFileSync(path.join(src, f))), `${f} unchanged`);
+
+  const page = fs.readFileSync(path.join(built, 'index.html'), 'utf8');
+  const policy = policyOf(page);
+  for (const rule of ["default-src 'none'", "script-src 'self'", "connect-src 'none'", "worker-src 'self'", "manifest-src 'self'"]) assert.ok(policy.includes(rule), rule);
+  assert.ok(!/https?:/.test(policy + page), 'names no other address');
+  assert.ok(!/goatcounter/.test(page), 'no counter');
+  // Everything it needs offline is there, by addresses inside its folder.
+  const sw = fs.readFileSync(path.join(built, 'sw.js'), 'utf8');
+  const offline = JSON.parse(/^const FILES = (\[.*\]);$/m.exec(sw)[1]);
+  assert.deepStrictEqual(offline.toSorted(), ['./', ...files.filter((f) => f !== 'sw.js' && !f.includes('og-image'))].toSorted());
+  const manifest = JSON.parse(fs.readFileSync(path.join(built, 'manifest.webmanifest'), 'utf8'));
+  assert.deepStrictEqual([manifest.id, manifest.start_url, manifest.scope], [undefined, './', './'], 'the app is this folder, not the whole site');
+  for (const { src: icon } of manifest.icons) assert.ok(files.includes(icon), icon);
+});
+
 test('the old Citation Capture address redirects to /tools/sectionmark/, with no script, and stays out of the sitemap', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
@@ -592,6 +644,7 @@ test('each tool page and the Free tools list carry the Buy Me a Coffee line, onc
     'tools/fallacy-detector/index.html': 'Fallacy Detector',
     'tools/sectionmark/index.html': 'Sectionmark',
     'tools/riffkit/index.html': 'Riffkit',
+    'tools/cutrate/index.html': 'Cutrate',
   };
   for (const [rel, what] of Object.entries(pages)) {
     const page = read(out, rel);
@@ -690,6 +743,7 @@ test('product pages show the product\'s own preview card', async () => {
     'tools/fallacy-detector/index.html': 'fallacy-detector-og.png',
     'tools/sectionmark/index.html': 'citation-capture-og.png',
     'tools/riffkit/index.html': 'riffkit-og.png',
+    'tools/cutrate/index.html': 'cutrate-og.png',
     'tools/offprint/index.html': 'offprint-og.png?v=2',
     'tools/draftsman/index.html': 'og-default.png',
     'tools/index.html': 'og-default.png',
@@ -705,7 +759,7 @@ test('product pages show the product\'s own preview card', async () => {
 test('product pages have share descriptions LinkedIn accepts (100 to 160 characters)', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
-  for (const p of ['search-grid', 'search-grid/privacy', 'oat-stats', 'oat-stats/privacy', 'draftsman', 'draftsman/privacy', 'cheatsheets', 'fallacy-detector', 'sectionmark', 'offprint', 'riffkit']) {
+  for (const p of ['search-grid', 'search-grid/privacy', 'oat-stats', 'oat-stats/privacy', 'draftsman', 'draftsman/privacy', 'cheatsheets', 'fallacy-detector', 'sectionmark', 'offprint', 'riffkit', 'cutrate']) {
     const html = read(out, `tools/${p}/index.html`);
     const m = /<meta property="og:description" content="([^"]*)">/.exec(html);
     assert.ok(m, `tools/${p}/ has og:description`);
@@ -897,7 +951,7 @@ test('OAT home has three doors; every page has the menu; sections get breadcrumb
   const doors = home.split('<div class="doors">')[1];
   assert.ok(doors, 'home has the doors list');
   assert.ok(doors.includes('<a href="writing/">Writing</a><p>Water Resilience and Vectors · 3 articles</p>'), doors);
-  assert.ok(doors.includes('<a href="tools/">Free tools</a><p>Search Grid, Riffkit, CreditLine, Draftsman, Cheatsheets, Offprint and Fallacy Detector · 7 tools</p>'));
+  assert.ok(doors.includes('<a href="tools/">Free tools</a><p>Search Grid, Riffkit, CreditLine, Draftsman, Cheatsheets, Offprint, Fallacy Detector and Cutrate · 8 tools</p>'));
   assert.ok(doors.includes('<a href="products/">Products</a><p>Coming soon</p>'));
   assert.ok(!home.includes('class="crumbs"'), 'no breadcrumbs on the OAT home');
   assert.ok(home.includes('<a class="home" href="./">'), 'logo links to the OAT home');
@@ -941,6 +995,7 @@ test('every page carries a Content-Security-Policy worked out from what it loads
   const pages = [];
   (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (e.name.endsWith('.html')) pages.push(path.relative(out, f)); } })(out);
   for (const rel of pages) {
+    if (rel === 'tools/cutrate/app/index.html') continue; // brings its own, stricter one (tested with Cutrate)
     const html = readWithPolicy(out, rel);
     const policy = policyOf(html);
     assert.ok(policy, `${rel}: has a policy`);
@@ -1092,6 +1147,7 @@ test('every page the site makes itself has a description of 100 to 160 character
     assert.ok(rels.includes(rel), `${rel} is checked`);
   }
   for (const p of pages) {
+    if (p.rel === 'tools/cutrate/app/index.html') continue; // the tool, copied as it is; people share its product page
     assert.ok(p.og.length >= 100 && p.og.length <= 160, `${p.rel}: ${p.og.length} characters: ${p.og}`);
     // The static pages carry og:description only in some cases.
     if (p.text) assert.strictEqual(p.text, p.og, `${p.rel}: both descriptions agree`);

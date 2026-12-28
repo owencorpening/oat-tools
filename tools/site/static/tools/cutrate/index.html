@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutrate</title>
+<meta name="description" content="Point your phone at a TV and see how fast the picture changes: cuts per minute, shot length and flashes. Free, and nothing is saved or sent.">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root { color-scheme: light dark; --accent: #5B6120; --button: #5B6120; --button-deep: #40450f; --brass: #D9A93A;
+          --ink: #1E2226; --ground: #F4F1EA; --card: #fff; --line: #d8d2c4; --muted: #5c5f63; }
+  @media (prefers-color-scheme: dark) {
+    :root { --accent: #CDD48E; --ink: #F4F1EA; --ground: #1E2226; --card: #282d32; --line: #3d434a; --muted: #b3b6b9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px; }
+  a { color: var(--accent); }
+  a:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+  .up { margin: 0 0 20px; font-size: 14px; }
+  .top { display: flex; align-items: center; gap: 28px; margin: 0 0 32px; }
+  .top img { flex: none; width: 200px; height: 200px; }
+  h1, h2 { font-family: Georgia, "Source Serif 4", serif; font-weight: 600; line-height: 1.2; }
+  h1 { margin: 0 0 8px; font-size: 40px; color: var(--accent); }
+  h2 { margin: 36px 0 12px; font-size: 23px; }
+  h3 { margin: 0 0 4px; font-size: 16px; }
+  .lede { margin: 0 0 8px; font-size: 18px; }
+  .status { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; }
+  .links a { display: inline-block; padding: 9px 16px; border: 1px solid var(--accent); border-radius: 6px;
+             font-weight: 600; text-decoration: none; }
+  .links a.main { background: var(--button); border-color: var(--button); color: #fff; }
+  .links a.main:hover { background: var(--button-deep); }
+  .cards { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .cards li { padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+  .cards p { margin: 0; }
+  .care { margin: 0 0 18px; padding: 10px 14px; background: var(--card); border-left: 5px solid var(--accent); }
+  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  footer strong { color: var(--accent); letter-spacing: .04em; }
+  @media (max-width: 560px) {
+    .top { display: block; }
+    .top img { display: block; width: 140px; height: 140px; margin: 0 0 8px; }
+    h1 { font-size: 34px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="up"><a href="../">Free tools</a></p>
+  <div class="top">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="cutrate-hero-dark.svg">
+      <img src="cutrate-hero.svg" alt="" width="200" height="200">
+    </picture>
+    <div>
+      <h1>Cutrate</h1>
+      <p class="lede">See how fast a TV picture changes. Open it on your phone, point the phone at the TV, and get the cuts per minute and the flashes per second.</p>
+      <p class="status">Free · Runs in your phone's browser, nothing to install · Early: not yet tried on a real phone and TV</p>
+    </div>
+  </div>
+  <p class="care"><strong>If flashing lights can affect you,</strong> ask someone else to do this. Cutrate can't tell you that a picture is safe.</p>
+  <p class="links"><a class="main" href="app/">Open Cutrate</a></p>
+  <p class="status">On a computer? Open this page on your phone: owensappliedthinking.com/tools/cutrate</p>
+
+  <h2>What you get</h2>
+  <p>Cutrate is a rough gauge of how fast a TV program is cut, and how much it flashes. Lean your phone on something, mark the TV's screen, and hold still for 30 seconds. You get:</p>
+  <ul>
+    <li>the cuts per minute, and how long the average shot lasts</li>
+    <li>the most flashes in any one second, and the average</li>
+    <li>a timeline with every cut, and any moment of more than 3 flashes a second</li>
+  </ul>
+
+  <h2>Everything stays on your phone</h2>
+  <p>It all happens on the phone. The video isn't recorded, saved or sent, and there is no account. After the first visit Cutrate opens with no connection too.</p>
+
+  <h2>What it can't tell you</h2>
+  <ul>
+    <li><strong>Whether a picture is safe.</strong> It is a rough check, not a medical or compliance test.</li>
+    <li><strong>Anything about red flashes, small flashing patches or striped patterns.</strong> They can cause seizures too, and it doesn't look for them.</li>
+    <li><strong>Flashing faster than your camera can see:</strong> about 12 a second at 30 frames a second.</li>
+    <li><strong>How many slow fades and dissolves there are.</strong> It doesn't count them as cuts.</li>
+  </ul>
+
+  <h2>It's early</h2>
+  <p>So far it has been tested on made-up videos, not on a real phone and TV.</p>
+
+  <footer><strong>AN OAT TOOL</strong> from <a href="../../">Owen's Applied Thinking</a>: <em>Where reasoning meets the real world.</em><br>If Cutrate is useful to you, you can <a href="https://buymeacoffee.com/owencorpening">buy me a coffee</a>.</footer>
+</main>
+</body>
+</html>
