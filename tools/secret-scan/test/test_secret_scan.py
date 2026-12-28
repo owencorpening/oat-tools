@@ -23,6 +23,13 @@ def made_up_token(seed):
 
 
 SECRET = made_up_token(1)
+MINE = "https://github.com/owencorpening/app.git"
+
+
+def git_init(repo, origin=MINE):
+    for args in (["init", "-q", str(repo)], ["-C", str(repo), "remote", "add", "origin", origin]):
+        if origin or args[0] == "init":
+            subprocess.run(["git", *args], check=True, capture_output=True, env={**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null"})
 
 # Behaves like gitleaks 8.21.2, colored log included. what.json says what it finds in each repo.
 GITLEAKS = r'''#!/usr/bin/env python3
@@ -56,7 +63,7 @@ class SecretScan(ScratchHome):
 
     def scan(self, **repos):
         for name in repos:
-            (self.dev / name / ".git").mkdir(parents=True)
+            git_init(self.dev / name)
         (self.home / "what.json").write_text(json.dumps(repos))
         return self.run_it(SCRIPT)
 
@@ -116,7 +123,45 @@ class SecretScan(ScratchHome):
     def test_no_repos_is_not_all_clear(self):
         done = self.scan()
         self.assertEqual((done.returncode, done.stdout), (2, ""))
-        self.assertIn("no git repos", done.stderr)
+        self.assertIn("no repos of owencorpening's", done.stderr)
+
+    def test_only_my_repos_are_scanned_and_the_rest_are_listed(self):
+        others = {"theirs": "https://github.com/someone/openmessage.git", "lookalike": "https://github.com/owencorpening-x/a.git",
+                  "elsewhere": "https://example.com/github.com/owencorpening/a.git", "local": None}
+        for name, origin in others.items():
+            git_init(self.dev / name, origin)
+        (self.dev / "plain").mkdir()
+        (self.dev / "worktree").mkdir()
+        (self.dev / "worktree/.git").write_text("gitdir: elsewhere")
+        (self.home / "what.json").write_text(json.dumps(dict.fromkeys(others, "leak")))
+        git_init(self.dev / "mine")
+        done = self.run_it(SCRIPT)
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+        self.assertIn("all clear, 1 repo(s) checked", done.stdout)
+        skipped = [line.split()[1] for line in done.stdout.splitlines() if line.startswith("SKIPPED: ")]
+        self.assertEqual(sorted(skipped), sorted([*others, "plain"]))
+        self.assertEqual((list(self.reports.iterdir()), self.notified()), ([], ""))
+
+    def test_every_way_to_write_my_address_counts(self):
+        for origin in (MINE, "https://GitHub.com/OwenCorpening/app", "git@github.com:owencorpening/app.git",
+                       "ssh://git@github.com/owencorpening/app.git", f"https://me:{SECRET}@github.com/owencorpening/app.git"):
+            with self.subTest(origin):
+                self.setUp()
+                git_init(self.dev / "app", origin)
+                (self.home / "what.json").write_text('{"app": "leak"}')
+                self.assertIn("LEAK FOUND: app", self.run_it(SCRIPT).stdout)
+
+    def test_a_token_in_a_skipped_address_is_not_printed(self):
+        git_init(self.dev / "theirs", f"https://me:{SECRET}@github.com/someone/a.git")
+        done = self.run_it(SCRIPT)
+        self.assertIn("SKIPPED: theirs (origin is https://github.com/someone/a.git)", done.stdout)
+        self.assertNotIn(SECRET, self.everything_written(done))
+
+    def test_a_repo_git_cannot_read_is_not_just_skipped(self):
+        (self.dev / "broken/.git").mkdir(parents=True)
+        done = self.run_it(SCRIPT)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("COULD NOT CHECK: broken", done.stderr)
 
     def test_a_leak_still_counts_without_a_desktop(self):
         self.stand_in("notify-send", "#!/usr/bin/env bash\nexit 1\n")
@@ -136,8 +181,7 @@ class RealGitleaks(ScratchHome):
         super().setUp()
         (self.bin / "gitleaks").symlink_to(REAL)
         self.repo = self.dev / "app"
-        self.repo.mkdir()
-        self.git("init", "-q")
+        git_init(self.repo)
 
     def git(self, *args):
         me = {f"GIT_{who}_{what}": f"{who}@example.com".lower() for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}

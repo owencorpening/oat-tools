@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Weekly: look for secrets in the whole history of every repo in ~/dev, with gitleaks.
+# Weekly: look for secrets in the whole history of each of my repos in ~/dev, with gitleaks.
+# Mine means its origin is on github.com/owencorpening. Any other folder gets a SKIPPED line.
 # baselines/<repo>.json lists findings already dealt with; anything else is reported.
 #
 # Exit status: 0 all clear, 1 a leak was found, 2 at least one repo couldn't be
@@ -10,6 +11,7 @@ umask 077
 REPORT_DIR=~/oat-data/secret-scan
 BASELINE_DIR=~/dev/oat-tools/tools/secret-scan/baselines
 STAMP=$(date +%Y%m%d)
+OWNER=owencorpening
 CHECKED=0
 LEAKS=()
 UNCHECKED=()
@@ -27,6 +29,25 @@ couldnt() {
 # when git fails partway or the baseline can't be read, so its log decides.
 read_everything() {
   ! grep -qE '(^|[[:space:]])(ERR|FTL)([[:space:]]|$)' <<<"$1" && grep -q 'commits scanned' <<<"$1"
+}
+
+# 0 if the repo's origin is one of mine. If not, says why it's skipped, or that git couldn't tell.
+is_mine() {
+  local repo=$1 name origin status
+  name=$(basename "$repo")
+  origin=$(git --git-dir="$repo/.git" config --local --get remote.origin.url 2>/dev/null)
+  status=$?
+  if [ "$status" -eq 1 ]; then
+    echo "SKIPPED: $name (no origin remote)"
+    return 1
+  elif [ "$status" -ne 0 ]; then
+    couldnt "$name (git can't read its origin, exit $status)"
+    return 1
+  fi
+  grep -qiE "^(https?://([^/@]*@)?|ssh://git@|git@)github\.com[:/]$OWNER/" <<<"$origin" && return 0
+  # An address can hold a password or token, so leave out everything before the @.
+  echo "SKIPPED: $name (origin is $(sed -E 's#^([a-z+]+://)?.*@#\1#' <<<"$origin"))"
+  return 1
 }
 
 scan() {
@@ -73,11 +94,15 @@ elif ! mkdir -p "$REPORT_DIR"; then
   couldnt "anything (can't make $REPORT_DIR)"
 else
   for repo in ~/dev/*/; do
-    # Only main checkouts: a worktree's history is in the repo it came from.
-    [ -d "$repo/.git" ] && scan "${repo%/}"
+    repo=${repo%/}
+    if [ -d "$repo/.git" ]; then
+      is_mine "$repo" && scan "$repo"
+    elif [ -d "$repo" ] && [ ! -e "$repo/.git" ]; then
+      echo "SKIPPED: $(basename "$repo") (not a git repo)"
+    fi # else a worktree: its history is in the repo it came from
   done
   if [ $((CHECKED + ${#LEAKS[@]} + ${#UNCHECKED[@]})) -eq 0 ]; then
-    couldnt "anything (no git repos in ~/dev)"
+    couldnt "anything (no repos of $OWNER's in ~/dev)"
   fi
 fi
 
