@@ -106,13 +106,17 @@ const BRAND_BLOCK_LINES = new Set([
   "It's not activism. It's not theory. It's engineering."
 ]);
 
+// A <figure> around an oat-assets brand/ image, such as the bridge banner. Its
+// caption is a photo credit, so it is skipped like the rest of the brand block.
+const BRAND_FIGURE = /<figure\b(?:(?!<\/figure>)[\s\S])*?\bsrc="[^"]*\/brand\/(?:(?!<\/figure>)[\s\S])*<\/figure>/gi;
+
 function isBrandLine(line) {
   const text = line.replace(/[*_]/g, '').replace(/[\u2018\u2019]/g, "'").trim();
   return BRAND_BLOCK_LINES.has(text);
 }
 
 function firstParagraph(body, max = 220) {
-  const withoutBrand = dropLeadingTitle(body).split('\n').filter((line) => !isBrandLine(line)).join('\n');
+  const withoutBrand = dropLeadingTitle(body).replace(BRAND_FIGURE, '').split('\n').filter((line) => !isBrandLine(line)).join('\n');
   const blocks = withoutBrand.split(/\n\s*\n/);
   for (const block of blocks) {
     const text = block
