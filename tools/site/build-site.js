@@ -5,7 +5,7 @@
 //
 //   node tools/site/build-site.js --content <path to oat-content> --out <empty dir>
 //       [--base-url https://owensappliedthinking.com/] [--main main]
-//       [--goatcounter <code>]
+//       [--goatcounter <code>] [--previous <oat-web checkout, full history>]
 //
 // Runs inside the private oat-content repo's CI. Only the --out directory is
 // ever pushed to the public site repo. On any failure the output directory
@@ -16,6 +16,8 @@ const path = require('path');
 const { selectPublished, GateError } = require('./lib/gate');
 const { readSeries } = require('./lib/series');
 const { writeSite } = require('./lib/writeSite');
+const { lastmodFrom } = require('./lib/lastmod');
+const { INDEXNOW_KEY } = require('./lib/indexNowKey');
 const { sourcesProblem } = require('./lib/sopChecks');
 
 const DEFAULT_BASE_URL = 'https://owensappliedthinking.com/';
@@ -47,7 +49,7 @@ function parseArgs(argv) {
     args[key.slice(2)] = value;
   }
   if (!args.content || !args.out) {
-    throw new Error('usage: build-site.js --content <oat-content> --out <dir> [--base-url <url>] [--main main] [--goatcounter <code>] [--comments-api <url>] [--comments-sitekey <key>]');
+    throw new Error('usage: build-site.js --content <oat-content> --out <dir> [--base-url <url>] [--main main] [--goatcounter <code>] [--comments-api <url>] [--comments-sitekey <key>] [--previous <oat-web checkout>]');
   }
   return args;
 }
@@ -59,10 +61,13 @@ async function main() {
   const mainRef = args.main || 'main';
   const existedBefore = fs.existsSync(out);
   try {
+    const lastmodOf = args.previous ? lastmodFrom(path.resolve(args.previous)) : null;
+    if (!lastmodOf) console.log('No --previous checkout of oat-web, so sitemap.xml has no lastmod dates.');
     const articles = selectPublished(content, { mainRef });
     const series = readSeries(content, mainRef);
     await writeSite(articles, out, { series, baseUrl: args['base-url'] || DEFAULT_BASE_URL, goatcounter: args.goatcounter || GOATCOUNTER_CODE,
-      comments: { api: args['comments-api'] || COMMENTS_API, sitekey: args['comments-sitekey'] || TURNSTILE_SITEKEY }, shortLinks: SHORT_LINKS });
+      comments: { api: args['comments-api'] || COMMENTS_API, sitekey: args['comments-sitekey'] || TURNSTILE_SITEKEY }, shortLinks: SHORT_LINKS,
+      lastmodOf, indexNowKey: INDEXNOW_KEY });
     console.log(`Built ${articles.length} published article(s) into ${args.out}`);
     for (const a of articles) console.log(`  ${a.series}/${a.slug}  (${a.tag})`);
     // Warning only for now; whether it should fail the build is Owen's call.

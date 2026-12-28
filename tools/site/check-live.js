@@ -209,4 +209,4 @@ if (require.main === module) {
     (e) => { console.error(`Live site check failed to run: ${e.message}`); process.exit(1); });
 }
 
-module.exports = { parseArgs, previewTags, checkTags, imageSize, sitemapUrls, localFile, run, report };
+module.exports = { parseArgs, previewTags, checkTags, imageSize, sitemapUrls, localFile, waitForBuild, run, report };

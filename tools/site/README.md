@@ -239,6 +239,26 @@ deliberately doesn't watch this workflow. Run it by hand with
 `node tools/site/check-live.js --site-dir <oat-web checkout>` (`--wait 0` to
 skip waiting).
 
+Sitemap: `sitemap.xml` lists every page with a canonical address: articles,
+series, tools, privacy pages and the rest. Left out on purpose: redirects,
+short links, `404.html` and Cutrate's tool page, whose product page stands for
+it. Each page's `lastmod` is the day its content last changed on the live site
+(`lib/lastmod.js`), worked out from oat-web's history: the workflow passes a
+full checkout as `--previous`. Content means the title, description, and the
+words, pictures and links in `<main>` (`lib/pageContent.js`), so a change to the
+header, styles, signup box, comments box or Previous / Next links doesn't move
+the date. A build without `--previous` has no dates.
+
+IndexNow: after a publish is pushed, the "Publish site" workflow in oat-content
+runs `indexnow.js`. It finds the pages whose content is new or changed, waits
+until GitHub Pages serves them, and sends only those to
+`api.indexnow.org`, which passes them to Bing and the other engines that take
+part (not Google). If every page changed it sends nothing. A failed ping shows
+as a warning on the run and doesn't fail the publish. The key is in
+`lib/indexNowKey.js` and served at `/<key>.txt`; it is public by design. To see
+a request without sending it:
+`node tools/site/indexnow.js --site-dir <oat-web checkout> --since <commit> --dry-run`.
+
 Custom domain: the base URL (`DEFAULT_BASE_URL` in `build-site.js`, or
 `--base-url`) sets canonical links and social preview images. When it isn't a
 `*.github.io` address the build writes a `CNAME` file, so GitHub Pages keeps

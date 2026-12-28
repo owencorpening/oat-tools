@@ -1430,11 +1430,19 @@ async function writeSite(articles, outDir, options = {}) {
   // Sitemap: the site's own pages at their canonical addresses (https, no
   // www, trailing slash), so search engines don't have to find them through
   // redirects. robots.txt only works at a host's root, so it's written (and
-  // points at the sitemap) only when the site is served from the root.
+  // points at the sitemap) only when the site is served from the root. The
+  // same goes for the IndexNow key file (options.indexNowKey, see indexnow.js).
+  // options.lastmodOf (lib/lastmod.js) gives each page's date; without it the
+  // pages are listed with no date rather than a made-up one.
   if (baseUrl) {
-    const urls = listed.map((u) => `  <url><loc>${escapeHtml(u)}</loc></url>`).join('\n');
+    const urls = listed.map((u) => {
+      const file = `${u.slice(baseUrl.length)}index.html`;
+      const day = options.lastmodOf ? options.lastmodOf(file, fs.readFileSync(path.join(outDir, file), 'utf8')) : null;
+      return `  <url><loc>${escapeHtml(u)}</loc>${day ? `<lastmod>${day}</lastmod>` : ''}</url>`;
+    }).join('\n');
     writeFile(outDir, 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
     if (basePath === '/') writeFile(outDir, 'robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${baseUrl}sitemap.xml\n`);
+    if (basePath === '/' && options.indexNowKey) writeFile(outDir, `${options.indexNowKey}.txt`, options.indexNowKey);
   }
 
   // Custom domain: GitHub Pages reads it from a CNAME file at the site root.
