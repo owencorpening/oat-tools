@@ -774,7 +774,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 ${band}<main>
 ${body}
 </main>
-<footer>${footerSignup ? signupForm('footer') + '\n' : ''}${footerTagline ? escapeHtml(TAGLINE) : ''}<span class="sig">${escapeHtml(SIGN_OFF)}</span><span class="links"><a href="${rootPrefix}about/">About</a> · <a href="${SUBSTACK_URL}">Substack</a> · <a href="${LINKEDIN_URL}">LinkedIn</a></span></footer>
+<footer>${footerSignup ? signupForm('footer') + '\n' : ''}${footerTagline ? escapeHtml(TAGLINE) : ''}<span class="sig">${escapeHtml(SIGN_OFF)}</span><span class="links"><a href="${rootPrefix}about/">About</a> · <a href="${rootPrefix || './'}">owensappliedthinking.com</a> · <a href="${LINKEDIN_URL}">LinkedIn</a></span></footer>
 ${scripts}${pixel ? counter(pixel, title) : ''}</body>
 </html>
 `;

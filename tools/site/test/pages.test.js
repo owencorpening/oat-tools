@@ -671,6 +671,8 @@ test('the newsletter signup: once on every generated page, at the article end on
   assert.ok(generated.length > 10, `${generated.length} generated pages`);
   for (const rel of generated) {
     const page = read(out, rel);
+    const footer = page.slice(page.indexOf('<footer>'));
+    assert.ok(/<a href="[^"]+">owensappliedthinking\.com<\/a>/.test(footer) && !/substack/i.test(footer), `${rel}: the footer links to the site, not Substack`);
     const forms = page.match(/<form [^>]*>/g) || [];
     assert.strictEqual(forms.length, 1, `${rel}: one signup form`);
     assert.strictEqual(forms[0], '<form action="https://app.kit.com/forms/10310461/subscriptions" method="post">', rel);
