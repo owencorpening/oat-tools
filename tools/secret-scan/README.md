@@ -2,7 +2,7 @@
 
 | Script | What it does | When |
 | --- | --- | --- |
-| `secret-scan.sh` | looks for secrets in the whole history of every repo in `~/dev`, with gitleaks | weekly |
+| `secret-scan.sh` | looks for secrets in the whole history of each of my repos in `~/dev`, with gitleaks | weekly |
 | `credential-lifecycle-check.py` | flags credentials in `credentials-inventory.md` that are expiring, overdue for rotation or missing data | weekly |
 | `credentials-to-sheet.py` | copies the inventory to its Google Sheet | by hand |
 | `organize-creds-sheet.py` | adds the views to that Sheet, once | by hand |
@@ -20,6 +20,8 @@ Any status but 0 also sets off the timers' `notify-failure` unit.
 
 ## Secret scan
 
+- It covers the repos in `~/dev` whose `origin` is on `github.com/owencorpening`. Each other folder gets a `SKIPPED` line in the output (`journalctl --user -u secret-scan.service`), with the reason. A repo with no `origin` is skipped too.
+- Worktrees get no line: their history is scanned in the repo they came from.
 - Findings are redacted by gitleaks, in the reports too (`~/oat-data/secret-scan/`).
 - `baselines/<repo>.json` is a gitleaks report of findings already dealt with. It hides only those.
 - gitleaks exits 0 and says "no leaks found" when it can't read a repo's history or its baseline. The script reads its log and reports that as "could not check".
