@@ -280,6 +280,24 @@ def creditline(p):
     return sc
 
 
+def cutrate(p):
+    # A TV-shaped slab, sliced clean through into three shots that get
+    # shorter; the last slice is brass.
+    sc = Scene()
+    m = pmat(p)
+    H, D, gap = 168, 62, 20
+    x = 0
+    for w, mat in ((124, m), (76, m), (30, BRASS_M)):
+        pl = front(x, H, 0)
+        sc.extrude(f'M8,0 H{w - 8} Q{w},0 {w},8 V{H - 8} Q{w},{H} {w - 8},{H} H8 Q0,{H} 0,{H - 8} V8 Q0,0 8,0 Z',
+                   pl, BACK, D, mat)
+        if mat is m:       # the picture on the front
+            sc.extrude(f'M18,14 H{w - 18} Q{w - 14},14 {w - 14},18 V{H - 18} Q{w - 14},{H - 14} {w - 18},{H - 14} '
+                       f'H18 Q14,{H - 14} 14,{H - 18} V18 Q14,14 18,14 Z', pl, FWD, 8, LIME_M)
+        x += w + gap
+    return sc
+
+
 BUILDERS = {
     'search-grid': search_grid,
     'riffkit': riffkit,
@@ -291,6 +309,7 @@ BUILDERS = {
     'reaper-react-bridge': reaper_react_bridge,
     'reaper-insert-lyrics': reaper_insert_lyrics,
     'skillsinator': skillsinator,
+    'cutrate': cutrate,
 }
 
 if _private():   # standalone products, kept outside this repo
@@ -368,14 +387,17 @@ LINEUP = [('OAT', 'Masterbrand', None)] + (_private().LINEUP if _private() else 
           ('REAPER React Bridge', 'An OAT tool', 'reaper-react-bridge'),
           ('REAPER Insert Lyrics', 'An OAT tool', 'reaper-insert-lyrics'),
           ('Skillsinator', 'An OAT tool', 'skillsinator'),
-          ('Draftsman', 'An OAT tool', 'draftsman')]
+          ('Draftsman', 'An OAT tool', 'draftsman'),
+          ('Cutrate', 'An OAT tool', 'cutrate')]
 
 
-def lineup(root, cornerstone, out):
-    """Two bands, light and dark, of every hero in LINEUP with its name."""
+def lineup(root, cornerstone, out, entries=None, slot=240):
+    """Two bands, light and dark, of every hero in LINEUP with its name.
+    entries: another list in LINEUP's form. slot: the width each one gets."""
     from PIL import Image, ImageDraw, ImageFont
-    slot, art, band = 240, 216, 330
-    W, H = slot * len(LINEUP) + 40, band * 2
+    entries = entries or LINEUP
+    art, band = 216, 330
+    W, H = slot * len(entries) + 40, band * 2
     img = Image.new('RGBA', (W, H), LIMESTONE)
     ImageDraw.Draw(img).rectangle([0, band, W, H], fill='#1E2226')
     serif = os.path.join(HERE, '.fonts', 'serif-600.ttf')
@@ -390,7 +412,7 @@ def lineup(root, cornerstone, out):
     for row, mode in ((0, 'light'), (1, 'dark')):
         y0 = row * band + 18
         dr = ImageDraw.Draw(img)
-        for i, (name, role, key) in enumerate(LINEUP):
+        for i, (name, role, key) in enumerate(entries):
             cx = 20 + i * slot + slot // 2
             if key is None:
                 img.paste(stone, (cx - stone.size[0] // 2, y0 + 28), mask)

@@ -397,6 +397,38 @@ PRODUCTS.update({
 })
 
 
+# --- Dec 27: Cutrate, public (its entry was private from Dec 25) ------------
+
+CUTRATE_SHOTS = [(24, 32, LIMESTONE), (64, 24, LIMESTONE), (96, 8, BRASS_LIGHT)]
+
+
+def cutrate_glyph(face):
+    # A TV picture cut into three shots, each shorter than the last; the newest
+    # is brass. Edges sit on the 16 px grid, so the small icon stays sharp.
+    return ''.join(f'<rect x="{x}" y="24" width="{w}" height="64" rx="3" fill="{c}"/>'
+                   for x, w, c in CUTRATE_SHOTS)
+
+
+_OLI = ('#5B6120', '#3F4416', '#2C300F', '#CDD48E')
+
+PRODUCTS.update({
+    'cutrate': dict(
+        name='Cutrate',
+        line='Point your phone at a TV and see how fast the picture changes.',
+        endorsed=True,
+        url=None,              # as in the kit of Dec 25; its page is owensappliedthinking.com/tools/cutrate/
+        motion=False,          # nothing made for Cutrate may flash
+        maskable_scale=0.61,
+        build_setup=['export BRAND_KIT_DATE=2026-12-25'],
+        face=_OLI[0], lip=_OLI[1], outline_light=_OLI[2], outline_dark=_OLI[3],
+        accent_on_dark=_OLI[3], accent_on_light=_OLI[0], glyph=cutrate_glyph,
+        rules=['Say what it measures: cuts, shot length, flashes. Never call it a medical, safety or compliance test.',
+               'Nothing in it flashes or strobes. No TV maker\u2019s, network\u2019s or app\u2019s logo or look.'],
+        swatches=_sw('Olive', _OLI[0], _OLI[1], _OLI[3], 'The newest shot'),
+    ),
+})
+
+
 # --- standalone products, kept outside this repo (see brandlib.private) ------
 from brandlib import private as _private
 

@@ -507,6 +507,61 @@ def text_problems(draw, w, h, words):
 
 
 @unittest.skipIf(NO_DRAWING, NO_DRAWING)
+class AddToRow(unittest.TestCase):
+    """add_to_row.py on a made-up row: plain blocks where the icons and names are."""
+
+    def setUp(self):
+        import add_to_row
+        self.mod = add_to_row
+        self.tmp = tempfile.mkdtemp(prefix='add-to-row-')
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def picture(self, name, layout, bg):
+        from PIL import Image
+        im = Image.new('RGB', (2490, 1080), bg)
+        for i, (x0, y0, x1, y1, _) in enumerate(self.mod.LAYOUTS[layout]['moves']):
+            im.paste((200, 20 * i, 90), (x0 + 1, y0 + 1, x1 - 1, y1 - 1))
+        path = os.path.join(self.tmp, name)
+        im.save(path)
+        return path
+
+    def test_every_layout_moves_its_pieces_whole_and_touches_nothing_else(self):
+        import numpy as np
+        from PIL import Image
+        icon = os.path.join(self.tmp, 'icon.png')
+        Image.new('RGBA', (512, 512), (0, 250, 0, 255)).save(icon)
+        for layout, L in self.mod.LAYOUTS.items():
+            for bg in ((30, 34, 38), (244, 241, 234)):
+                with self.subTest(layout=layout, bg=bg):
+                    src = Image.open(self.picture(f'{layout}-{bg[0]}.png', layout, bg))
+                    done, box = self.mod.add(L, src, icon, 'Nutmeg')
+                    self.assertEqual(done.size, src.size)
+                    a, b = np.asarray(src), np.asarray(done).copy()
+                    self.assertAlmostEqual((box[0] + box[2]) / 2, L['cx'], delta=1)
+                    self.assertGreaterEqual(box[2] - box[0], L['size'])
+                    b[box[1]:box[3], box[0]:box[2]] = bg
+                    for x0, y0, x1, y1, dx in L['moves']:
+                        self.assertTrue((b[y0:y1, x0 + dx:x1 + dx] == a[y0:y1, x0:x1]).all(), (x0, dx))
+                    for x0, y0, x1, y1, dx in L['moves']:
+                        b[y0:y1, x0 + dx:x1 + dx] = bg
+                    self.assertTrue((b == bg).all(), 'something else changed')
+
+    def test_a_picture_that_does_not_fit_the_layout_is_refused(self):
+        from PIL import Image
+        im = Image.open(self.picture('bridge.png', 'bridge', (30, 34, 38)))
+        im.paste((255, 255, 255), (1100, 80, 1110, 120))
+        with self.assertRaisesRegex(SystemExit, 'right layout'):
+            self.mod.add(self.mod.LAYOUTS['bridge'], im, None, 'x')
+
+    def test_nothing_is_overwritten(self):
+        path = self.picture('there.png', 'cover', (30, 34, 38))
+        before = open(path, 'rb').read()
+        with self.assertRaisesRegex(SystemExit, 'nothing is overwritten'):
+            self.mod.main(['cover', path, path, 'icon.png', 'x'])
+        self.assertEqual(open(path, 'rb').read(), before)
+
+
+@unittest.skipIf(NO_DRAWING, NO_DRAWING)
 class TextFits(unittest.TestCase):
     def setUp(self):
         # The widest hero a card allows, which leaves the least room for text.

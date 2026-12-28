@@ -44,6 +44,7 @@ PLATFORMS = {
     'reaper-insert-lyrics': COMMON,
     'skillsinator': COMMON + ['vscode', 'vscode-view'],
     'draftsman': COMMON + ['web-favicons', 'vscode', 'google-oauth', 'avatar'],
+    'cutrate': COMMON + ['web-favicons', 'web-app'],
 }
 
 WHY = {
@@ -67,6 +68,8 @@ WHY = {
     'draftsman': 'Local MCP tool server for VS Code and Claude Code, with a home page and a Google '
                  'sign-in (brand verification is a release blocker): Marketplace / Open VSX icon, '
                  'site favicons, the OAuth consent-screen logo, and a square for directory listings.',
+    'cutrate': 'A phone web page that can be added to the home screen: favicons and app icons, plus '
+               'the GitHub and link-preview cards. Not an extension, so no store tiles.',
 }
 
 if private():   # standalone products, kept outside this repo
