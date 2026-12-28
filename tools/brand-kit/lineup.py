@@ -15,7 +15,7 @@ PUBLIC = [('Search Grid', 'search-grid'), ('riffkit', 'riffkit'),
           ('CreditLine', 'creditline'), ('Cheatsheets', 'cheatsheets'),
           ('Citation Capture', 'citation-capture'), ('Fallacy Detector', 'fallacy-detector'),
           ('REAPER React Bridge', 'reaper-react-bridge'), ('REAPER Insert Lyrics', 'reaper-insert-lyrics'),
-          ('Skillsinator', 'skillsinator')]
+          ('Skillsinator', 'skillsinator'), ('Cutrate', 'cutrate')]
 
 
 def items():

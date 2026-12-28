@@ -161,7 +161,7 @@ def write(path, svg):
 
 
 def png(svg, path, w=None, h=None):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
     cairosvg.svg2png(bytestring=svg.encode(), write_to=path,
                      output_width=w, output_height=h)
 

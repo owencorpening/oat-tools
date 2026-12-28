@@ -13,7 +13,7 @@ from brandlib import private
 KEYS = (private().ORDER if private() else []) + [
         'search-grid', 'riffkit', 'creditline',
         'cheatsheets', 'citation-capture', 'fallacy-detector', 'reaper-react-bridge',
-        'reaper-insert-lyrics', 'skillsinator', 'draftsman']
+        'reaper-insert-lyrics', 'skillsinator', 'draftsman', 'cutrate']
 
 
 def readme_hero(key, root, x=14, y=52, scale=0.52):

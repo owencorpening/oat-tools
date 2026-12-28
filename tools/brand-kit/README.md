@@ -33,7 +33,22 @@ Optional extras:
     python3 -c "import heroes; heroes.social_hero('riffkit', 'BRANDDIR')"
     python3 lineup.py OUT.png OAT_BADGE.png          # flat family lineup
     python3 contact.py BRANDDIR masters.png motion.png
+    python3 add_to_row.py LAYOUT IN.png OUT.png ICON.png NAME       # one more icon in a neon product row
     python3 cornerstone_snow.py oatCornerstoneBuilding.png OUTDIR   # the OAT cornerstone in snow
+
+## The product row
+
+The neon row of product icons is on the site's `/tools/` page, the LinkedIn
+cards and banners and an article cover. Those pictures were made in claude.ai
+and have no source here, so `add_to_row.py` adds a product to the finished
+picture. It keeps the picture's and the icons' size, moves the icons closer
+together where the row is full, and leaves every other pixel alone. Each
+picture's measurements are in its `LAYOUTS`; they fit the picture as it was
+before Cutrate, so the next product needs new ones. The neon icons come from
+`oat-assets/brand/neon-preview/make/neon.py`.
+
+`heroes.lineup()` draws the 3D family lineup. `slot=220` instead of 240 fits
+twelve products in the width of eleven.
 
 ## Adding a product
 
@@ -96,7 +111,7 @@ the test.
 | `section-outline.txt`, `draftsman-D-outline.txt` | Letter outlines the heroes and Draftsman's icon are drawn from |
 | `motion.py` | Four looping videos per product (calm, night spotlight, night storm, snow) |
 | `svgcairo.py` | Renders the kit's SVG through the system libcairo |
-| `readme_hero.py`, `lineup.py`, `contact.py`, `cornerstone_snow.py` | Extras above |
+| `readme_hero.py`, `lineup.py`, `add_to_row.py`, `contact.py`, `cornerstone_snow.py` | Extras above |
 
 Each product's `<product>-export.sh` (written by `assets.py`) rebuilds its PNG
 and ICO exports from `exports/svg/` without this generator.
