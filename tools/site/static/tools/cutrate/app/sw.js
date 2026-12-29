@@ -1,6 +1,6 @@
 // Keeps a copy of Cutrate's own files, so it opens with no connection. It
 // fetches nothing else. `npm run offline-list` writes the two lines below.
-const VERSION = '5cc20f5a55fa';
+const VERSION = 'b5d41c4019b3';
 const FILES = ["./","icons/apple-touch-icon-180.png","icons/favicon-32.png","icons/favicon.ico","icons/favicon.svg","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","index.html","js/camera.js","js/detector.js","js/main.js","js/report.js","manifest.webmanifest","style.css"];
 
 self.addEventListener('install', (e) => {

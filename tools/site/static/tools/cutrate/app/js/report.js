@@ -4,6 +4,8 @@
 
 export const ROUGH = 'A rough check, not a medical or compliance test.';
 
+export const EARLY = 'Early version: approximate.';
+
 export const WARNING = 'This picture seems to flash more than 3 times a second. Flashing that fast can cause seizures in some people.';
 
 export const REASONS = {
@@ -12,6 +14,7 @@ export const REASONS = {
   shaky: 'the phone moved too much. Lean it on something and try again.',
   small: 'the TV was too small in the view. Move closer.',
   slow: 'the camera gave too few frames. Close other apps, or try with more light in the room.',
+  bands: 'dark bands roll over the TV in the camera\u2019s picture, and they can\u2019t be told from flashes. That doesn\u2019t mean there were none. Try another distance, or more light in the room.',
 };
 const why = (problems) => problems.map((p) => REASONS[p]);
 const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
@@ -20,7 +23,7 @@ export function describe(r, { held = [] } = {}) {
   const cutsOk = !r.problems.cuts.length, flashesOk = !r.problems.flashes.length;
   const cards = [];
   if (cutsOk) {
-    cards.push({ title: 'Cuts per minute', number: String(Math.round(r.cutsPerMinute)), lines: [plural(r.cuts.length, 'cut') + ' in ' + Math.round(r.duration) + ' seconds.'] });
+    cards.push({ title: 'Cuts per minute', number: String(Math.round(r.cutsPerMinute)), lines: [plural(r.cuts.length, 'cut') + ' in ' + Math.round(r.duration) + ' seconds.', EARLY] });
     cards.push(r.cuts.length
       ? { title: 'Average shot', number: r.averageShot.toFixed(1), unit: 'seconds', lines: [] }
       : { title: 'Average shot', words: 'No cuts seen', lines: ['The shot lasted longer than this measurement.'] });
@@ -44,6 +47,13 @@ export function describe(r, { held = [] } = {}) {
   if (r.lightChanges.length) notes.push('The whole view got lighter or darker ' + plural(r.lightChanges.length, 'time') + ', as when a lamp is switched or the camera adjusts. That isn\u2019t counted as a flash.');
   if (!held.includes('exposure')) notes.push('This browser couldn\u2019t hold the camera\u2019s exposure still, so slow changes of brightness are less certain.');
   return { cards, notes, timeline: { duration: r.duration, cuts: cutsOk ? r.cuts : [], over: flashesOk ? r.flashes.over : [], cutsOk, flashesOk } };
+}
+
+// The lines at the top of a result, from what the person typed (all optional).
+// They are only ever put on the page as text.
+export function labelWords({ show = '', source = '', situation = '' } = {}) {
+  const tidy = (t) => t.replace(/\s+/g, ' ').trim().slice(0, 60);
+  return { title: tidy(show) || 'Result', where: [source, situation].map(tidy).filter(Boolean).join(' \u00b7 ') };
 }
 
 // What a screen reader is told when a measurement ends: the main numbers, or

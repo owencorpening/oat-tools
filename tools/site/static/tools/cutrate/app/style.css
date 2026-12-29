@@ -13,7 +13,13 @@ body {
   margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--back); color: var(--text);
   padding: max(.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(.75rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
-header { display: flex; align-items: center; gap: .6rem; }
+/* The band is on every step, so a screenshot says what made it and where to find it. */
+header { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: .6rem; background: #5B6120; color: #F4F1EA; }
+header img { flex: none; }
+header div { min-width: 0; }
+header h1 { display: inline; }
+header .maker { font-size: .85rem; margin-left: .3rem; }
+header p { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
 h1, h2 { font-family: "Source Serif 4", Georgia, serif; font-weight: 600; line-height: 1.2; margin: 0; }
 h1 { font-size: 1.4rem; }
 h2 { font-size: 1.6rem; margin: .8rem 0 .5rem; }
@@ -22,7 +28,6 @@ h1, h2, h3, p, button, li { overflow-wrap: break-word; }
 h2:focus { outline: none; }
 h3 { font-size: 1rem; margin: 0; }
 p { margin: .5rem 0; }
-a { color: var(--accent); }
 main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 60rem; margin: 0 auto; }
 section { flex: 1; display: flex; flex-direction: column; }
 .small { font-size: .9rem; color: var(--soft); }
@@ -34,6 +39,7 @@ section { flex: 1; display: flex; flex-direction: column; }
 .controls { position: relative; margin-top: auto; padding: .75rem 0 .25rem; display: flex; flex-wrap: wrap; gap: .6rem; background: var(--back); }
 @media (min-height: 40em), (orientation: landscape) and (min-width: 36em) and (min-height: 20em) { .controls { position: sticky; bottom: 0; } }
 @media (max-height: 40em) { #result .controls { position: relative; } }
+html { scroll-padding-bottom: 6rem; } /* what has the focus isn't left under those buttons */
 button { font: inherit; min-height: 3rem; padding: .6rem 1rem; border: 2px solid var(--accent); border-radius: .6rem; background: var(--back); color: var(--accent); flex: 1 1 9rem; }
 button.main { background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 1.15rem; min-height: 3.5rem; flex-basis: 100%; }
 button:focus-visible, summary:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
@@ -53,12 +59,32 @@ body > video { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacit
 .number { font-size: clamp(3rem, 16vw, 6rem); font-weight: 700; line-height: 1; margin: .5rem 0 0; font-variant-numeric: tabular-nums; }
 progress { width: 100%; height: 1rem; margin: .75rem 0; accent-color: var(--accent); }
 
-#numbers { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
-.card { background: var(--panel); border-radius: .6rem; padding: .8rem; }
+#numbers { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.card { background: var(--panel); border-radius: .6rem; padding: .55rem .7rem; }
 .card .number { font-size: clamp(2.4rem, 11vw, 3.6rem); }
 .card .words { font-size: 1.4rem; font-weight: 600; margin: .4rem 0; }
 .card .rough { font-weight: 600; }
-#timeline svg { display: block; width: 100%; height: auto; margin-top: 1rem; }
+.card p { margin: .1rem 0; }
+.card p:not(.number, .words) { font-size: .9rem; }
+.wide { grid-column: 1 / -1; }
+/* The number beside its words, so that the whole result fits one screen. */
+@media (min-width: 22em) {
+  .flashes:has(.number) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .9rem; }
+  .flashes:has(.number) > * { grid-column: 2; }
+  .flashes:has(.number) > h3, .flashes:has(.number) > .rough { grid-column: 1 / -1; }
+  .flashes > .number { grid-column: 1; grid-row: 2 / span 3; align-self: center; }
+}
+#result h2 { margin-bottom: .1rem; }
+#where, #when { margin: 0; }
+#numbers { margin-top: .6rem; }
+#addLabel { flex: none; align-self: start; min-height: 2.75rem; margin-top: .4rem; padding: .3rem .8rem; }
+.asks { margin: .7rem 0 .25rem; font-weight: 600; }
+.typed { min-height: 3rem; padding: .6rem .7rem; border: 2px solid var(--line); border-radius: .6rem; background: var(--panel); overflow-wrap: anywhere; }
+.typed:empty::before { content: attr(data-hint); color: var(--soft); }
+.typed:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+#labelled { width: 100%; margin: .8rem 0; }
+#timeline svg { display: block; width: 100%; height: auto; margin-top: .5rem; }
+#timeline p { margin: .2rem 0; }
 #timeline .track { fill: var(--panel); stroke: var(--line); }
 #timeline .cut { stroke: var(--text); stroke-width: 1.5; }
 #timeline .fast { fill: var(--oat); }
