@@ -548,7 +548,7 @@ test('Cutrate has its own page, with its warnings, listed on Free tools and Abou
     assert.ok(fs.existsSync(path.join(out, 'tools/cutrate', m[1])), `${m[1]} copied through`);
   }
   // The warnings stay, and the one about flashing lights comes before the link to the tool.
-  for (const words of ['ask someone else to do this', "can't tell you that a picture is safe", 'not a medical or compliance test', 'red flashes, small flashing patches or striped patterns', 'not on a real phone and TV', "isn't recorded, saved or sent", 'Where reasoning meets the real world.']) {
+  for (const words of ['ask someone else to do this', "can't tell you that a picture is safe", 'not a medical or compliance test', 'red flashes, small flashing patches or striped patterns', "Accuracy against a hand count of cuts hasn't been measured yet.", "isn't recorded, saved or sent", 'Where reasoning meets the real world.']) {
     assert.ok(original.includes(words), words);
   }
   assert.ok(original.indexOf('If flashing lights can affect you') < original.indexOf('<a class="main" href="app/">Open Cutrate</a>'));
