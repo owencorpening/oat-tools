@@ -98,8 +98,9 @@ The site is OAT with three parts under it (2026-11-22):
   (`brand/riffkit-og.png`), are copies from that repo's `brand/`.
 - Cutrate (`/tools/cutrate/`, Owen, 2026-12-27): a hand-made static page with
   no script, kept in `static/tools/cutrate/index.html`. Its text is from the
-  private oat-cutrate repo's `docs/site-page.md`; change "not on a real phone
-  and TV" only to what was really tried. The tool itself is in
+  private oat-cutrate repo's `docs/site-page.md`; change the
+  "Tested on a real phone" line only to what was really tried (Owen ran it on his
+  phone against his TV on 2026-12-28). The tool itself is in
   `static/tools/cutrate/app/`, served at `/tools/cutrate/app/`: oat-cutrate's
   `app/` folder byte for byte (branch `site-page-ready`, 21c7f21). To update
   it, replace that whole folder with the newer `app/`; its `sw.js` carries a
