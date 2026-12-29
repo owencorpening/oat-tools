@@ -102,7 +102,7 @@ The site is OAT with three parts under it (2026-11-22):
   "Tested on a real phone" line only to what was really tried (Owen ran it on his
   phone against his TV on 2026-12-28). The tool itself is in
   `static/tools/cutrate/app/`, served at `/tools/cutrate/app/`: oat-cutrate's
-  `app/` folder byte for byte (branch `site-page-ready`, 21c7f21). To update
+  `app/` folder byte for byte (from its `main`, pull request #14). To update
   it, replace that whole folder with the newer `app/`; its `sw.js` carries a
   version made from the files, which is how phones get the new one. Its icon,
   hero, favicons and preview card are copies from that repo's `brand/`.

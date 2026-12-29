@@ -1,7 +1,7 @@
 // Cutrate's page: open the camera, mark the screen, measure, report.
 import { eachFrame, explain, holdSettings, openCamera, pickClock, sameFrame, smallSize, startVideo } from './camera.js';
 import { createDetector } from './detector.js';
-import { describe, spoken, timelineWords, WARNING } from './report.js';
+import { describe, labelWords, spoken, timelineWords, WARNING } from './report.js';
 
 const SECONDS = 30;
 const SETTLE = 3; // seconds to hold still, and for the exposure to settle, before measuring
@@ -203,6 +203,25 @@ async function measure() {
   });
 }
 
+// --- the label: what was on, where from, and the situation ---
+const LABEL = ['show', 'source', 'situation'];
+const ADD = document.querySelector('#label summary').textContent;
+function drawLabel() {
+  const { title, where } = labelWords(Object.fromEntries(LABEL.map((k) => [k, $(k).textContent])));
+  $('resultTitle').textContent = title;
+  $('where').textContent = where;
+  $('where').hidden = !where;
+  const labelled = LABEL.some((k) => $(k).textContent.trim());
+  document.querySelector('#label summary').textContent = labelled ? 'Change the label' : ADD;
+  $('addLabel').hidden = labelled || !$('warning').hidden; // a warning needs the room, and the same is offered further down
+}
+// A new measurement may be of something else, so an old label never stays on it.
+function clearLabel() {
+  LABEL.forEach((k) => { $(k).textContent = ''; });
+  $('label').open = false;
+  drawLabel();
+}
+
 // --- report ---
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const svg = (tag, attrs) => {
@@ -228,12 +247,12 @@ function drawTimeline(t) {
 function report(result) {
   const d = describe(result, { held });
   $('numbers').replaceChildren(...d.cards.map((c) => {
-    const card = el('div', { className: 'card' }, el('h3', { textContent: c.title }));
+    const card = el('div', { className: 'card' + (c.title.startsWith('Flashes') ? ' wide flashes' : c.title === 'Cuts' ? ' wide' : '') }, el('h3', { textContent: c.title }));
     if (c.number) card.append(el('p', { className: 'number', textContent: c.number }));
     if (c.words) card.append(el('p', { className: 'words', textContent: c.words }));
     if (c.unit) card.append(el('p', { textContent: c.unit }));
-    if (c.rough) card.append(el('p', { className: 'rough', textContent: c.rough }));
     c.lines.forEach((t) => card.append(el('p', { textContent: t })));
+    if (c.rough) card.append(el('p', { className: 'rough', textContent: c.rough }));
     return card;
   }));
   const fast = d.timeline.over.length > 0;
@@ -245,6 +264,8 @@ function report(result) {
     ...(d.timeline.cuts.length ? list('Cuts', d.timeline.cuts.map((c) => c.toFixed(1))) : [el('p', { textContent: d.timeline.cutsOk ? 'No cuts to list.' : 'Can\u2019t tell the cuts.' })]),
     ...(fast ? list('More than 3 flashes a second', d.timeline.over.map((o) => o.from.toFixed(1) + ' to ' + o.to.toFixed(1) + ', up to ' + o.most)) : []));
   $('notes').replaceChildren(...d.notes.map((n) => el('li', { textContent: n })));
+  clearLabel();
+  $('when').textContent = new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) + ' \u00b7 ' + Math.round(result.duration) + ' seconds measured';
   show('result');
   say('Done. The camera is off. ' + spoken(d));
 }
@@ -256,6 +277,17 @@ $('retry').addEventListener('click', open);
 $('measure').addEventListener('click', () => { measure().catch(trouble); });
 $('cancel').addEventListener('click', () => { opening++; closeCamera(); show('start'); say('The camera is off.'); });
 setUpBox();
+LABEL.forEach((k) => {
+  if (!$(k).isContentEditable) $(k).contentEditable = 'true'; // a browser without plain text only; it is read as text anyway
+  $(k).addEventListener('input', () => { if (!$(k).textContent) $(k).replaceChildren(); drawLabel(); }); // a left-over line break would hide the hint
+  $(k).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('labelled').click(); } });
+});
+$('addLabel').addEventListener('click', () => { $('label').open = true; $('show').focus(); });
+$('labelled').addEventListener('click', () => {
+  $('label').open = false;
+  scrollTo(0, 0);
+  $('resultTitle').focus();
+});
 
 // Leaving the page turns the camera off at once.
 const leave = () => { if (stream) trouble({ name: 'Hidden' }); };

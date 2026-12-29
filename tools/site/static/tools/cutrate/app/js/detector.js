@@ -26,10 +26,20 @@ export const SETTINGS = {
   near: 0.15, // and within which others that go the same way are a passing band
   // A rolling band, to take out before counting
   bandSlowest: 0.6, // bands a second; a slower one can't look like fast flashing
+  bandSlow: 1, // and one that is slower than this for half the film is left in
   bandLeast: 0.06, // how much it must change the light (as a logarithm, so about 6%)
   bandLean: 0.6, // radians it must differ from the top of the screen to the bottom
   unrest: 0.15,
-  bandSteady: 0.9, // share of the film's parts in which it must be found again
+  bandApart: 0.4, // how far apart in time the rows must be, as a share of what its height says
+  bandShare: 0.3, // share of the film it must be there for: it may start late or stop early
+  bandTurn: 0.004, // what a change of 0.125 bands a second in its speed must gain in fit
+  bandNear: 0.6, // seconds either side in which its strength is measured
+  bandsMost: 3, // how many to take out, one after another
+  // What is left of a band (see flashes)
+  leftHalf: 0.75, // seconds either side to look at
+  leftLeast: 0.03,
+  leftShare: 0.9, // rolling light, against light that changes in all rows at once
+  leftMost: 6, // more changes like that than this, and it can't tell
   // Trust
   shortest: 10,
   cutRate: 10,
@@ -271,139 +281,233 @@ export function createDetector({ width, height, screen }) {
     while (recent.length > 12 && recent[0].i < judged - 12 && t - recent[0].t > 1.1) { delete scores[recent[0].i]; recent.shift(); }
   }
 
-  // --- a rolling band ---
+  // Light that comes and goes at one speed: each row's strength and timing, as a
+  // complex number. In a flash, all the rows that change do so together, whether
+  // that is all of them or a few. In a band each is a little later than the last.
+  function apart(re, im) {
+    let all = 0, a = 0, b = 0;
+    for (let r = 0; r < ROWS; r++) { all += re[r] ** 2 + im[r] ** 2; a += re[r] ** 2 - im[r] ** 2; b += 2 * re[r] * im[r]; }
+    const together = Math.hypot(a, b);
+    return { rolling: Math.sqrt(Math.max(0, all - together) / ROWS), together: Math.sqrt(together / ROWS), share: all ? 1 - together / all : 0 };
+  }
+
+  // --- rolling bands ---
   // A band brightens and dims every row, each a little later than the one above,
-  // at one speed for the whole film. A flash reaches all rows at once, and stops.
-  // So look for the one wave that fits all rows and the whole film best, and
-  // divide it out. Returns the parts of the screen without it, or as they were.
-  function withoutBand() {
+  // and keeps rolling. A flash reaches all rows at once, and stops. So look for
+  // the wave that fits all rows best, let its speed, strength and slant change a
+  // little as the film goes on, and divide it out. Then look for a second one.
+  function withoutBands() {
     const n = times.length, span = n > 1 ? times[n - 1] - times[0] : 0;
-    if (span < 5) return seen;
-    const rate = (n - 1) / span;
-    // Where each row is in the camera's picture: the band stays with the camera.
-    const place = (i, r) => screen.y + screen.h * (0.05 + 0.9 * (r + 0.5) / ROWS) + shifts[i].y * 2 / height;
-    const rows = seen.map((c) => Float64Array.from({ length: ROWS }, (_, r) => {
-      let s = 0;
-      for (let x = 0; x < COLS; x++) s += Math.log(c[r * COLS + x] + 0.003);
-      return s / COLS;
-    }));
+    const found = [];
+    let cells = seen;
+    if (span < 5) return { cells, found };
+    for (let k = 0; k < S.bandsMost; k++) {
+      const band = findBand(cells, span, (n - 1) / span);
+      if (!band) break;
+      found.push(band);
+      cells = cells.map((c, i) => c.map((v, o) => v / band.gain(i, Math.floor(o / COLS), o % COLS)));
+    }
+    return { cells, found };
+  }
+
+  function findBand(cells, span, rate) {
+    const n = times.length, TURN = 2 * Math.PI;
+    // Where each part is in the camera's picture: the band stays with the camera.
+    const rowAt = (r) => screen.y + screen.h * (0.05 + 0.9 * (r + 0.5) / ROWS), colAt = (x) => screen.w * 0.9 * ((x + 0.5) / COLS - 0.5);
+    const place = (i, r) => rowAt(r) + shifts[i].y * 2 / height;
+    const logs = cells.map((c) => c.map((v) => Math.log(v + 0.003)));
+    const rows = logs.map((c) => Float64Array.from({ length: ROWS }, (_, r) => { let s = 0; for (let x = 0; x < COLS; x++) s += c[r * COLS + x]; return s / COLS; }));
     // The change from frame to frame, with cuts and flashes held down.
+    const hold = (v) => Math.max(-0.25, Math.min(0.25, v));
     const steps = [];
     for (let i = 1; i < n; i++) {
       if (times[i] - times[i - 1] > 2.5 / rate) continue;
-      steps.push({ i, t: (times[i] + times[i - 1]) / 2 - times[0], gap: times[i] - times[i - 1], d: rows[i].map((v, r) => Math.max(-0.25, Math.min(0.25, v - rows[i - 1][r]))) });
+      steps.push({ i, t: (times[i] + times[i - 1]) / 2 - times[0], d: rows[i].map((v, r) => hold(v - rows[i - 1][r])) });
     }
-    // How strongly a wave of `speed` a second and `count` to the picture's height
-    // is there, as a complex number: `wave` moving down the rows, and `level` at
-    // the same speed but in all rows at once, which is a flash and not a band.
-    const fit = (list, speed, count) => {
-      let ar = 0, ai = 0, br = 0, bi = 0, ur = 0, ui = 0;
-      for (const s of list) {
-        const q = 2 * Math.PI * speed * s.t, qr = Math.cos(q), qi = Math.sin(q);
-        for (let r = 0; r < ROWS; r++) {
-          const p = 2 * Math.PI * count * place(s.i, r), pr = Math.cos(p), pi = Math.sin(p);
-          ar += s.d[r] * (qr * pr - qi * pi); ai += s.d[r] * (qr * pi + qi * pr);
-          br += s.d[r] * qr; bi += s.d[r] * qi;
-          ur += pr; ui += pi;
-        }
-      }
-      const m = (list.length || 1) * ROWS;
-      ar /= m; ai /= m; br /= m; bi /= m; ur /= m; ui /= m;
-      // The two overlap when the band is tall; solve for both together.
-      const rest = 1 - ur * ur - ui * ui;
-      const wave = rest > 0.1 ? { re: (ar - (br * ur - bi * ui)) / rest, im: (ai - (br * ui + bi * ur)) / rest } : { re: ar, im: ai };
-      return { plain: Math.hypot(ar, ai), wave };
-    };
     // A change per frame is small for a slow wave: compare the waves themselves.
-    const slope = (speed) => Math.sin(Math.PI * speed / rate);
-    // In stretches of five seconds, since a real band's speed may wander a little.
-    const blocks = Array.from({ length: Math.max(1, Math.round(span / 5)) }, () => []);
-    for (const s of steps) blocks[Math.min(blocks.length - 1, Math.floor(s.t / span * blocks.length))].push(s);
+    const slope = (speed) => Math.max(0.02, Math.sin(Math.PI * Math.min(speed, rate / 2) / rate));
+
+    // Looked at about every 1.25 seconds, from the first frame to the last, in the 4 seconds around (2 at the ends).
+    const EVERY = span / Math.round(span / 1.25), HALF = 2;
+    const points = Array.from({ length: Math.round(span / EVERY) + 1 }, (_, k) => {
+      return steps.filter((s) => Math.abs(s.t - k * EVERY) <= HALF);
+    });
+    if (points.some((list) => list.length < 20)) return null;
+    const GRID = 0.125, speeds = [];
+    for (let v = S.bandSlowest; v < rate / 2 - 0.2; v += GRID) speeds.push(v);
+    const sums = points.map((list) => speeds.map((speed) => {
+      const re = new Float64Array(ROWS), im = new Float64Array(ROWS);
+      for (const s of list) { const q = TURN * speed * s.t, c = Math.cos(q), k = Math.sin(q); for (let r = 0; r < ROWS; r++) { re[r] += s.d[r] * c; im[r] += s.d[r] * k; } }
+      const size = list.length * ROWS * slope(speed);
+      let lr = 0, li = 0;
+      for (let r = 0; r < ROWS; r++) { lr += re[r] /= size; li += im[r] /= size; }
+      return { re, im, lr, li, rolls: apart(re, im).share };
+    }));
     let best = { v: 0 };
-    for (let speed = S.bandSlowest; speed < rate / 2 - 0.2; speed += 0.08) {
-      const sums = blocks.map((list) => {
-        const re = new Float64Array(ROWS), im = new Float64Array(ROWS);
-        for (const s of list) { const q = 2 * Math.PI * speed * s.t, c = Math.cos(q), k = Math.sin(q); for (let r = 0; r < ROWS; r++) { re[r] += s.d[r] * c; im[r] += s.d[r] * k; } }
-        return { re, im, n: list.length || 1 };
-      });
-      for (let count = -4; count <= 4.01; count += 0.1) {
-        const turn = Array.from({ length: ROWS }, (_, r) => 2 * Math.PI * count * (screen.y + screen.h * (0.05 + 0.9 * (r + 0.5) / ROWS)));
-        const c = turn.map(Math.cos), k = turn.map(Math.sin);
-        let v = 0;
-        for (const { re, im, n: m } of sums) {
+    for (let count = -4; count <= 4.01; count += 0.1) {
+      if (Math.abs(count) * screen.h * 0.9 * TURN < S.bandLean) continue;
+      const c = Array.from({ length: ROWS }, (_, r) => Math.cos(TURN * count * rowAt(r))), k = c.map((_, r) => Math.sin(TURN * count * rowAt(r)));
+      const ur = mean(c), ui = mean(k), rest = Math.sqrt(1 - ur * ur - ui * ui);
+      // The wave at each point and speed, without what is in all rows at once:
+      // that is a flash. The best way through the points is the band's speed.
+      let was = null;
+      const froms = [];
+      for (const at of sums) {
+        const from = new Int16Array(speeds.length);
+        const now = at.map(({ re, im, lr, li, rolls }, s) => {
           let a = 0, b = 0;
           for (let r = 0; r < ROWS; r++) { a += re[r] * c[r] - im[r] * k[r]; b += im[r] * c[r] + re[r] * k[r]; }
-          v += Math.hypot(a, b) / m / ROWS;
-        }
-        v /= sums.length * slope(speed);
-        if (v > best.v) best = { v, speed, count };
+          a -= lr * ur - li * ui; b -= lr * ui + li * ur;
+          let top = 0;
+          if (was) {
+            top = -Infinity;
+            for (let j = Math.max(0, s - 4); j <= Math.min(speeds.length - 1, s + 4); j++) { const v = was[j] - Math.abs(j - s) * S.bandTurn; if (v > top) { top = v; from[s] = j; } }
+          }
+          return top + Math.hypot(a, b) / rest * rolls;
+        });
+        was = now; froms.push(from);
       }
+      for (let s = 0; s < speeds.length; s++) if (was[s] > best.v) best = { v: was[s], count, end: s, froms };
     }
-    if (!best.v) return seen;
-    for (let ds = 0.04, dc = 0.05, k = 0; k < 5; k++, ds /= 2, dc /= 2) {
-      const from = best;
-      for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) {
-        const speed = from.speed + a * ds, count = from.count + b * dc;
-        const v = mean(blocks.map((list) => fit(list, speed, count).plain)) / slope(speed);
-        if (v > best.v) best = { v, speed, count };
-      }
-    }
-    const { speed, count } = best;
-    if (speed < S.bandSlowest || Math.abs(count) * screen.h * 0.9 * 2 * Math.PI < S.bandLean) return seen;
-
-    // Follow it through the film. It must be there nearly all the time, and each
-    // stretch must carry on where the one before left it.
-    const EVERY = 1.25, HALF = 2;
-    const points = Array.from({ length: Math.floor(span / EVERY) + 1 }, (_, k) => {
-      const t = Math.min(span - HALF, Math.max(HALF, k * EVERY));
-      const list = steps.filter((s) => Math.abs(s.t - t) <= HALF);
-      return { list, z: fit(list, speed, count).wave };
-    });
-    const sizes = points.map(({ z }) => Math.hypot(z.re, z.im) / slope(speed));
-    const strength = percentile(sizes, 0.5);
-    if (strength < S.bandLeast) return seen;
-    const there = sizes.filter((v) => v > strength * 0.4).length / points.length;
-    let turned = 0;
-    const phases = [];
-    for (const { z } of points) {
-      let p = Math.atan2(z.im, z.re);
-      if (phases.length) { const was = phases[phases.length - 1]; p += Math.round((was - p) / 2 / Math.PI) * 2 * Math.PI; if (Math.abs(p - was) < 1.8) turned++; }
-      phases.push(p);
-    }
-    if (there < S.bandSteady || turned < (points.length - 1) * S.bandSteady) return seen;
-    // Where a row is in the band at a moment, from 0 to 1.
-    const where = (i, r) => {
-      const t = times[i] - times[0], k = Math.max(0, Math.min(points.length - 2, Math.floor(t / EVERY))), part = Math.min(1, t / EVERY - k);
-      const turns = speed * t + count * place(i, r) - (phases[k] + (phases[k + 1] - phases[k]) * part) / 2 / Math.PI;
-      return turns - Math.floor(turns);
+    if (!best.v) return null;
+    let count = best.count;
+    const path = [];
+    for (let k = points.length - 1, s = best.end; k >= 0; k--) { path[k] = speeds[s]; s = best.froms[k][s]; }
+    // How far it has rolled at each moment: the speeds added up, then set right
+    // by where the wave really is at each point.
+    const turns = [0];
+    for (let k = 1; k < points.length; k++) turns.push(turns[k - 1] + (path[k] + path[k - 1]) / 2 * EVERY);
+    const along = (list, t) => { const k = Math.max(0, Math.min(list.length - 2, Math.floor(t / EVERY))); return list[k] + (list[k + 1] - list[k]) * (t / EVERY - k); };
+    const smooth = (t) => { // a curve through the points, since the speed doesn't jump
+      const k = Math.max(0, Math.min(turns.length - 2, Math.floor(t / EVERY))), u = t / EVERY - k;
+      const p1 = turns[k], p2 = turns[k + 1], p0 = k ? turns[k - 1] : 2 * p1 - p2, p3 = k + 2 < turns.length ? turns[k + 2] : 2 * p2 - p1;
+      return p1 + 0.5 * u * (p2 - p0 + u * (2 * p0 - 5 * p1 + 4 * p2 - p3 + u * (3 * (p1 - p2) + p3 - p0)));
     };
-    // Its shape: how light a row is at each place in the band, against the same
-    // row over one whole band. The middle value over the film, so that cuts, and
-    // flashes in part of it, don't count.
-    const BINS = 32, found = Array.from({ length: BINS }, () => []);
-    const reach = rate / speed / 2; // half a band, in frames
-    const whole = Math.floor(reach), rest = reach - whole;
-    for (let i = whole + 1; i < n - whole - 1; i++) for (let r = 0; r < ROWS; r++) {
-      let s = 0;
-      for (let j = i - whole; j <= i + whole; j++) s += rows[j][r];
-      s += (rows[i - whole - 1][r] + rows[i + whole + 1][r]) * Math.max(0, rest - 0.5) - (rows[i - whole][r] + rows[i + whole][r]) * Math.max(0, 0.5 - rest);
-      found[Math.floor(where(i, r) * BINS) % BINS].push(rows[i][r] - s / (2 * reach));
-    }
-    if (found.some((list) => list.length < 20)) return seen;
-    const shape = found.map((list) => percentile(list, 0.5)), middle = mean(shape);
-    return seen.map((c, i) => {
-      const gain = Array.from({ length: ROWS }, (_, r) => {
-        const at = where(i, r) * BINS - 0.5, k = Math.floor(at);
-        return Math.exp(shape[(k + BINS) % BINS] * (1 - at + k) + shape[(k + 1) % BINS] * (at - k) - middle);
-      });
-      return c.map((v, x) => v / gain[Math.floor(x / COLS)]);
+    // The wave around each point, as a complex number.
+    const waves = () => points.map((list, k) => {
+      let ar = 0, ai = 0, br = 0, bi = 0, ur = 0, ui = 0;
+      for (const s of list) {
+        const q = TURN * smooth(s.t), qr = Math.cos(q), qi = Math.sin(q);
+        for (let r = 0; r < ROWS; r++) {
+          const p = TURN * count * place(s.i, r), pr = Math.cos(p), pi = Math.sin(p);
+          ar += s.d[r] * (qr * pr - qi * pi); ai += s.d[r] * (qr * pi + qi * pr);
+          br += s.d[r] * qr; bi += s.d[r] * qi; ur += pr; ui += pi;
+        }
+      }
+      const m = list.length * ROWS * slope(path[k]), l = list.length * ROWS;
+      ar /= m; ai /= m; br /= m; bi /= m; ur /= l; ui /= l;
+      const rest = Math.max(0.1, 1 - ur * ur - ui * ui);
+      return { re: (ar - (br * ur - bi * ui)) / rest, im: (ai - (br * ui + bi * ur)) / rest, sure: Math.sqrt(rest) };
     });
+    let z = waves();
+    const sizes = () => z.map((w) => Math.hypot(w.re, w.im));
+    for (let round = 0; round < 5; round++) {
+      let p = 0;
+      z.forEach((w, k) => {
+        const now = Math.atan2(w.im, w.re) / TURN;
+        p = k ? p + (now - p - Math.round(now - p)) : now;
+        turns[k] -= p;
+      });
+      for (let k = 0; k < points.length; k++) path[k] = Math.max(0.1, (turns[Math.min(points.length - 1, k + 1)] - turns[Math.max(0, k - 1)]) / EVERY / (k && k < points.length - 1 ? 2 : 1));
+      z = waves();
+      const fits = () => mean(z.map((w) => Math.hypot(w.re, w.im) * w.sure));
+      for (const by of [-0.05, 0.05, -0.025, 0.025]) {
+        const keep = count, old = z, v = fits();
+        count = keep + by; z = waves();
+        if (fits() <= v) { count = keep; z = old; }
+      }
+    }
+    const strong = sizes(), strength = percentile(strong, 0.75);
+    if (strength < S.bandLeast || percentile(path, 0.5) < S.bandSlow) return null;
+    // The rows must be as far apart in time as a band of this height makes them,
+    // or it is a flash in only some of them.
+    const turn = TURN * Math.abs(count) * screen.h * 0.9, due = 1 - Math.abs(Math.sin(turn) / turn);
+    if (mean(points.map((_, k) => sums[k][Math.max(0, Math.min(speeds.length - 1, Math.round((path[k] - S.bandSlowest) / GRID)))].rolls)) < due * S.bandApart) return null;
+    // It must be there in much of the film, and roll on where it left off.
+    const there = strong.map((v) => v > strength * 0.4);
+    let on = 0, off = 0;
+    z.forEach((w, k) => { if (there[k] && there[k - 1]) { on++; const p = Math.abs(Math.atan2(w.im * z[k - 1].re - w.re * z[k - 1].im, w.re * z[k - 1].re + w.im * z[k - 1].im)); if (p > 1.2) off++; } });
+    if (on < points.length * S.bandShare || off > on * 0.1) return null;
+
+    // Its slant: the same wave, a little later in each column.
+    let tilt = 0;
+    {
+      const parts = points.map(() => ({ re: new Float64Array(COLS), im: new Float64Array(COLS) }));
+      points.forEach((list, k) => { for (const s of list) for (let r = 0; r < ROWS; r++) {
+        const p = TURN * (smooth(s.t) + count * place(s.i, r)), c = Math.cos(p), q = Math.sin(p);
+        for (let x = 0; x < COLS; x++) { const d = hold(logs[s.i][r * COLS + x] - logs[s.i - 1][r * COLS + x]); parts[k].re[x] += d * c; parts[k].im[x] += d * q; }
+      } });
+      const at = (lean) => parts.reduce((all, { re, im }) => { let a = 0, b = 0; for (let x = 0; x < COLS; x++) { const p = TURN * lean * colAt(x), c = Math.cos(p), q = Math.sin(p); a += re[x] * c - im[x] * q; b += im[x] * c + re[x] * q; } return all + Math.hypot(a, b); }, 0);
+      let top = at(0) * 1.02;
+      for (let lean = -1.2; lean <= 1.21; lean += 0.05) { const v = at(lean); if (v > top) { top = v; tilt = lean; } }
+    }
+    const where = (i, r, x) => smooth(times[i] - times[0]) + count * place(i, r) + tilt * colAt(x); // in bands, from any whole number
+    const force = strong.map((v) => v / strength);
+    // Its shape: how fast a part gets lighter or darker at each place in the band,
+    // added up over one band. The middle value over the film, so that cuts and
+    // flashes don't count: they change few of the frames.
+    const BINS = 32, bins = Array.from({ length: BINS }, () => []);
+    const binOf = (turns) => Math.floor((turns - Math.floor(turns)) * BINS) % BINS;
+    for (const { i, t } of steps) {
+      const by = along(force, t);
+      if (by < 0.5) continue;
+      for (let r = 0; r < ROWS; r++) for (let x0 = 0; x0 < COLS; x0 += 4) {
+        const from = where(i - 1, r, x0 + 1.5), to = where(i, r, x0 + 1.5);
+        let d = 0;
+        for (let x = x0; x < x0 + 4; x++) d += logs[i][r * COLS + x] - logs[i - 1][r * COLS + x];
+        if (Math.abs(to - from) > 0.01) bins[binOf((from + to) / 2)].push(d / 4 / (to - from) / by);
+      }
+    }
+    if (bins.some((list) => list.length < 20)) return null;
+    const slopes = bins.map((list) => percentile(list, 0.5) / BINS), drift = mean(slopes);
+    const shape = [];
+    slopes.reduce((sum, v) => { shape.push(sum + (v - drift) / 2); return sum + v - drift; }, 0);
+    const middle = mean(shape);
+    const lit = (i, r, x) => {
+      const turns = where(i, r, x), at = (turns - Math.floor(turns)) * BINS - 0.5, k = Math.floor(at);
+      return shape[(k + BINS) % BINS] * (1 - at + k) + shape[(k + 1) % BINS] * (at - k) - middle;
+    };
+    // How strong it is at each moment, now that its place and shape are known: a
+    // band may start or stop at once. What all rows share doesn't count.
+    const fits = steps.map(({ i, t, d }) => {
+      const own = d.map((_, r) => { let s = 0; for (let x = 1; x < COLS; x += 4) s += lit(i, r, x) - lit(i - 1, r, x); return hold(s / 4); });
+      const a = mean(d), b = mean(own);
+      let ab = 0, bb = 0;
+      for (let r = 0; r < ROWS; r++) { ab += (d[r] - a) * (own[r] - b); bb += (own[r] - b) ** 2; }
+      return { t, ab, bb };
+    });
+    const near = new Float64Array(n);
+    for (let i = 0, a = 0; i < n; i++) {
+      const t = times[i] - times[0];
+      while (a < fits.length && fits[a].t < t - S.bandNear) a++;
+      let ab = 0, bb = 0;
+      for (let k = a; k < fits.length && fits[k].t <= t + S.bandNear; k++) { ab += fits[k].ab; bb += fits[k].bb; }
+      near[i] = bb ? Math.max(0, Math.min(1.8, ab / bb)) : along(force, t);
+    }
+    return { gain: (i, r, x) => Math.exp(lit(i, r, x) * near[i]) };
+  }
+
+  // How much of a rolling wave is left around a moment, and how much is in all
+  // rows at once, as a flash is: the strongest of each, over a second or so.
+  function leftAround(cells, t, rate) {
+    const TURN = 2 * Math.PI, list = [];
+    for (let i = 1; i < times.length; i++) if (Math.abs(times[i] - t) <= S.leftHalf) {
+      list.push({ t: times[i], d: Array.from({ length: ROWS }, (_, r) => { let s = 0; for (let x = 0; x < COLS; x++) s += Math.log((cells[i][r * COLS + x] + 0.003) / (cells[i - 1][r * COLS + x] + 0.003)); return Math.max(-0.25, Math.min(0.25, s / COLS)); }) });
+    }
+    let rolling = 0, level = 0;
+    for (let speed = 1; speed < rate / 2 - 0.2; speed += 0.25) {
+      const re = new Float64Array(ROWS), im = new Float64Array(ROWS), size = (list.length || 1) * Math.sin(Math.PI * speed / rate);
+      for (const s of list) { const c = Math.cos(TURN * speed * s.t), k = Math.sin(TURN * speed * s.t); for (let r = 0; r < ROWS; r++) { re[r] += s.d[r] * c / size; im[r] += s.d[r] * k / size; } }
+      const { rolling: a, together: b } = apart(re, im);
+      rolling = Math.max(rolling, a); level = Math.max(level, b);
+    }
+    return { rolling, level };
   }
 
   // --- flashes ---
   function flashes() {
     const n = times.length;
-    const cells = withoutBand(), banded = cells !== seen;
+    const { cells, found } = withoutBands(), banded = found.length > 0;
     const white = Math.max(0.15, percentile(cells.map((c) => percentile(c, 0.9)), 0.98));
     const up = new Uint16Array(n), down = new Uint16Array(n);
     const crossed = new Int8Array(n * COLS * ROWS); // which way each part of the screen went, and when
@@ -469,12 +573,23 @@ export function createDetector({ width, height, screen }) {
       return Math.min(outA, outB) > 0.02 && ratio > 0.6 && ratio < 1.6;
     });
     const lightChanges = [];
-    const kept = changes.filter((c, k) => {
+    let kept = changes.filter((c, k) => {
       const close = changes.filter((d) => Math.abs(d.t - c.t) <= 1).length;
       if (!shared[k] || close > 2 || cuts.some((t) => Math.abs(t - c.t) < 0.1)) return true;
       lightChanges.push(c.t);
       return false;
-    }).filter((c, k, all) => !k || all[k - 1].up !== c.up);
+    });
+    // A change with as much light rolling around it as there is in all rows at
+    // once is what is left of a band, unless it is at a cut. A few are dropped. Many mean that there is
+    // a band here that wasn't understood, and then no number can be trusted.
+    const rate = (n - 1) / (times[n - 1] - times[0]);
+    const rolls = kept.filter((c) => {
+      if (cuts.some((t) => Math.abs(t - c.t) < 0.1)) return false;
+      const { rolling, level } = leftAround(cells, c.t, rate);
+      return rolling > S.leftLeast && rolling > level * S.leftShare;
+    });
+    const unsure = rolls.length > S.leftMost;
+    kept = kept.filter((c) => !rolls.includes(c)).filter((c, k, all) => !k || all[k - 1].up !== c.up);
 
     // A flash is a pair of opposite changes. Count them in every one-second window.
     let most = 0;
@@ -487,7 +602,7 @@ export function createDetector({ width, height, screen }) {
       const from = kept[a].t, to = kept[b - 1].t, before = over[over.length - 1];
       if (before && from <= before.to) { before.to = to; before.most = Math.max(before.most, count); } else over.push({ from, to, most: count });
     }
-    return { most, total: kept.length >> 1, over, lightChanges, white };
+    return { most, total: kept.length >> 1, over, lightChanges, white, unsure };
   }
 
   function finish() {
@@ -509,6 +624,7 @@ export function createDetector({ width, height, screen }) {
     const lost = gaps.filter((g) => g > 0.25).reduce((a, b) => a + b, 0);
     if (n > 1 && (rate < S.cutRate || lost > duration * 0.1)) forCuts.push('slow');
     if (n > 1 && (rate < S.flashRate || lost > duration * 0.1)) forFlashes.push('slow');
+    if (f.unsure) forFlashes.push('bands');
 
     return {
       duration: round(duration, 2),

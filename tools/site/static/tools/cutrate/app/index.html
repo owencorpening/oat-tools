@@ -20,7 +20,10 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header><img src="icons/favicon.svg" alt="" width="36" height="36"><h1>Cutrate</h1></header>
+  <header>
+    <img src="icons/favicon.svg" alt="" width="40" height="40">
+    <div><h1>Cutrate</h1> <span class="maker">An OAT tool</span><p>owensappliedthinking.com/<wbr>tools/cutrate</p></div>
+  </header>
 
   <main>
     <section id="start" aria-labelledby="startTitle">
@@ -63,9 +66,24 @@
 
     <section id="result" aria-labelledby="resultTitle" hidden>
       <h2 id="resultTitle" tabindex="-1">Result</h2>
+      <p id="where" class="small" hidden></p>
+      <p id="when" class="small"></p>
+      <button id="addLabel">Add what you were watching</button>
       <p id="warning" class="care" hidden></p>
       <div id="numbers"></div>
       <div id="timeline"></div>
+      <details id="label">
+        <summary>Add what you were watching</summary>
+        <p class="small">For a screenshot. It stays on this page, and is gone when you measure again or leave.</p>
+        <!-- Not input elements: with those on a page, Chrome asks Google's autofill service about them. -->
+        <p id="showName" class="asks">What was on, or who</p>
+        <div id="show" class="typed" contenteditable="plaintext-only" role="textbox" aria-labelledby="showName" aria-placeholder="Evening news" data-hint="Evening news" spellcheck="false"></div>
+        <p id="sourceName" class="asks">Channel, app or source</p>
+        <div id="source" class="typed" contenteditable="plaintext-only" role="textbox" aria-labelledby="sourceName" aria-placeholder="Channel 8" data-hint="Channel 8" spellcheck="false"></div>
+        <p id="situationName" class="asks">Anything about the situation</p>
+        <div id="situation" class="typed" contenteditable="plaintext-only" role="textbox" aria-labelledby="situationName" aria-placeholder="Living room, lights off" data-hint="Living room, lights off" spellcheck="false"></div>
+        <button id="labelled">Done</button>
+      </details>
       <details id="times"><summary>Every time, in seconds</summary><div id="timesList"></div></details>
       <ul id="notes" class="small"></ul>
       <div class="controls"><button id="again" class="main">Measure again</button></div>
