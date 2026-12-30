@@ -486,15 +486,14 @@ up by name for the site tile ("Reddit N · HN N today"), and so is LinkedIn
 com.linkedin.android). The site panel's Details show the top 10 for each
 window, the full referrer table and the campaign counts.
 
-The **Site pages & sources** tile (it opens the site panel) shows visitors
-from LinkedIn in the last 7 days: LinkedIn referrers plus visitors on
-LinkedIn-tagged links, the utm_campaign values `linkedin`, `linkedin-*` and
-`featured` (`linkedin_campaign()` in `goatcounter_refs.py`). Under that: the
-top 3 pages over the last 7 days (visitors, the same window and hourly pull as
-the referrers), the top 3 referrers other than direct, and the LinkedIn
-campaigns. The site panel's Details list the top pages for that window. Until
-the first pull with pages, both fall back to the daily export's last 7
-complete days (pageviews).
+The **Site pages & sources** tile (it opens the site panel) leads with the
+site's top page over the last 7 days and its visitors. Under that: how many
+came direct, the next 3 pages (visitors, the same window and hourly pull as
+the referrers), the top 3 referrers other than direct, and any LinkedIn-tagged
+links: the utm_campaign values `linkedin`, `linkedin-*` and `featured`
+(`linkedin_campaign()` in `goatcounter_refs.py`). The site panel's Details list
+the top pages for that window. Until the first pull with pages, both fall back
+to the daily export's last 7 complete days (pageviews).
 
 ## Jobs in flight
 

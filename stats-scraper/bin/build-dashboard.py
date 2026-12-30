@@ -948,8 +948,10 @@ def tile_values(D, now):
         put("gt", None)
     u = (t.get("users") or {}) if t.get("allTime") else {}
     put("gtusers", u.get("total") if u else None)
-    lk = ((D["site"].get("refs") or {}).get("linkedin")) or None
-    put("sources", (lk["refWeek"] + lk["campaignsWeek"]) if lk else None)
+    # Visitors to the top page, hourly pull only: the tile's fallback counts
+    # pageviews, which must not be compared with visitors.
+    pages = ((D["site"].get("refs") or {}).get("week") or {}).get("pages") or []
+    put("sources", pages[0]["count"] if pages else None)
     jb = D.get("jobs") or {}
     put("jobs", jb.get("merged") if jb.get("jobs") else None)
     g = D["github"]
@@ -2129,20 +2131,23 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
     third:`<b>${fmt(st.tiles.views||0)}</b> since the reset`+(lvDays.length?` · <b>${fmt(lvDays[lvDays.length-1].visitors)}</b> visitors ${liveLabels(lv).day}`:''),
     delta:weekDeltaOr(w,'pageviews'),series:st.trend,warn}); }
 
-// Pages & sources: the site's top pages over the same 7 complete days as the
-// site tile (daily export), its top referrers over the last 7 days (hourly
-// stats API), and LinkedIn's share: visitors with a LinkedIn referrer plus
-// visitors on LinkedIn-tagged links (utm_campaign linkedin, linkedin-*,
-// featured). Opens the site panel.
+// Pages & sources: leads with the site's top page over the last 7 days, then
+// the next pages, the top referrers and any LinkedIn-tagged links (hourly stats
+// API). Until a pull has pages, the pages come from the daily export's last 7
+// complete days (pageviews). Opens the site panel.
 (function(){
   const tw=st.topWeek, rf=st.refs, lk=rf&&rf.linkedin;
   const rows=[], wp=rf&&rf.week&&rf.week.pages;
+  let top=null;
   if(wp&&wp.length){
-    rows.push({h:'Top pages · last 7 days'});
-    wp.slice(0,3).forEach(p=>rows.push({k:p.path,v:fmt(p.count),title:(p.title?p.title+' — ':'')+p.path+': '+p.count+' visitors'}));
+    top={n:wp[0].count,page:wp[0].path,what:'visitors · last 7 days'};
+    if(wp.length>1) rows.push({h:'Next pages · last 7 days'});
+    wp.slice(1,4).forEach(p=>rows.push({k:p.path,v:fmt(p.count),title:(p.title?p.title+' — ':'')+p.path+': '+p.count+' visitors'}));
   } else if(tw&&tw.pages.length){
-    rows.push({h:`Top pages · ${fmtDate(tw.from)}–${fmtDate(tw.to)}`});
-    tw.pages.slice(0,3).forEach(p=>rows.push({k:p.label,v:fmt(p.value),title:(p.title?p.title+' — ':'')+p.label+': '+p.value+' pageviews'}));
+    const span=`${fmtDate(tw.from)}–${fmtDate(tw.to)}`;
+    top={n:tw.pages[0].value,page:tw.pages[0].label,what:`pageviews · ${span}`};
+    if(tw.pages.length>1) rows.push({h:`Next pages · ${span}`});
+    tw.pages.slice(1,4).forEach(p=>rows.push({k:p.label,v:fmt(p.value),title:(p.title?p.title+' — ':'')+p.label+': '+p.value+' pageviews'}));
   }
   if(rf&&rf.week){
     const refs=rf.week.refs.filter(r=>r.name!=='(direct)').slice(0,3);
@@ -2157,8 +2162,9 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
   else if(!wp&&!tw) warn={level:'amber',text:'no top pages yet'};
   const direct=rf&&rf.week?(rf.week.refs.find(r=>r.name==='(direct)')||{}).count||0:null;
   sumTile({id:'sources',panel:'site',name:'Site pages & sources',color:C.site,
-    big:lk?fmt(lk.refWeek+lk.campaignsWeek):null,label:lk?'from LinkedIn · last 7 days (referrer + tagged links)':'no referrer pull yet',
-    second:lk?`referrer <b>${fmt(lk.refWeek)}</b> · tagged links <b>${fmt(lk.campaignsWeek)}</b>`+(direct!=null?` · direct <b>${fmt(direct)}</b>`:''):null,
+    big:top?fmt(top.n):null,label:top?top.what:'no top pages yet',
+    second:top?`top page <b>${escH(top.page)}</b>`:null,
+    third:direct!=null?`<b>${fmt(direct)}</b> came direct`:null,
     rows,warn});
 })();
 
