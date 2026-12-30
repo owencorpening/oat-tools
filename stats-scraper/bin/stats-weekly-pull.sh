@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# Weekly Substack stats pull, run unattended by a systemd user timer
+# NOT SCHEDULED since 2026-12-30: Substack is off the dashboard and its timer is
+# disabled. Kept for a pull by hand.
+#
+# Weekly Substack stats pull, once run unattended by a systemd user timer
 # (~/.config/systemd/user/stats-weekly-pull.{service,timer}, ExecStart points here).
 #
-# LinkedIn is NOT pulled here any more (2026-12-07): LinkedIn's User Agreement
-# bans scraping and automated access, so its dashboard numbers now come from
-# analytics exports Owen downloads by hand (linkedin_exports.py, picked up
-# hourly). The prompt below tells Claude to skip LinkedIn, and the
-# playwright-stats browser profile is only used for Substack.
+# LinkedIn is not pulled here (since 2026-12-07): its User Agreement bans
+# scraping and automated access. The prompt below tells Claude to skip it.
 #
 # Launches Claude Code headless against the stats-scraper prompt. The guard
 # (pull_guard.py: 3 days on lastRun in config.local.json) makes this a safe
 # no-op only after an unforced pull on Friday or Saturday; forced manual pulls
 # don't move its clock, so they never skip this run.
 #
-# Scheduled: Sunday 03:00 America/Chicago (systemd user timer stats-weekly-pull.timer).
 # Logs (outside the ~/oat-data/stats git repo, so they're never committed):
 #   ~/.local/state/stats-scraper/logs/
 set -uo pipefail

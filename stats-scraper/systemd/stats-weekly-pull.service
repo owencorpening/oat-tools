@@ -1,5 +1,5 @@
 [Unit]
-Description=Weekly Substack stats pull (stats-scraper; LinkedIn comes from exports)
+Description=Weekly Substack stats pull (off since 2026-12-30: keep disabled)
 After=network-online.target
 Wants=network-online.target
 

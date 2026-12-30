@@ -114,34 +114,6 @@ SITE_DAYS = {"2026-11-24": 3, "2026-11-25": 5, "2026-11-30": 2, "2026-12-03": 4,
              "2026-12-04": 6, "2026-12-05": 1}
 
 
-LI_POST = "https://www.linkedin.com/feed/update/urn:li:activity:7535402680320012345/"
-LI_COLS = ["Platform", "Title", "Date", "Audience", "Views", "Comments", "Engagement Rate", "Free Subs",
-           "Paid Subs", "Estimated Value", "Open Rate", "URL", "Captured At"]
-
-
-def make_linkedin_fixtures(home):
-    """One scraped LinkedIn row from before the switch (history, and the post's
-    title), then the two made-up exports: a content export through Dec 6 and
-    a post export downloaded Dec 6."""
-    stats = home / "oat-data" / "stats"
-    other = "https://www.linkedin.com/feed/update/urn:li:activity:7533228353126412345/"
-    write_csv(stats / "stats-log.csv", LI_COLS,
-              [{"Platform": "LinkedIn", "Title": "Lake post", "Date": "2026-11-30", "Views": 1000,
-                "URL": other, "Captured At": "2026-12-01"},
-               # the Dec 4 capture missed the lake post: it must not read as 0
-               {"Platform": "LinkedIn", "Title": "Old post", "Date": "2026-11-17", "Views": 90,
-                "URL": "https://www.linkedin.com/feed/update/urn:li:activity:7528517310873612345/",
-                "Captured At": "2026-12-04"},
-               {"Platform": "LinkedIn", "Title": "Water Manifesto", "Date": "2026-12-06", "Views": 300,
-                "Comments": 1, "URL": LI_POST + "?utm_source=share", "Captured At": "2026-12-06"}])
-    li = stats / "linkedin"
-    li.mkdir(parents=True, exist_ok=True)
-    shutil.copy(TESTDATA / "linkedin-content-export.xlsx", li / "Content_2026-11-09_2026-12-06_Someone.xlsx")
-    shutil.copy(TESTDATA / "linkedin-post-export.xlsx", li / "PostAnalytics_Someone_7535402680320012345.xlsx")
-    (li / "imported.json").write_text(json.dumps(
-        {"PostAnalytics_Someone_7535402680320012345.xlsx": {"downloaded": "2026-12-06"}}))
-
-
 def make_site_fixtures(home):
     rows = []
     for d, n in SITE_DAYS.items():
@@ -282,7 +254,6 @@ class DashboardPageScripts(unittest.TestCase):
         home = Path(cls.tmp.name)
         make_fixtures(home)
         make_site_fixtures(home)
-        make_linkedin_fixtures(home)
         cls.page = build_page(home)
         cls.scripts = inline_scripts(cls.page)
 
@@ -318,7 +289,7 @@ class DashboardPageScripts(unittest.TestCase):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         ch = data["changes"]
         self.assertEqual(ch["source"], "24h", "no baseline.json in the fixture home: compare with 24 h ago")
-        self.assertEqual(set(ch["tiles"]), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
+        self.assertEqual(set(ch["tiles"]), {"work", "money", "github", "site", "kit", "cws", "vscode", "fallacy", "gt",
                                             "gtusers", "sources", "jobs"})
         self.assertEqual(ch["tiles"]["vscode"]["unit"], "count")
         saved = json.loads((Path(self.tmp.name) / "oat-data" / "stats" / "tile-values.json").read_text())
@@ -362,25 +333,6 @@ class DashboardPageScripts(unittest.TestCase):
         # The whole-period totals still count the partial day.
         self.assertEqual(site["tiles"]["views"], sum(SITE_DAYS.values()) + 1)
 
-    def test_linkedin_reads_the_exports(self):
-        data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
-        li = data["linkedin"]
-        self.assertEqual(li["exports"]["newest"], "2026-12-06")
-        self.assertEqual((li["exports"]["count"], li["exports"]["unreadable"]), (2, []))
-        self.assertEqual(li["failedSince"], [])
-        # the weekly figure is a 7-day count from the export's daily impressions
-        self.assertTrue(li["weekly"]["daily"])
-        self.assertEqual(li["weekly"]["asOf"], "2026-12-06")
-        self.assertEqual(li["weekly"]["thisWeek"], sum(20 + 3 * i for i in range(21, 28)))
-        # Dec 6: the post's own export (412) beats the content export (360)
-        # and the scraped row (300); the scraped title is kept
-        top = {t["url"]: t for t in li["top"]}
-        self.assertEqual((top[LI_POST]["value"], top[LI_POST]["label"]), (412, "Water Manifesto"))
-        self.assertEqual(li["tiles"]["posts"], 3)
-        # to date, per capture: a capture that missed a post keeps its last number
-        self.assertEqual({p["x"]: p["y"] for p in li["trend"]},
-                         {"2026-12-01": 1000, "2026-12-04": 1090, "2026-12-06": 412 + 1210 + 95})
-
     def test_summary_tiles_and_details(self):
         """Every panel has an id, a summary tile pointing at it and a Details
         fold; the grid, the fold toggles and the stored state are on the page."""
@@ -390,7 +342,7 @@ class DashboardPageScripts(unittest.TestCase):
         cards = set(re.findall(r"card\(\{id:'([\w-]+)'", js)) | {"work", "jobs"}
         tiles = set(re.findall(r"sumTile\(\{id:'([\w-]+)'", js))
         boxes = set(re.findall(r"moreBox\('([\w-]+)'", js)) | cards
-        self.assertEqual(cards, {"work", "jobs", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
+        self.assertEqual(cards, {"work", "jobs", "money", "github", "site", "kit", "cws", "vscode", "fallacy", "gt",
                                  "comments", "builds", "issues"})
         # Extra tiles open another tile's panel (panel:'...').
         extra = dict(re.findall(r"sumTile\(\{id:'([\w-]+)',panel:'([\w-]+)'", js))
@@ -406,16 +358,12 @@ class DashboardPageScripts(unittest.TestCase):
     def test_tile_footers_schedule_and_last_pull(self):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         p = data["pulls"]
-        self.assertEqual(set(p), {"work", "money", "github", "linkedin", "substack", "site", "kit", "cws", "vscode", "fallacy", "gt",
+        self.assertEqual(set(p), {"work", "money", "github", "site", "kit", "cws", "vscode", "fallacy", "gt",
                                   "gtusers", "sources", "jobs", "comments", "builds", "issues"})
         # Wording comes from the timers in systemd/.
         self.assertEqual(p["kit"]["every"], "hourly")
         self.assertEqual(p["vscode"]["every"], "daily at 4:15 AM")
         self.assertEqual(p["cws"]["every"], "daily at 4 AM")
-        self.assertEqual(p["substack"]["every"], "Sundays at 3 AM")
-        # LinkedIn: from exports downloaded by hand, so the footer gives the download date.
-        self.assertTrue(p["linkedin"]["export"])
-        self.assertIn("downloaded", p["linkedin"])
         # Last good pull, and a failure only when it's newer.
         self.assertEqual((p["kit"]["last"], p["kit"]["failedAt"]), ("2026-12-10T01:53:10Z", None))
         self.assertEqual((p["gt"]["every"], p["gt"]["last"], p["gt"]["failedAt"]), ("hourly", "2026-12-10T15:00:00Z", None))
@@ -426,9 +374,6 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual(p["work"]["last"][:10], "2026-12-10")
         js = next(b for a, b, _ in self.scripts if "application/json" not in a)
         self.assertIn("last pull failed · last good", js)
-        self.assertIn("From your LinkedIn export · last downloaded", js)
-        self.assertIn("Get new export", js)
-        self.assertIn("Pick Past 365 days, click Export, leave the file in Downloads.", js)
         self.assertIn("timeZone:'America/Chicago'", js)
 
     def test_build_failures(self):
@@ -608,7 +553,6 @@ class DailyLinks(unittest.TestCase):
             home = Path(tmp)
             make_fixtures(home)
             make_site_fixtures(home)
-            make_linkedin_fixtures(home)
             links = home / "daily-links.json"
             if text is not None:
                 links.write_text(text)

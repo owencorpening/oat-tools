@@ -31,7 +31,7 @@ class RefreshSteps(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(list(Path(home).iterdir()), [], "--list must not touch the state dir or logs")
         keys = [line.split("\t")[0] for line in run.stdout.splitlines()]
-        self.assertIn("linkedin", keys)
+        self.assertNotIn("linkedin", keys)
         self.assertIn("kit", keys)
         self.assertIn("refs", keys)
         self.assertIn("stripe", keys)

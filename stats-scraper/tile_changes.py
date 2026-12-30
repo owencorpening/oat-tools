@@ -33,8 +33,6 @@ METRICS = {
     "sources":  ("LinkedIn visitors, last 7 days (referrer + tagged links)", "count", "good"),
     "jobs":     ("PRs merged on jobs in flight", "count", "good"),
     "github":   ("GitHub unique visitors, daily counts added up, all days", "count", "good"),
-    "linkedin": ("impressions to date", "count", "good"),
-    "substack": ("views to date", "count", "good"),
     "site":     ("pageviews since the reset", "count", "good"),
     "kit":      ("confirmed subscribers", "count", "good"),
     "cws":      ("installs, all days", "count", "good"),

@@ -12,10 +12,6 @@
 #   Ghost Tracker    ghost_tracker_stats.py (usage counts from its Web App's
 #                    token-guarded stats endpoint, 1 request)
 #   Buy Me a Coffee  bmc_stats.py (the bmc-webhook Worker's ledger, 1 request)
-#   LinkedIn         linkedin_exports.py import: moves LinkedIn analytics
-#                    exports Owen downloaded from ~/Downloads into
-#                    ~/oat-data/stats/linkedin/ (no network; nothing touches
-#                    LinkedIn), and alerts once when the newest is 7+ days old
 # The rebuild doesn't commit; the 04:00 job backs the data up once a day.
 # Every step runs even if an earlier one fails. The exit code is then 1, and
 # one line in failures.log names the steps.
@@ -51,7 +47,6 @@ failed() { echo "$1 FAILED"; names="${names:+$names, }$1"; rc=1; }
   python3 -I "$HERE/../ghost_tracker_stats.py" || failed "ghost tracker"
   python3 -I "$HERE/../bmc_stats.py" || failed "bmc"
   python3 -I "$HERE/../fallacy_stats.py" worker || failed "fallacy worker"
-  python3 -I "$HERE/../linkedin_exports.py" import || failed "linkedin exports"
 } >>"$LOG" 2>&1
 # One line for the run, and no pop-up: a source that is down for a day would give 24.
 [ -n "$names" ] && echo "[$(date -Is)] hourly FAILED: $names — $LOG" >>"$LOG_DIR/failures.log"
