@@ -33,7 +33,7 @@ if [ -f "$HOME/fail" ]; then while read -r w; do [[ "$line" == *"$w"* ]] && {{ e
 exit 0
 """
 HOURLY = ["github_traffic.py", "goatcounter_recent.py", "goatcounter_refs.py", "kit_stats.py", "comments_stats.py", "stripe_stats.py",
-          "ghost_tracker_stats.py", "bmc_stats.py", "fallacy_stats.py worker", "linkedin_exports.py import"]
+          "ghost_tracker_stats.py", "bmc_stats.py", "fallacy_stats.py worker"]
 LOCK = ".local/state/stats-scraper/stats.lock"
 WEEKLY_LOCK = ".local/state/stats-scraper/weekly-pull.lock"
 
@@ -131,7 +131,7 @@ class Jobs(unittest.TestCase):
         self.assertEqual(self.run_job("stats-hourly.sh")[0], 1)
         [line] = self.failures()
         for name in ("github traffic", "goatcounter", "goatcounter refs", "kit", "comments", "stripe", "ghost tracker", "bmc",
-                     "fallacy worker", "linkedin exports"):
+                     "fallacy worker"):
             self.assertRegex(line, rf"[:,] {name}[, ]")
         # The dashboard looks for these; an hourly failure isn't one of them.
         for marker in ("stats pull FAILED", "cws pull FAILED", "vscode pull FAILED", "fallacy pypi FAILED"):

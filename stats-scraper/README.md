@@ -1,9 +1,14 @@
 # stats-scraper
 
-Pulls Substack post performance into a single CSV, by driving a dedicated
-Playwright browser profile through your own analytics dashboard. LinkedIn
-numbers come from LinkedIn's own exports, downloaded by hand once a week (see
-[LinkedIn exports](#linkedin-exports)); nothing here opens linkedin.com.
+The OAT stats dashboard (<http://127.0.0.1:8790/>) and the pulls that feed it.
+
+**LinkedIn and Substack aren't tracked any more (2026-12-30).** Their panels,
+the LinkedIn export import and the Sunday Substack pull are off. The old
+numbers stay in `~/oat-data/stats/stats-log.csv` and
+`~/oat-data/stats/linkedin/`. Visits to the site *from* LinkedIn are still
+counted (see [Site referrers](#site-referrers)). The sections on the Substack
+scrape below ("Why this approach" to "Running a pull", "Output", "Limits")
+apply only to a pull by hand.
 
 Part of `oat-tools`. Feeds post-level metrics into the Ghost Tracker workflow
 so OAT publishing decisions run on real numbers instead of vibes.
@@ -30,8 +35,7 @@ The tradeoff is fragility — see [Limits](#limits).
 
 - `@playwright/mcp` installed globally: `npm i -g @playwright/mcp`
   (provides the `playwright-mcp` binary — **not** `mcp-server-playwright`)
-- A Substack publication you own (and, for the LinkedIn panel, a LinkedIn
-  account to export from by hand)
+- A Substack publication you own
 
 ## Setup (one-time)
 
@@ -131,10 +135,8 @@ step: GitHub traffic, GoatCounter, Kit (`kit_stats.py --require-key`), Chrome We
 (`cws_stats.py pull --force`), the VS Code stores
 (`vscode_stats.py pull --force`), and Fallacy Detector's Worker stats and
 PyPI numbers (`fallacy_stats.py worker --require-token`, `fallacy_stats.py
-pypi --force`) and the LinkedIn export import (`linkedin_exports.py import`)
-at the same time, then a rebuild without committing once all eight have
-finished. A failed step doesn't stop the others. It never runs the Substack
-pull, and nothing in it contacts LinkedIn. The server asks the script for its
+pypi --force`) at the same time, then a rebuild without committing once all
+have finished. A failed step doesn't stop the others. The server asks the script for its
 step list (`--list`) at every refresh, so a step added by a `git pull` runs
 without a restart; a change to `dashboard-server.py` itself still needs
 `systemctl --user restart stats-dashboard-server.service`.
@@ -156,21 +158,19 @@ the button. Log: `~/.local/state/stats-scraper/logs/manual-YYYY-MM-DD.log`.
 
 ### Install the schedule (new or rebuilt machine)
 
-The five jobs' systemd user units live in [`systemd/`](systemd/):
+The four jobs' systemd user units live in [`systemd/`](systemd/):
 
 | Timer | When | Runs |
 |---|---|---|
-| `stats-hourly.timer` | hourly, first 10 min | `bin/stats-hourly.sh`: `github_traffic.py` + `goatcounter_recent.py` + `fallacy_stats.py worker` + `linkedin_exports.py import`, then rebuild the dashboard (no commit) |
+| `stats-hourly.timer` | hourly, first 10 min | `bin/stats-hourly.sh`: `github_traffic.py` + `goatcounter_recent.py` + `fallacy_stats.py worker`, then rebuild the dashboard (no commit) |
 | `stats-dashboard.timer` | daily 04:00 | `bin/stats-refresh-dashboard.sh --with-cws`: Chrome Web Store pull, rebuild, back up (commit) |
 | `stats-vscode.timer` | daily 04:15 | `bin/stats-vscode-pull.sh`: OAT Cheatsheets counts from the VS Code Marketplace and Open VSX (no rebuild; the next hourly one shows it) |
 | `stats-fallacy-pypi.timer` | daily 04:20 | `bin/stats-fallacy-pypi-pull.sh`: Fallacy Detector PyPI downloads and version (no rebuild) |
-| `stats-weekly-pull.timer` | Sun 03:00 | `bin/stats-weekly-pull.sh` (Substack, then Chrome Web Store; LinkedIn until 2026-12-07) |
 
-None of the hourly or daily jobs use Claude; only the Sunday pull does. A
+None of these jobs use Claude. A
 shared lock (`~/.local/state/stats-scraper/stats.lock`) keeps the jobs from
 running at the same moment; one that waits 30 minutes for it gives up and says
-so in `failures.log`. The Sunday pull has a lock of its own, because it can take
-that long, and only its rebuild at the end takes the shared one.
+so in `failures.log`.
 
 A failed step never stops the ones after it. The job then exits with an error
 (`systemctl --user --failed` lists it), and `failures.log` names what failed:
@@ -189,7 +189,6 @@ Why these intervals (checked 2026-11-27):
 | VS Code Marketplace, Open VSX | public, unauthenticated | 1 request each a day, plus each Refresh now |
 | Fallacy Detector Worker `/stats` | my own Worker, no Anthropic cost | 1 a run (hourly, plus each Refresh now) |
 | pypistats.org | rate-limited, asks clients to be gentle (it answered 429 to a first request on 2026-12-04) | 1 a day, plus each Refresh now; a 429 waits 60 s before retrying |
-| LinkedIn | user agreement bans scraping and automated access | none: you export by hand, weekly; the hourly job only reads files in Downloads |
 
 The units use `%h` (your home directory), so this repo must be at
 `~/dev/oat-tools`. Install and start them:
@@ -197,7 +196,7 @@ The units use `%h` (your home directory), so this repo must be at
 ```sh
 cp ~/dev/oat-tools/stats-scraper/systemd/*.{service,timer} ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now stats-hourly.timer stats-dashboard.timer stats-vscode.timer stats-fallacy-pypi.timer stats-weekly-pull.timer
+systemctl --user enable --now stats-hourly.timer stats-dashboard.timer stats-vscode.timer stats-fallacy-pypi.timer   # not stats-weekly-pull.timer: off since 2026-12-30
 systemctl --user enable --now stats-dashboard-server.service   # the dashboard at http://127.0.0.1:8790/
 systemctl --user disable --now github-traffic.timer 2>/dev/null   # replaced by stats-hourly.timer (2026-11-27)
 loginctl enable-linger "$USER"     # run even when you're not logged in
@@ -206,52 +205,14 @@ systemctl --user list-timers       # check the next run times
 
 The scripts also expect, from the rest of this README: `gh` logged in; the
 `oat-stats` repo cloned at `~/oat-data/stats` and `oat-analytics` at
-`~/dev/oat-analytics`; `config.local.json` (Setup above); and, for the weekly
-pull only, the `claude` CLI with the `playwright-stats` MCP server and a
-Substack login in its browser profile. Edit a unit here, then
+`~/dev/oat-analytics`; and `config.local.json` (Setup above). Edit a unit here, then
 repeat the `cp` and `daemon-reload` lines.
-
-### Automated schedule (set up 2026-11-23)
-
-A **systemd user timer** runs the pull unattended every **Sunday 03:00
-America/Chicago** (`~/.config/systemd/user/stats-weekly-pull.{timer,service}`):
-
-```ini
-# stats-weekly-pull.timer
-OnCalendar=Sun *-*-* 03:00:00
-Persistent=true          # a run missed while asleep/off fires on next wake/boot
-RandomizedDelaySec=300   # small jitter so the time isn't mechanically identical
-```
-
-A systemd timer was chosen over cron specifically so a **missed run is caught
-up**: plain cron silently skips a job if the machine is suspended or off at the
-scheduled time and never backfills it. With `Persistent=true` the run fires
-when the machine next wakes or boots. Lingering is enabled
-(`loginctl enable-linger owen`) so the timer runs even with no active login,
-just as cron did.
-
-Manage it with `systemctl --user {status,start,list-timers} stats-weekly-pull.timer`.
-
-The timer runs [`bin/stats-weekly-pull.sh`](bin/stats-weekly-pull.sh) from
-this repo (moved here from `~/.local/bin` on 2026-11-25; the systemd unit's
-`ExecStart` points at the repo path). It hardcodes this machine's paths and runs
-`claude -p ... --dangerously-skip-permissions` headless: it loads node via
-nvm, runs the prompt above against the `playwright-stats` server, and
-commits/pushes the data repo (step 6). The guard (`pull_guard.py`, 3 days)
-lets Sunday's run go ahead unless an unforced pull happened Friday or
-Saturday; a forced manual pull never moves the guard's clock (it's recorded
-as `lastForcedRun`). Logs:
-`~/.local/state/stats-scraper/logs/` (outside the data repo, so they're never
-committed); failures also append to `failures.log` there. If the Substack login
-expires, an unattended run fails — re-log into the isolated profile and the
-next run recovers.
 
 ### Dashboard
 
-`bin/build-dashboard.py` reads all the data CSVs (`stats-log.csv`,
-`github-traffic-*.csv`, and `oat-analytics`'s `pageviews.csv`) and writes one
-self-contained `~/oat-data/stats/dashboard.html` — GitHub, LinkedIn, Substack,
-and the OAT site on a single offline page, data baked in, light/dark aware.
+`bin/build-dashboard.py` reads all the data CSVs (`github-traffic-*.csv`, and `oat-analytics`'s `pageviews.csv`) and writes one
+self-contained `~/oat-data/stats/dashboard.html` — GitHub, the OAT
+site and the rest on a single offline page, data baked in, light/dark aware.
 
 A **Work** panel (brass/granite, top of the page) lists the open items from the
 "OAT" GitHub Project (number 2) — Status *In progress* then *Next*, sorted by
@@ -294,8 +255,7 @@ to point it elsewhere).
 **Rebuilt hourly; backed up nightly.** GitHub traffic and the live site
 visitor counts refresh **hourly** (`stats-hourly.timer`), the Chrome Web Store
 **daily at 04:00**, the full site pageview log **daily** (oat-analytics' CI
-export, 03:17 plus a catch-up), Substack **weekly**, and LinkedIn whenever you
-download an export (picked up within the hour). Every run goes through
+export, 03:17 plus a catch-up). Every run goes through
 [`bin/stats-refresh-dashboard.sh`](bin/stats-refresh-dashboard.sh), which
 fetches the latest pageviews from `oat-analytics`'s remote (read-only `git show
 origin/main:…` into a temp file — never touches that repo's working tree) and
@@ -308,15 +268,13 @@ The site tile turns **red** when the daily export is more than 48 hours old
 late). The hourly run passes `--no-commit`; the 04:00 run commits **only
 if the data changed** (the dashboard plus the GitHub traffic CSVs,
 `github-actions-clones.csv`, `goatcounter-recent.json` and `cws/`, which
-nothing else backs up), so that's at most one backup commit a day. The weekly
-Substack pull calls the same script at the end, so a fresh scrape shows up
-immediately too.
+nothing else backs up), so that's at most one backup commit a day.
 
 **Each panel says how fresh it is**: "updated <time> · <age> · <cadence>",
 where the time is when that source last refreshed (the file's write time, or
 the export's `last_run` for the site's pageview log) and the age is counted
 when you open the page. It turns red once it's older than its cadence allows
-(2 h for hourly, 30 h for daily, 8 days for weekly). The header's "data
+(2 h for hourly, 30 h for daily). The header's "data
 through" is still the freshest data date across sources.
 
 **Close the browser when the run finishes.** The login persists in
@@ -564,7 +522,7 @@ waiting on a merge.
 
 Each tile's headline covers the last 7 days wherever the source has daily
 data, with the change against the 7 days before; all-time totals go on the
-second line. Substack and the Cheatsheets stores only report running totals,
+second line. The Cheatsheets stores only report running totals,
 so their 7-day figure is the difference between saved snapshots about a week
 apart. Until there's enough history the tile says "7-day change: building"
 rather than show an all-time number as the headline. The Work tile flags open
@@ -652,10 +610,8 @@ python3 cws_stats.py sign-in    # once: opens the browser, saves the refresh tok
 ```
 
 **Schedule.** Daily: the 04:00 dashboard job runs it
-(`stats-refresh-dashboard.sh --with-cws`), and on Sunday
-`bin/stats-weekly-pull.sh` runs it at 03:00 after the Substack pull.
-The guard (`pull_guard.py`) is 1 day on `cws.lastRun`, so it pulls once a day
-and Sunday's 04:00 call skips. (The Substack pull's guard, still named "linkedin", stays at 3 days.) `--force` ignores it and is recorded as `cws.lastForcedRun`,
+(`stats-refresh-dashboard.sh --with-cws`).
+The guard (`pull_guard.py`) is 1 day on `cws.lastRun`, so it pulls once a day. (The Substack pull's guard, still named "linkedin", stays at 3 days.) `--force` ignores it and is recorded as `cws.lastForcedRun`,
 so it doesn't move the clock. `--dry-run [--today YYYY-MM-DD]` shows what a
 run would do without signing in or writing anything. A failure goes to `failures.log` as `cws pull FAILED`,
 and the dashboard flags it on the Chrome Web Store panel. The script retries
@@ -755,56 +711,6 @@ visitors, turned-away checks by kind, PyPI downloads, visits to `/tools/fallacy-
 (counted from the site's GoatCounter export, with no extra calls) and the
 PyPI version. Spend turns amber at 50% of its cap and red at 80%.
 
-## LinkedIn exports
-
-LinkedIn's numbers come from files you download from LinkedIn yourself. Once
-a week:
-
-1. On LinkedIn, open **Analytics** (your profile's analytics, the
-   "Content" tab: linkedin.com/analytics/creator/content/).
-2. Pick **Past 365 days** (or at least the past 28) and press **Export**.
-   LinkedIn downloads an .xlsx to `~/Downloads`.
-3. Optional: for a single post's own numbers (members reached, reactions,
-   comments, to date), open the post's **View analytics** page and press
-   **Export** there too.
-
-That's all. `linkedin_exports.py import` runs hourly (and as a step of
-Refresh now): it looks in `~/Downloads` for spreadsheets that read as a
-LinkedIn content or post export, moves them to `~/oat-data/stats/linkedin/`,
-and leaves every other file alone. A second download of a file it already
-has is removed from Downloads; nothing is ever deleted from the linkedin
-folder. `imported.json` there keeps each file's download day, which is the
-date a post export's numbers are "as of".
-
-The LinkedIn panel reads every file in that folder on each rebuild:
-
-- **This week** is a real 7-day impression count from the content export's
-  daily series, up to the newest export's last day. Only the unbroken stretch
-  of export ranges counts, so a gap between exports isn't read as zero.
-- **Impressions to date** and the per-post list come from the newest export's
-  top-posts table. A post published before the export's date range is left
-  out (its number in that export isn't to date) and the panel says how many.
-  A post's own export beats the content export for the same day.
-- **New posts** shows each post's impressions at the export nearest its 7th
-  day (within 5 days), so it fills in as you keep exporting weekly.
-- Scraped rows in `stats-log.csv` from before 2026-12-07 stay as history and
-  supply post titles. The export names a post by a `/posts/…-share-<id>` link
-  and the scrape used the activity ID; the two IDs differ but carry the same
-  timestamp, so a post is matched across them within 2 minutes. A post with
-  no scraped row takes its title from the link's words ("I built a tool
-  that…").
-
-When the newest export is more than 7 days old the panel says so, and
-`failures.log` gets one "linkedin export STALE" line with a desktop
-notification, once per lapse (like the other stale notices).
-
-Check how a real file reads, without importing it:
-
-```bash
-python3 -I linkedin_exports.py inspect ~/Downloads/<file>.xlsx
-python3 -I linkedin_exports.py status
-```
-
 ## Limits
 
 **(History, LinkedIn is no longer scraped.) LinkedIn's feed actively resists straightforward scraping.** Post cards live
@@ -844,7 +750,6 @@ after 0.0.40. Since this runs a globally installed binary rather than
 | `fallacy_stats.py` | Fallacy Detector: the demo Worker's `/stats` hourly and PyPI daily (see [Fallacy Detector](#fallacy-detector)) |
 | `daily-links.json` | The "Daily" links at the top of the dashboard (see [Dashboard](#dashboard)) |
 | `jobs_progress.py` | Jobs in flight: each job's PRs from GitHub, through gh at each rebuild (see [Jobs in flight](#jobs-in-flight)) |
-| `linkedin_exports.py` | Moves LinkedIn exports from Downloads into `~/oat-data/stats/linkedin/` and reads them for the dashboard (see [LinkedIn exports](#linkedin-exports)) |
 | `testdata/` | Saved store answers the tests parse |
 | `tests/test_dashboard_page.py` | Builds the dashboard from fixtures in a temp dir and runs `node --check` on its inline script (needs node). All tests: `python3 -m unittest discover` |
 | `pull_guard.py` | Cadence guard: 3 days for the Substack pull (still named "linkedin"), 1 day for the Chrome Web Store, the VS Code stores and PyPI |

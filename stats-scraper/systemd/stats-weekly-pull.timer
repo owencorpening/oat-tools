@@ -1,5 +1,5 @@
 [Unit]
-Description=Weekly Substack stats pull — Sun 03:00 America/Chicago, catches up a missed run
+Description=Weekly Substack stats pull (off since 2026-12-30: keep disabled)
 
 [Timer]
 OnCalendar=Sun *-*-* 03:00:00

@@ -1,10 +1,13 @@
 # stats-scraper
 
-Part of `oat-tools`. Pulls Substack post performance stats via an isolated
-Playwright MCP browser session (own-account dashboard only, no credential
-scraping, no third-party data broker). LinkedIn numbers come from LinkedIn's
-own exports, which Owen downloads by hand; `linkedin_exports.py` picks them up
-from ~/Downloads. Nothing here opens linkedin.com.
+Part of `oat-tools`. The OAT stats dashboard and the pulls that feed it.
+
+> **2026-12-30: LinkedIn and Substack aren't tracked any more** (Owen's call).
+> Their panels, `linkedin_exports.py` and the Sunday Substack pull are off;
+> `stats-weekly-pull.timer` stays disabled. The old data is kept in
+> `~/oat-data/stats/`. `prompt-template.md` still works for a pull by hand.
+> LinkedIn as a *referrer* to the site is still counted. Notes below about
+> scraping are history.
 
 ## Status
 
@@ -12,14 +15,6 @@ from ~/Downloads. Nothing here opens linkedin.com.
   Runs so far: 2026-08-06 (backfill), 2026-09-15, 2026-11-07.
 - **Last updated:** 2026-12-07
 - **Owner:** Owen Corpening
-
-> **2026-12-07: LinkedIn is no longer scraped.** LinkedIn's user agreement
-> bans scraping and automated access, even of your own analytics. The weekly
-> pull is Substack only (its prompt says not to open linkedin.com), and the
-> LinkedIn panel reads hand-downloaded exports (README, "LinkedIn exports").
-> Real export layouts weren't seen when the parser was written: if a real
-> file isn't picked up, run `python3 -I linkedin_exports.py inspect FILE` and
-> fix the parser against it. The note below is history.
 
 > **LinkedIn re-platformed the activity feed before the 2026-11-07 run** (new
 > "SDUI" stack, obfuscated class names). The scrape was repaired in place and
@@ -49,9 +44,6 @@ Analytics, Substack Stats) and extract post-level metrics into CSV.
 - `config.example.json` — settings template (committed)
 - `config.local.json` — real handle/subdomain/output path (gitignored)
 - `prompt-template.md` — the extraction prompt + setup notes + known risks
-- `linkedin_exports.py` — imports LinkedIn exports from ~/Downloads into
-  ~/oat-data/stats/linkedin/ and parses them for the dashboard (stdlib only:
-  zipfile + xml for .xlsx); `test_linkedin_exports.py`, fixtures in testdata/
 - `README.md` — human-facing overview
 
 Output goes to `outputPath` from `config.local.json`, default

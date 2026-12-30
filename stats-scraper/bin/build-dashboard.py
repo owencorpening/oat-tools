@@ -2,9 +2,6 @@
 """Generate a single self-contained dashboard.html from the OAT data CSVs.
 
 Reads (all local, all optional — a missing source renders as an empty panel):
-  ~/oat-data/stats/stats-log.csv          Substack post snapshots, and LinkedIn
-                                          ones from before 2026-12-07 (history)
-  ~/oat-data/stats/linkedin/              LinkedIn exports (linkedin_exports.py)
   ~/oat-data/stats/github-traffic-daily.csv   GitHub repo traffic per day
   ~/oat-data/stats/github-issues.json     open issues and PRs per repo (github_traffic.py)
   ~/dev/oat-analytics/data/pageviews.csv  GoatCounter site pageviews
@@ -17,7 +14,7 @@ Reads (all local, all optional — a missing source renders as an empty panel):
   ~/oat-data/stats/goatcounter-refs.json  site referrers and utm_campaign counts (goatcounter_refs.py)
   ~/oat-data/stats/jobs.json              jobs in flight, edited by hand (jobs_progress.py),
                                           with their PRs read through gh at each build
-  ~/.local/state/stats-scraper/logs/failures.log  failed weekly pulls
+  ~/.local/state/stats-scraper/logs/failures.log  failed pulls
 
 Writes:
   ~/oat-data/stats/dashboard.html         standalone, data baked in, no server
@@ -32,7 +29,6 @@ from collections import defaultdict, OrderedDict
 from datetime import datetime, date, timedelta, timezone
 
 HOME = os.path.expanduser("~")
-STATS = os.path.join(HOME, "oat-data/stats/stats-log.csv")
 GH = os.path.join(HOME, "oat-data/stats/github-traffic-daily.csv")
 # The site export (oat-analytics data/). Nothing pulls the local clone's
 # working tree, so it stops at whatever was last checked out (Dec 10 when the
@@ -67,9 +63,7 @@ GC_REFS = os.environ.get("OAT_GC_REFS") or os.path.join(HOME, "oat-data/stats/go
 FALLACY_DIR = os.environ.get("OAT_FALLACY_DIR") or os.path.join(HOME, "oat-data/stats/fallacy")
 FD_PAGE = "/tools/fallacy-detector/"   # the web demo's page on the site
 FAILURES = os.path.join(HOME, ".local/state/stats-scraper/logs/failures.log")
-LINKEDIN_DIR = os.environ.get("OAT_LINKEDIN_DIR") or os.path.join(HOME, "oat-data/stats/linkedin")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import linkedin_exports as lx  # noqa: E402
 DAILY_LINKS = os.environ.get("OAT_DAILY_LINKS") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "daily-links.json")
 OUT = os.environ.get("OAT_DASHBOARD_OUT") or os.path.join(HOME, "oat-data/stats/dashboard.html")
@@ -92,46 +86,7 @@ def num(x):
     try: return int(str(x).replace(",", ""))
     except: return 0
 
-def pct(x):
-    try: return float(str(x).replace("%", ""))
-    except: return None
-
-# ---------- LinkedIn + Substack ----------
 # ---------- Weekly-delta helpers (honest about sparse data) ----------
-def _weekly_from_snapshots(series):
-    """series: [(date_str, cumulative_int)] ascending. Weekly gains computed only
-    where captures are ~a week apart (4-10 days). Too sparse -> ok=False + reason,
-    never an interpolated guess."""
-    pts = sorted((date.fromisoformat(d), v) for d, v in series if d)
-    out = {"ok": False, "reason": "", "thisWeek": None, "lastWeek": None,
-           "pct": None, "down25": False, "bars": {"ok": False, "reason": "", "items": []}}
-    if len(pts) < 2:
-        out["reason"] = "only one snapshot so far — need at least two"
-        out["bars"]["reason"] = out["reason"]
-        return out
-    wk = lambda a, b: 4 <= (b[0] - a[0]).days <= 10
-    gaps = [(pts[i + 1][0] - pts[i][0]).days for i in range(len(pts) - 1)]
-    L = pts[-1]
-    prev = next((p for p in reversed(pts[:-1]) if wk(p, L)), None)
-    if prev is None:
-        out["reason"] = (f"captures are ~{'/'.join(str(g) for g in gaps[-3:])} days apart "
-                         f"(last gap {gaps[-1]}d) — too sparse to isolate a week")
-        out["bars"]["reason"] = "not enough ~weekly snapshots yet"
-        return out
-    out["ok"] = True
-    out["thisWeek"] = L[1] - prev[1]
-    prev2 = next((p for p in reversed(pts[:pts.index(prev)]) if wk(p, prev)), None)
-    if prev2 is not None:
-        out["lastWeek"] = prev[1] - prev2[1]
-        if out["lastWeek"]:
-            out["pct"] = round((out["thisWeek"] - out["lastWeek"]) / abs(out["lastWeek"]) * 100, 1)
-            out["down25"] = out["pct"] < -25
-    bars = [{"label": pts[i][0].isoformat()[5:], "value": pts[i][1] - pts[i - 1][1], "hasData": True}
-            for i in range(1, len(pts)) if wk(pts[i - 1], pts[i])]
-    out["bars"] = ({"ok": True, "reason": "", "items": bars[-8:]} if bars
-                   else {"ok": False, "reason": "no consecutive ~weekly snapshots yet", "items": []})
-    return out
-
 def _weekly_from_daily(byday, weeks=8, start=None, end=None):
     """byday: {date_str: int} of a daily count (e.g. GitHub views). Rolling 7-day
     windows ending at the latest day; a week counts only if fully covered by data.
@@ -174,44 +129,8 @@ def _weekly_from_daily(byday, weeks=8, start=None, end=None):
                             if nfull < weeks else "")}
     return out
 
-def _recent_first7(rows, caps, latest, window=30, n=7, extra=()):
-    """LinkedIn posts published within `window` days; impressions at the snapshot
-    nearest publish+n days, so new posts compare fairly with older ones.
-    extra: more rows to look for recent posts in (single-post exports)."""
-    today = date.today()
-    pub_of = lambda r: date.fromisoformat((r["Date"] or "")[:10])
-    latest_rows = [r for r in rows if r["Captured At"] == latest] + list(extra)
-    recent, seen = [], set()
-    for r in latest_rows:
-        try:
-            p = pub_of(r)
-        except Exception:
-            continue
-        if 0 <= (today - p).days <= window and r["URL"] not in seen:
-            seen.add(r["URL"])
-            recent.append((p, r))
-    if not recent:
-        allpubs = [(r["Date"] or "")[:10] for r in latest_rows if r.get("Date")]
-        newest = max(allpubs) if allpubs else "—"
-        return {"ok": False, "reason": f"no posts published in the last {window} days (newest is {newest})", "posts": []}
-    posts = []
-    for p, r in sorted(recent, key=lambda x: x[0], reverse=True):
-        target = p + timedelta(days=n)
-        snaps = [x for x in rows if x["URL"] == r["URL"] and abs((date.fromisoformat(x["Captured At"]) - target).days) <= 5]
-        v = None
-        if snaps:
-            best = min(snaps, key=lambda x: (abs((date.fromisoformat(x["Captured At"]) - target).days),
-                                             x.get("Source") != "post"))
-            v = num(best["Views"])
-        posts.append({"title": r["Title"], "published": p.isoformat(), "first7": v,
-                      "note": None if v is not None else
-                              (f"day 7 is {target.strftime('%b')} {target.day}" if target > today
-                               else "no export near day 7")})
-    return {"ok": True, "reason": "", "posts": posts}
-
-
-def _failed_pulls_since(latest, marker="stats pull FAILED"):
-    """Timestamps of failed weekly pulls (lines containing `marker`) logged after the latest capture date."""
+def _failed_pulls_since(latest, marker):
+    """Dates of failed pulls (lines containing `marker`) logged after the latest capture date."""
     out = []
     try:
         with open(FAILURES) as f:
@@ -222,133 +141,6 @@ def _failed_pulls_since(latest, marker="stats pull FAILED"):
     except OSError:
         pass
     return sorted(set(out))
-
-def _li_key_url(url):
-    """The canonical post URL, so scraped rows and exports name a post the same way."""
-    return lx.canonical_url(lx.post_key(url), url)
-
-
-def load_stats():
-    rows = []
-    if os.path.exists(STATS):
-        with open(STATS, newline="") as f:
-            rows = list(csv.DictReader(f))
-    by_plat = defaultdict(list)
-    for r in rows:
-        by_plat[r["Platform"]].append(r)
-
-    # LinkedIn: scraped snapshots up to 2026-12-07 stay as history; from then
-    # on every number comes from an export Owen downloaded by hand.
-    li_old = []
-    for r in by_plat.get("LinkedIn", []):
-        r = dict(r); r["URL"] = _li_key_url(r["URL"]); r["Source"] = "scrape"
-        li_old.append(r)
-    titles = {lx.post_key(r["URL"]): r["Title"] for r in sorted(li_old, key=lambda r: r["Captured At"])
-              if lx.post_key(r["URL"]) and r.get("Title")}
-    exports, bad = lx.load_exports(LINKEDIN_DIR)
-    # The content export names posts by share ID, the scraped rows by
-    # activity ID: tie them together so a post keeps one URL and its title.
-    alias = lx.unify_keys([lx.post_key(r["URL"]) for r in li_old] +
-                          [p["key"] for e in exports for p in e["posts"]])
-    snaps = lx.snapshot_rows(exports, titles, alias)
-    # The cohort (trend, totals, top posts) is per capture day, so it takes
-    # whole-account captures only: scraped ones and content exports. A
-    # single-post export would make a one-post "cohort".
-    content_days = {r["Captured At"] for r in snaps if r["Source"] == "content"}
-    cohort_rows = li_old + [r for r in snaps if r["Captured At"] in content_days]
-    # One row per post per day. On a day with both, a post's own export (to
-    # date) beats the content export's row (within a range), which beats a
-    # scraped row.
-    rank = {"post": 2, "content": 1, "scrape": 0}
-    dedup = {}
-    for r in cohort_rows + [r for r in snaps if r["Source"] == "post" and r["Captured At"] in content_days]:
-        k = (r["URL"], r["Captured At"])
-        if k not in dedup or rank[r["Source"]] > rank[dedup[k]["Source"]]:
-            dedup[k] = r
-    by_plat["LinkedIn"] = list(dedup.values())
-    li_all = li_old + snaps
-
-    def platform(plat, value_col):
-        rs = by_plat.get(plat, [])
-        if not rs:
-            return {"trend": [], "top": [], "tiles": {}}
-        captures = sorted({r["Captured At"] for r in rs})
-        latest = captures[-1]
-        latest_rows = [r for r in rs if r["Captured At"] == latest]
-        # cohort = URLs present in the latest capture; sum those across captures
-        cohort = {r["URL"] for r in latest_rows}
-        trend = []
-        if plat == "LinkedIn":
-            # A capture that missed some cohort posts would read low and make
-            # a to-date line dip, so each post keeps its last known number
-            # until a later capture has it again (a post not yet seen is 0).
-            last = {}
-            for cap in captures:
-                for r in rs:
-                    if r["Captured At"] == cap and r["URL"] in cohort:
-                        last[r["URL"]] = num(r[value_col])
-                trend.append({"x": cap, "y": sum(last.values())})
-        else:
-            for cap in captures:
-                s = sum(num(r[value_col]) for r in rs
-                        if r["Captured At"] == cap and r["URL"] in cohort)
-                trend.append({"x": cap, "y": s})
-        top = sorted(latest_rows, key=lambda r: num(r[value_col]), reverse=True)[:8]
-        top = [{"label": r["Title"], "value": num(r[value_col]), "url": r["URL"]} for r in top]
-        tiles = {}
-        tiles["total"] = sum(num(r[value_col]) for r in latest_rows)
-        tiles["posts"] = len(latest_rows)
-        if plat == "LinkedIn":
-            if any(r.get("Source") != "scrape" for r in latest_rows):
-                eng = [r.get("Engagements") for r in latest_rows if r.get("Engagements") not in (None, "")]
-                tiles["engagements"] = sum(num(x) for x in eng) if eng else None
-            else:
-                tiles["comments"] = sum(num(r["Comments"]) for r in latest_rows)
-        if plat == "Substack":
-            ors = [pct(r["Open Rate"]) for r in latest_rows if pct(r["Open Rate"]) is not None]
-            ers = [pct(r["Engagement Rate"]) for r in latest_rows if pct(r["Engagement Rate"]) is not None]
-            tiles["open"] = round(sum(ors)/len(ors), 1) if ors else None
-            tiles["eng"] = round(sum(ers)/len(ers), 1) if ers else None
-        result = {"trend": trend, "top": top, "tiles": tiles, "latest": latest,
-                  "updated": updated_at(STATS),
-                  "failedSince": _failed_pulls_since(latest)}
-        # Running totals: the 7-day figure is the gain between captures about a week apart.
-        result["weekly"] = _weekly_from_snapshots([(t["x"], t["y"]) for t in trend])
-        if plat == "LinkedIn":
-            result["recent"] = _recent_first7(li_all, captures, latest,
-                                              extra=[r for r in snaps if r["Source"] == "post"])
-        return result
-
-    sb = platform("Substack", "Views")
-    li = platform("LinkedIn", "Views") if by_plat.get("LinkedIn") else {"trend": [], "top": [], "tiles": {}}
-    li["failedSince"] = []      # nothing pulls LinkedIn any more
-    newest = lx.newest_date(exports)
-    li["exports"] = {
-        "count": len(exports),
-        "newest": newest.isoformat() if newest else None,
-        "staleDays": lx.STALE_DAYS,
-        "unreadable": [n for n, _ in bad],
-        "partial": sum(e.get("partial") or 0 for e in exports if e.get("captured") == newest),
-        # The day the newest-downloaded export was downloaded (local date).
-        "downloaded": max((e["downloaded"] for e in exports if e.get("downloaded")), default=None),
-    }
-    if li["exports"]["downloaded"]:
-        li["exports"]["downloaded"] = li["exports"]["downloaded"].isoformat()
-    li["updated"] = updated_at(*[os.path.join(LINKEDIN_DIR, e["file"]) for e in exports]) if exports else li.get("updated")
-    daily = lx.daily_impressions(exports)
-    cover = lx.daily_coverage(exports)
-    if daily and cover:
-        # Real impressions per day from the content exports: the weekly figure
-        # is a 7-day count, not a difference between snapshots. Only the
-        # unbroken stretch of export ranges ending at the newest day counts,
-        # so a gap between exports is never read as days with 0 impressions.
-        start, end = cover
-        w = _weekly_from_daily({d: v for d, v in daily.items() if start.isoformat() <= d <= end.isoformat()},
-                               start=start, end=end)
-        w["asOf"] = end.isoformat()
-        w["daily"] = True
-        li["weekly"] = w
-    return li, sb
 
 # ---------- GitHub ----------
 def _csv_or_empty(path):
@@ -909,8 +701,6 @@ def load_jobs(work):
 
 DATA = {
     "github": load_github(),
-    "linkedin": None,
-    "substack": None,
     "site": load_site(),
     "work": load_work(),
     "cws": load_cws(),
@@ -925,7 +715,6 @@ DATA = {
 }
 DATA["fallacy"] = load_fallacy(DATA["site"])
 DATA["jobs"] = load_jobs(DATA["work"])
-DATA["linkedin"], DATA["substack"] = load_stats()
 
 # Header timers. "last" = when the free sources (GitHub, live site counts,
 # Chrome Web Store) last refreshed, from their own "updated" times above, so
@@ -964,10 +753,6 @@ def load_refresh():
 # mtimes, the export's last_run), so the file changes whenever a source does;
 # only the 04:00 run commits it, so that's at most one backup commit a day.
 _dates = [t["x"] for t in DATA["github"]["trend"]] + [t["x"] for t in DATA["site"]["trend"] if t["y"]]
-for _p in ("linkedin", "substack"):
-    _lt = DATA[_p].get("latest")
-    if _lt:
-        _dates.append(_lt)
 if DATA["cws"].get("through"):
     _dates.append(DATA["cws"]["through"])
 if DATA["vscode"].get("daily"):
@@ -993,8 +778,6 @@ TILE_SCHEDULE = {
     "jobs":     ("stats-hourly.timer", None),        # jobs_progress.py: gh at each rebuild
     "github":   ("stats-hourly.timer", None),        # github_traffic.py
     "issues":   ("stats-hourly.timer", None),        # github_traffic.py (pull_issues)
-    "linkedin": ("stats-hourly.timer", "Imports your downloaded exports"),  # linkedin_exports.py import
-    "substack": ("stats-weekly-pull.timer", None),   # the weekly Claude pull
     "site":     ("stats-hourly.timer", None),        # goatcounter_recent.py
     "kit":      ("stats-hourly.timer", None),        # kit_stats.py
     "comments": ("stats-hourly.timer", None),        # comments_stats.py
@@ -1103,9 +886,6 @@ def tile_pulls():
     # Before github_traffic.py first writes its status file: the CSV's write time.
     got["github"] = _status_file(gh_status) if os.path.exists(gh_status) else (DATA["github"].get("updated"), None)
     got["issues"] = (DATA["issues"].get("fetched"), DATA["issues"].get("errorAt") if DATA["issues"]["status"] == "error" else None)
-    got["linkedin"] = (DATA["linkedin"].get("updated"), None)
-    sub_last = DATA["substack"].get("updated")
-    got["substack"] = (sub_last, _failures_after("stats pull FAILED", sub_last))
     got["site"] = _fetched_file(GC_RECENT)
     got["kit"] = _fetched_file(KIT_FILE)
     cm = _json(COMMENTS_FILE) or {}
@@ -1122,10 +902,6 @@ def tile_pulls():
         if failed and last and failed <= last:
             failed = None
         out[tile] = {"every": schedule_words(timer), "verb": verb, "last": last, "failedAt": failed}
-    # LinkedIn comes from exports Owen downloads by hand: the footer says when.
-    if "linkedin" in out:
-        out["linkedin"] = {"export": True,
-                           "downloaded": ((DATA["linkedin"] or {}).get("exports") or {}).get("downloaded")}
     return out
 
 DATA["pulls"] = tile_pulls()
@@ -1149,16 +925,6 @@ def _float_or_none(x):
         return float(x)
     except (TypeError, ValueError):
         return None
-
-def _snapshot_points(trend):
-    """Points from a to-date trend whose x is a capture day or time."""
-    out = []
-    for p in trend or []:
-        x = str(p.get("x") or "")
-        when = tc.day_end(x, SITE_TZ) if len(x) == 10 else tc.parse_time(x)
-        if when:
-            out.append((when, p.get("y")))
-    return out
 
 def tile_values(D, now):
     """{tile: (value now, value 24 h ago or None)}."""
@@ -1192,10 +958,6 @@ def tile_values(D, now):
     g = D["github"]
     gv = (g.get("tiles") or {}).get("uv")   # unique visitors, daily counts added up (the trend's sum)
     put("github", gv, tc.daily_points({p["x"]: p["y"] for p in g.get("trend") or []}, gv, SITE_TZ) if gv is not None else None)
-    for tile in ("linkedin", "substack"):
-        t = D[tile] or {}
-        total = (t.get("tiles") or {}).get("total")
-        put(tile, total, _snapshot_points(t.get("trend")) if total is not None else None)
     st = D["site"].get("tiles") or {}
     put("site", st.get("views") if not D["site"].get("empty") else None, ago_value=st.get("views24hAgo"))
     k = D["kit"] or {}
@@ -1246,7 +1008,7 @@ HTML = r"""<!doctype html>
   :root{
     --bg:#f4f3f0; --surface:#fcfcfb; --border:#e3e1db;
     --text:#0b0b0b; --muted:#52514e; --faint:#8a8980;
-    --github:#2a78d6; --linkedin:#eb6834; --substack:#1baf7a; --site:#eda100; --cws:#8257e6;
+    --github:#2a78d6; --money:#1baf7a; --site:#eda100; --cws:#8257e6;
     --mkt:#0e8a9e; --ovsx:#c2417f; --fd:#5f7f1f; --gt:#6b5bd2;
     --grid:#eceae4;
     --brass:#b8860b; --granite:#4a4f54;
@@ -1256,7 +1018,7 @@ HTML = r"""<!doctype html>
   @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
     --bg:#121211; --surface:#1a1a19; --border:#33322e;
     --text:#f0efec; --muted:#c3c2b7; --faint:#8f8e85;
-    --github:#3987e5; --linkedin:#d95926; --substack:#199e70; --site:#c98500; --cws:#9473ef;
+    --github:#3987e5; --money:#199e70; --site:#c98500; --cws:#9473ef;
     --mkt:#22a6bb; --ovsx:#e0609c; --fd:#8fb33a; --gt:#9a8cf0;
     --grid:#262521;
     --brass:#d4a017; --granite:#c9ccd0;
@@ -1266,7 +1028,7 @@ HTML = r"""<!doctype html>
   :root[data-theme="dark"]{
     --bg:#121211; --surface:#1a1a19; --border:#33322e;
     --text:#f0efec; --muted:#c3c2b7; --faint:#8f8e85;
-    --github:#3987e5; --linkedin:#d95926; --substack:#199e70; --site:#c98500; --cws:#9473ef;
+    --github:#3987e5; --money:#199e70; --site:#c98500; --cws:#9473ef;
     --mkt:#22a6bb; --ovsx:#e0609c; --fd:#8fb33a; --gt:#9a8cf0;
     --grid:#262521;
     --brass:#d4a017; --granite:#c9ccd0;
@@ -1300,10 +1062,6 @@ HTML = r"""<!doctype html>
   .refresh:disabled{cursor:default;color:var(--faint)}
   .rmsg{font-size:12px;color:var(--muted);max-width:360px;text-align:right;white-space:pre-wrap}
   .rmsg.err{color:var(--p0)}
-  .lxget{margin:8px 0 12px}
-  .lxget .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  .lxget .rmsg{text-align:left;max-width:none}
-  .lxget .lxsteps{font-size:12px;color:var(--muted);margin-top:4px}
   .xline{color:var(--p0);font-weight:600;font-size:13px;margin:6px 0}
   .clist{list-style:none;padding:0;margin:8px 0}
   .clist li{border:1px solid var(--grid,#d8dadc);border-radius:6px;padding:8px 10px;margin:8px 0}
@@ -1314,7 +1072,7 @@ HTML = r"""<!doctype html>
   .steps{list-style:none;margin:0;padding:0;font-size:12px;color:var(--muted);max-width:360px}
   .steps li{display:grid;grid-template-columns:16px 1fr;gap:6px;align-items:baseline;padding:1px 0}
   .steps .st{text-align:center;font-weight:700}
-  .steps .done .st{color:var(--substack)}
+  .steps .done .st{color:var(--money)}
   .steps .failed .st,.steps .failed .why{color:var(--p0)}
   .steps .running{color:var(--text)}
   .steps .why{grid-column:2;white-space:pre-wrap;word-break:break-word}
@@ -1468,7 +1226,6 @@ HTML = r"""<!doctype html>
   .wbar.nodata .wbfill{height:100%;border-radius:3px;
     background:repeating-linear-gradient(45deg,var(--grid),var(--grid) 3px,transparent 3px,transparent 6px)}
   .wblab{font-size:9px;color:var(--faint);margin-top:3px;white-space:nowrap}
-  .recent{margin-top:12px;padding-top:12px;border-top:1px solid var(--grid)}
   .tile .n.amber{color:var(--p1)} .tile .n.red{color:var(--p0)}
   .tile .n small{font-size:14px;font-weight:600;color:var(--muted)}
   .meter{margin:2px 0 4px}
@@ -1486,11 +1243,6 @@ HTML = r"""<!doctype html>
   table.rtab th:first-child,table.rtab td:first-child{text-align:left;overflow-wrap:anywhere}
   table.rtab th{color:var(--muted);font-weight:620;font-size:12px}
   table.rtab tr.grp td{font-weight:700;color:var(--text)}
-  .rlist{display:flex;flex-direction:column;gap:6px;margin-top:4px}
-  .rrow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline;font-size:12px}
-  .rrow .rt{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .rrow .rsub{color:var(--faint);font-size:11px}
-  .rrow .rv{color:var(--text);font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}
   .chg{font-size:13px;color:var(--muted);margin:2px 0}
   .chg b{color:var(--text);font-variant-numeric:tabular-nums}
   .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:10px 0 2px}
@@ -1561,7 +1313,6 @@ function updatedLine(iso, cadence, staleHours){
   const when=t.toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
   d.innerHTML=`updated ${when} · <span class="age${mins>staleHours*60?' old':''}">${ago}</span> · ${cadence}`;
   return d; }
-function nextSunday(){ const d=new Date(); d.setDate(d.getDate()+((7-d.getDay())%7||7)); return fmtDate(d.toISOString().slice(0,10)); }
 
 function workPanel(work){
   const items=work.items||[];
@@ -1703,7 +1454,7 @@ function weekBars(items, color, unit, tip){
   });
   return wrap;
 }
-function weeklyBlock(w, color, label, unit, {gain=false}={}){
+function weeklyBlock(w, color, label, unit){
   const box=document.createElement('div'); box.className='weekly';
   box.innerHTML=`<div class="wlabel">This week · ${label}</div>`;
   // Bars: one per 7 days, labelled by the last day of the 7.
@@ -1726,9 +1477,7 @@ function weeklyBlock(w, color, label, unit, {gain=false}={}){
   else if(lw!=null){ delta=`<span class="wmuted">the 7 days before: ${fmt(lw)} ${unit}; no % change</span>`; }
   else { delta=`<span class="wmuted">no prior full week to compare yet</span>`; }
   const main=document.createElement('div'); main.className='wmain';
-  // gain: the number is an increase in a running total (LinkedIn); otherwise it's a 7-day count.
-  main.innerHTML=gain?`<span class="wnum">${tw>0?'+':''}${fmt(tw)}</span> <span class="wunit">${unit} gained in the last 7 days</span> · ${delta}`
-                     :`<span class="wnum">${fmt(tw)}</span> <span class="wunit">${unit} in the last 7 days</span> · ${delta}`;
+  main.innerHTML=`<span class="wnum">${fmt(tw)}</span> <span class="wunit">${unit} in the last 7 days</span> · ${delta}`;
   box.appendChild(main);
   if(w.bars && w.bars.ok && w.bars.items.length){
     box.appendChild(weekBars(w.bars.items, color, unit));
@@ -1737,20 +1486,6 @@ function weeklyBlock(w, color, label, unit, {gain=false}={}){
     const n=document.createElement('div'); n.className='wnote'; n.textContent='8-week chart: '+w.bars.reason; box.appendChild(n);
   }
   return box;
-}
-function recentBlock(r){
-  const box=document.createElement('div'); box.className='recent';
-  box.innerHTML=`<div class="wlabel">New posts (last 30 days) · impressions in each post's first 7 days</div>`;
-  if(!r || !r.ok){ const n=document.createElement('div'); n.className='wnote'; n.textContent=(r&&r.reason)||'no data'; box.appendChild(n); return box; }
-  const list=document.createElement('div'); list.className='rlist';
-  r.posts.forEach(p=>{
-    const row=document.createElement('div'); row.className='rrow';
-    const t=document.createElement('span'); t.className='rt'; t.textContent=p.title; t.title=p.title+' ('+p.published+')';
-    const v=document.createElement('span'); v.className='rv';
-    if(p.first7!=null){ v.textContent=fmt(p.first7); } else { v.innerHTML=`<span class="rsub">${p.note||'—'}</span>`; }
-    row.appendChild(t); row.appendChild(v); list.appendChild(row);
-  });
-  box.appendChild(list); return box;
 }
 
 // Details: which panels are open, remembered in this browser. Closed by default.
@@ -1858,7 +1593,6 @@ function ctWhen(iso){
   return (same?'':CT_DAY.format(t)+', ')+CT_TIME.format(t)+' CT';
 }
 function pullFooter(p){
-  if(p && p.export) return `<div class="sf">From your LinkedIn export · last downloaded ${p.downloaded?fmtDate(p.downloaded):'never'}</div>`;
   if(!p || !p.every) return '';
   const lead=`${p.verb||'Updates'} ${p.every}`;
   if(p.failedAt) return `<div class="sf bad" title="Last attempt failed ${ctWhen(p.failedAt)}">${lead} · last pull failed · last good ${ctWhen(p.last)}</div>`;
@@ -1919,15 +1653,14 @@ function renderSummary(){
 }
 
 const C={github:getComputedStyle(document.documentElement).getPropertyValue('--github').trim(),
-         linkedin:getComputedStyle(document.documentElement).getPropertyValue('--linkedin').trim(),
-         substack:getComputedStyle(document.documentElement).getPropertyValue('--substack').trim(),
+         money:getComputedStyle(document.documentElement).getPropertyValue('--money').trim(),
          site:getComputedStyle(document.documentElement).getPropertyValue('--site').trim(),
          cws:getComputedStyle(document.documentElement).getPropertyValue('--cws').trim(),
          mkt:getComputedStyle(document.documentElement).getPropertyValue('--mkt').trim(),
          ovsx:getComputedStyle(document.documentElement).getPropertyValue('--ovsx').trim(),
          fd:getComputedStyle(document.documentElement).getPropertyValue('--fd').trim()};
 
-document.getElementById('sub').textContent=`Jobs · Money · Ghost Tracker · GitHub · LinkedIn · Substack · Site · Newsletter · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
+document.getElementById('sub').textContent=`Jobs · Money · Ghost Tracker · GitHub · Site · Newsletter · Chrome Web Store · Cheatsheets · Fallacy Detector — data through ${DATA.generated}`;
 const grid=document.getElementById('grid');
 
 grid.appendChild(workPanel(DATA.work||{items:[]}));
@@ -2050,8 +1783,8 @@ grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
   const warn=red.length?{level:'red',text:red.join(' · ')}:amber.length?{level:'amber',text:amber.join(' · ')}:null;
   const sOk=!!s.allTime, bOk=!!b.allTime;
   if(!sOk && !bOk){
-    sumTile({id:'money',name,color:C.substack,big:null,label:'no numbers yet',warn});
-    grid.appendChild(card({id:'money',name,color:C.substack,meta,updated:upd,pre,tileDefs:[],empty:true,
+    sumTile({id:'money',name,color:C.money,big:null,label:'no numbers yet',warn});
+    grid.appendChild(card({id:'money',name,color:C.money,meta,updated:upd,pre,tileDefs:[],empty:true,
       emptyMsg:'No money numbers yet — run stripe_stats.py and bmc_stats.py (see the stats-scraper README).'}));
     return;
   }
@@ -2066,7 +1799,7 @@ grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
                 bOk?`BMC <b>${money(b.allTime.amount,bCur)}</b> from <b>${fmt(b.allTime.supporters)}</b> since ${fmtDate(b.trackingSince)}`:null].filter(Boolean).join(' · ');
   // Daily revenue: Stripe's 30 days (BMC payments are few; they're in the numbers, not the line).
   const series=sOk?(s.daily||[]).map(d=>({x:d.day,y:d.revenue/100})):null;
-  sumTile({id:'money',name,color:C.substack,big:money(wk,cur),label:'received · last 7 days'+(same?'':' (Ghost Tracker only: currencies differ)'),
+  sumTile({id:'money',name,color:C.money,big:money(wk,cur),label:'received · last 7 days'+(same?'':' (Ghost Tracker only: currencies differ)'),
     second:sLine+' · '+bLine, third:'All time: '+atLine,
     delta:weekDelta(w)||`the 7 days before: <b>${money(pw,cur)}</b>`,series,warn});
   const tdefs=[];
@@ -2080,7 +1813,7 @@ grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
   if(bOk){ const ev=b.events||{};
     notes.push(`Buy Me a Coffee: live payments not refunded, as the webhooks reported them since ${fmtDate(b.trackingSince)} (webhooks don't replay older ones); supporters = distinct BMC supporter ids. Active memberships: <b>${fmt(b.members||0)}</b>. Deliveries: <b>${fmt(ev.live||0)}</b> live${ev.lastLive?' (last '+when(ev.lastLive)+')':''}, <b>${fmt(ev.test||0)}</b> test${ev.lastTest?' (last '+when(ev.lastTest)+')':''}.`); }
   const post=notes.map(n=>noteLine(n));
-  grid.appendChild(card({id:'money',name,color:C.substack,meta,updated:upd,pre,hint:'revenue per day, notes',
+  grid.appendChild(card({id:'money',name,color:C.money,meta,updated:upd,pre,hint:'revenue per day, notes',
     tileDefs:tdefs, post, series:series||[],seriesLabelFmt:v=>money(Math.round(v*100),sCur),
     chartOpts:{baseline:'zero',area:true,unit:sCur},chartLabel:series?'Ghost Tracker revenue per day · last 30 days · '+sCur:null,top:null}));
 })();
@@ -2090,7 +1823,7 @@ grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
 // automatic fetches, which are counted apart. Zero is a real number here.
 // A missing token file or config is a red ✗, logged once by its pull.
 (function(){
-  const t=DATA.gt||{status:'no-token'}, name='Ghost Tracker', color=getComputedStyle(document.documentElement).getPropertyValue('--gt').trim()||C.substack;
+  const t=DATA.gt||{status:'no-token'}, name='Ghost Tracker', color=getComputedStyle(document.documentElement).getPropertyValue('--gt').trim()||C.money;
   const meta='Usage from the Web App’s read-only stats endpoint (counts only) · hourly · days in Chicago time';
   const when=iso=>new Date(iso).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
   const upd=[], pre=[];
@@ -2141,7 +1874,7 @@ grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
 // as its own tile because sign-ups and paying users are the launch's number.
 // Opens the Ghost Tracker panel.
 (function(){
-  const t=DATA.gt||{status:'no-token'}, color=getComputedStyle(document.documentElement).getPropertyValue('--gt').trim()||C.substack;
+  const t=DATA.gt||{status:'no-token'}, color=getComputedStyle(document.documentElement).getPropertyValue('--gt').trim()||C.money;
   const name='Ghost Tracker sign-ups';
   const warn=t.status==='no-token'?{level:'red',text:'no stats token'}:t.status==='error'?{level:'amber',text:'pull failed'}:null;
   if(!t.allTime){ sumTile({id:'gtusers',panel:'gt',name,color,big:null,label:'no numbers yet',warn}); return; }
@@ -2252,72 +1985,6 @@ function issuesTile(I,V){
     tileDefs:[{l:'Need Owen',v:V.needs},{l:'Open issues',v:V.issues},{l:'Open pull requests',v:V.prs}],head,top:null}));
   sumTile({id:'issues',name,color:C.github,...issuesTile(I,V)});
 })();
-
-function capturePre(p){
-  const out=[];
-  if(!p.latest) return out;
-  out.push(freshLine(`latest capture ${fmtDate(p.latest)} · next scheduled pull Sun ${nextSunday()}`, daysAgo(p.latest), 8));
-  if(p.failedSince && p.failedSince.length) out.push(warnLine(`weekly pull failed on ${p.failedSince.map(fmtDate).join(', ')} — numbers are from ${fmtDate(p.latest)}; see ~/.local/state/stats-scraper/logs/failures.log`));
-  return out;
-}
-const li=DATA.linkedin, lxp=li.exports||{};
-function linkedinPre(p){
-  const out=[];
-  if(lxp.newest){
-    const age=daysAgo(lxp.newest);
-    out.push(freshLine(`newest export ${fmtDate(lxp.newest)} · ${lxp.count} file${lxp.count===1?'':'s'} · export weekly by hand`, age, lxp.staleDays));
-    if(age>lxp.staleDays) out.push(warnLine(`the newest LinkedIn export is ${age} days old — export again: LinkedIn → Analytics → Content → Export (Past 365 days), then Refresh now`));
-  } else {
-    out.push(warnLine(`no LinkedIn export imported yet${p.latest?` — showing the last scraped capture, ${fmtDate(p.latest)}`:''}. Export from LinkedIn → Analytics → Content → Export; it's picked up from Downloads within the hour, or at Refresh now`));
-  }
-  (lxp.unreadable||[]).forEach(n=>out.push(warnLine(`couldn't read ${n} in ~/oat-data/stats/linkedin/ — check it with linkedin_exports.py inspect`)));
-  if(lxp.partial) out.push(noteLine(`${lxp.partial} older post${lxp.partial===1?'':'s'} in the newest export left out: published before its date range, so its number isn't to date`));
-  return out;
-}
-const liExtra=document.createElement('div');
-liExtra.appendChild(li.weekly&&li.weekly.daily
-  ? weeklyBlock(li.weekly, C.linkedin, 'impressions, through '+fmtDate(li.weekly.asOf)+' (newest export)', 'impressions')
-  : weeklyBlock(li.weekly, C.linkedin, 'impressions gained', 'impressions', {gain:true}));
-liExtra.appendChild(recentBlock(li.recent));
-const liT=li.tiles||{};
-grid.appendChild(card({id:'linkedin',name:'LinkedIn',color:C.linkedin,
-  hint:'weekly change, new posts, impressions to date, per post',meta:lxp.newest?'posts in your newest content export':'25-post cohort (scraped, until Dec 7)',
-  updated:[updatedLine(li.updated, 'from your exports · weekly, by hand', 8*24)],pre:linkedinPre(li),
-  tileDefs:[{l:'Impressions · to date, all cohort posts',v:fmt(liT.total||0)},
-            ('engagements' in liT)?{l:'Engagements · in the export range',v:liT.engagements!=null?fmt(liT.engagements):null}
-                                  :{l:'Comments · to date',v:fmt(liT.comments||0)},
-            {l:'Posts in cohort',v:liT.posts||0}],
-  series:li.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'auto',area:false,unit:'impressions'},
-  chartLabel:'Impressions to date, all cohort posts · one point per capture (scraped until Dec 7, then each export)',
-  top:li.top,topLabel:'Impressions to date per post',extra:liExtra}));
-{ const w=li.weekly, ok=w&&w.ok&&!w.partial, age=lxp.newest?daysAgo(lxp.newest):null;
-  let warn=null;
-  if((lxp.unreadable||[]).length) warn={level:'red',text:`${lxp.unreadable.length} export${lxp.unreadable.length===1?'':'s'} unreadable`};
-  else if(!lxp.newest) warn={level:'amber',text:'no export imported yet'};
-  else if(age>lxp.staleDays) warn={level:'amber',text:`export ${age} days old`};
-  sumTile({id:'linkedin',name:'LinkedIn',color:C.linkedin,
-    big:ok?(w.daily?'':(w.thisWeek>0?'+':''))+fmt(w.thisWeek):null,
-    label:ok?(w.daily?'impressions · 7 days to '+fmtDate(w.asOf):'impressions gained · 7 days'):BUILDING,
-    second:`<b>${fmt(liT.total||0)}</b> impressions to date · <b>${liT.posts||0}</b> posts`,
-    delta:weekDelta(w),series:li.trend,warn}); }
-
-const sb=DATA.substack;
-grid.appendChild(card({id:'substack',name:'Substack',color:C.substack,meta:'25-post cohort',
-  hint:'views to date, per post',
-  updated:[updatedLine(sb.updated, 'weekly, Sunday 3am', 8*24)],pre:capturePre(sb),
-  tileDefs:[{l:'Views · to date, all cohort posts',v:fmt(sb.tiles.total||0)},
-            {l:'Open rate · average per post',v:sb.tiles.open!=null?sb.tiles.open+'%':null},
-            {l:'Engagement rate · average per post',v:sb.tiles.eng!=null?sb.tiles.eng+'%':null},{l:'Posts in cohort',v:sb.tiles.posts||0}],
-  series:sb.trend,seriesLabelFmt:fmt,chartOpts:{baseline:'auto',area:false,unit:'views'},
-  chartLabel:'Views to date, all cohort posts · one point per weekly capture',
-  top:sb.top,topLabel:'Views to date per post'}));
-{ const age=sb.latest?daysAgo(sb.latest):null;
-  const sw=sb.weekly, sok=sw&&sw.ok;
-  sumTile({id:'substack',name:'Substack',color:C.substack,
-    big:sok?(sw.thisWeek>0?'+':'')+fmt(sw.thisWeek):null,label:sok?'views gained · week to '+fmtDate(sb.latest):BUILDING,
-    second:`<b>${fmt(sb.tiles.total||0)}</b> views to date`+(sb.tiles.open!=null?` · <b>${sb.tiles.open}%</b> open rate`:'')+` · <b>${sb.tiles.posts||0}</b> posts`,
-    delta:sok?weekDeltaOr(sw,'views'):null,series:sb.trend,
-    warn:(sb.failedSince&&sb.failedSince.length)?{level:'red',text:'weekly pull failed'}:(age!=null&&age>8)?{level:'amber',text:`last capture ${age} days ago`}:null}); }
 
 // What came after the line's last complete day: the export's partial day
 // (pageviews, not plotted, since it always reads low) and today's live count
@@ -2823,7 +2490,7 @@ if(vx.empty){
 })();
 
 document.getElementById('foot').textContent=
-  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts and referrers, Stripe, Buy Me a Coffee, Kit, LinkedIn exports picked up from Downloads), at 4am (Chrome Web Store, plus a backup commit) and after the Sunday Substack pull; the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
+  'Self-contained snapshot — rebuilt hourly (GitHub, live site counts and referrers, Stripe, Buy Me a Coffee, Kit) and at 4am (Chrome Web Store, plus a backup commit); the Cheatsheets VS Code store counts are pulled at 4:15am and the Fallacy Detector PyPI numbers at 4:20am, and show from the next hourly rebuild; the Fallacy Detector Worker stats are pulled hourly. Ages are measured from when you open the page. Data stays on this machine. Refresh now (at '+((DATA.refresh||{}).server||'the local server')+') pulls only the free sources, at most once every 5 minutes.';
 
 renderSummary();
 // "Mark seen": the server copies the tile numbers this page was built from
@@ -2966,54 +2633,6 @@ document.getElementById('closeall').onclick=()=>setAll(false);
   };
 })();
 
-// LinkedIn "Get new export": only when served by the dashboard server. The server opens
-// LinkedIn's content analytics page in the browser and watches ~/Downloads for 10 minutes;
-// you pick Past 365 days and click Export there yourself. Nothing here touches LinkedIn.
-// When the export has been imported and the dashboard rebuilt, the page says so (it has
-// no live update, so: reload).
-(function(){
-  if(!/^https?:$/.test(location.protocol)) return;
-  const panel=document.getElementById('p-linkedin'); if(!panel) return;
-  const box=document.createElement('div'); box.className='lxget'; box.hidden=true;
-  box.innerHTML='<div class="row"><button class="refresh" type="button">Get new export</button><span class="rmsg" aria-live="polite"></span></div>'
-    +'<div class="lxsteps">Pick Past 365 days, click Export, leave the file in Downloads.</div>';
-  const meta=panel.querySelector('.meta'); (meta||panel.querySelector('h2')).after(box);
-  const b=box.querySelector('button'), msg=box.querySelector('.rmsg');
-  const say=(h,err)=>{ msg.innerHTML=h||''; msg.className='rmsg'+(err?' err':''); };
-  const clock=iso=>new Date(iso).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
-  let timer=null;
-  function show(st){
-    if(st.state==='watching'){ b.disabled=false; say('Watching Downloads for the export until '+clock(st.until)+'.'); return true; }
-    if(st.state==='importing'){ b.disabled=true; say('Importing '+(st.file||'the export')+'…'); return true; }
-    b.disabled=false;
-    if(st.state==='imported') say('Imported, <a href="">reload</a>');
-    else if(st.state==='timeout') say('No export arrived in 10 minutes. Press again when you’re ready.',true);
-    else if(st.state==='failed') say(st.message||'The import failed.',true);
-    return false;
-  }
-  async function poll(){
-    clearTimeout(timer);
-    let st=null;
-    try{ const r=await fetch('/linkedin/status',{cache:'no-store'}); if(r.ok) st=await r.json(); }catch(e){}
-    if(!st){ say('Lost touch with the dashboard server.',true); b.disabled=false; return; }
-    if(show(st)) timer=setTimeout(poll,3000);
-  }
-  fetch('/linkedin/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(st=>{
-    if(!st) return;
-    box.hidden=false;
-    if(st.state==='watching'||st.state==='importing') poll();
-  }).catch(()=>{});
-  b.onclick=async()=>{
-    b.disabled=true; say('Opening LinkedIn…');
-    try{
-      const res=await fetch('/linkedin/export',{method:'POST',headers:{'X-OAT-Refresh':'1'},cache:'no-store'});
-      const body=await res.json().catch(()=>({error:'HTTP '+res.status}));
-      if(!res.ok){ b.disabled=false; say(body.error||('HTTP '+res.status),true); return; }
-      poll();
-    }catch(e){ b.disabled=false; say('The dashboard server didn’t answer: '+e.message,true); }
-  };
-})();
-
 // Font-size control: scales the whole page via CSS zoom; remembered per viewer.
 (function(){
   const root=document.documentElement;
@@ -3069,6 +2688,5 @@ with open(OUT, "w") as f:
     f.write(out_html)
 print(f"wrote {OUT} ({len(out_html):,} bytes)")
 print("sources:",
-      "stats" if os.path.exists(STATS) else "stats:MISSING",
       "github" if os.path.exists(GH) else "github:MISSING",
       "site" if os.path.exists(PV) else "site:MISSING")

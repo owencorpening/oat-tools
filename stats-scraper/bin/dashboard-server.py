@@ -22,13 +22,10 @@ free pulls on request, so the page's "Refresh now" button works.
                                pull --force) and the VS Code stores
                                (vscode_stats.py pull --force), and Fallacy
                                Detector's Worker stats and PyPI numbers
-                               (fallacy_stats.py worker / pypi --force), and
-                               LinkedIn exports picked up from ~/Downloads
-                               (linkedin_exports.py import, no network) at
+                               (fallacy_stats.py worker / pypi --force) at
                                the same time, then the dashboard rebuild once
-                               all seven have finished.
-                               A failed step doesn't stop the rest. Never the
-                               Substack pull, and nothing contacts LinkedIn. 409 while one runs; 429
+                               all have finished. A failed step doesn't stop
+                               the rest. 409 while one runs; 429
                                with retryAfter (seconds) inside the cooldown.
   GET  /refresh/status         the current or last job: {"running", "started",
                                "finished", "steps": [{"key", "name", "state":
@@ -36,16 +33,6 @@ free pulls on request, so the page's "Refresh now" button works.
                                "seconds", "startedAt", "typical" (seconds the
                                step took last time it succeeded, or null)}],
                                "lastRefresh", "nextAllowed"}
-
-  POST /linkedin/export        opens LinkedIn's creator content analytics page
-                               in the default browser (xdg-open) and watches
-                               ~/Downloads for a new export for 10 minutes,
-                               every 5 seconds. When one lands it runs the
-                               LinkedIn import step and the rebuild (the same
-                               steps as Refresh now). Nothing here contacts
-                               LinkedIn: you click Export there yourself.
-  GET  /linkedin/status        {"state": idle|watching|importing|imported|
-                               timeout|failed, "until", "file", "message", "at"}
 
   POST /baseline               "Mark seen": copies the tile numbers the last
                                build saved (tile-values.json) to baseline.json
@@ -123,16 +110,7 @@ STEPS = [("github", "GitHub traffic"), ("goatcounter", "GoatCounter"), ("refs", 
          ("kit", "Newsletter (Kit)"), ("comments", "Site comments"), ("stripe", "Money (Stripe)"), ("gt", "Ghost Tracker usage"), ("bmc", "Money (Buy Me a Coffee)"),
          ("cws", "Chrome Web Store"), ("vscode", "Cheatsheets (VS Code stores)"),
          ("fdworker", "Fallacy Detector (Worker)"), ("fdpypi", "Fallacy Detector (PyPI)"),
-         ("linkedin", "LinkedIn exports"), ("rebuild", "Rebuild dashboard")]
-
-# LinkedIn export: open the page, then watch Downloads for the file.
-LINKEDIN_URL = "https://www.linkedin.com/analytics/creator/content/"
-DOWNLOADS = Path(os.environ.get("OAT_DOWNLOADS") or HOME / "Downloads")
-LINKEDIN_DIR = Path(os.environ.get("OAT_LINKEDIN_DIR") or HOME / "oat-data/stats/linkedin")
-WATCH_SECONDS = int(os.environ.get("OAT_LINKEDIN_WATCH") or 600)
-WATCH_POLL = float(os.environ.get("OAT_LINKEDIN_POLL") or 5)
-EXPORT_EXTS = (".xlsx", ".csv")      # linkedin_exports.EXTS
-EXPORT_MANIFEST = "imported.json"     # linkedin_exports.MANIFEST
+         ("rebuild", "Rebuild dashboard")]
 
 _lock = threading.Lock()   # held for the whole job: one refresh at a time
 _running = False
@@ -267,113 +245,6 @@ def _run_job(job):
         _lock.release()
 
 
-_lx_lock = threading.Lock()
-_lx = {"state": "idle", "until": None, "file": None, "message": None, "at": None}
-
-
-def _lx_set(**fields):
-    with _lx_lock:
-        _lx.update(fields, at=_iso(time.time()))
-
-
-def _lx_imported_since(t0):
-    """Names in the LinkedIn manifest imported at or after t0 (a time.time())."""
-    try:
-        man = json.loads((LINKEDIN_DIR / EXPORT_MANIFEST).read_text())
-    except (OSError, ValueError):
-        return []
-    since = _iso(t0)
-    return sorted(k for k, v in man.items() if isinstance(v, dict) and (v.get("imported") or "") >= since)
-
-
-def _lx_new_files(t0):
-    """{name: size} for export-like files in Downloads changed at or after t0."""
-    out = {}
-    try:
-        entries = list(DOWNLOADS.iterdir())
-    except OSError:
-        return out
-    for p in entries:
-        try:
-            if p.suffix.lower() in EXPORT_EXTS and p.is_file() and not p.is_symlink():
-                st = p.stat()
-                if st.st_mtime >= t0 - 2:
-                    out[p.name] = st.st_size
-        except OSError:
-            continue
-    return out
-
-
-def _lx_import():
-    """The LinkedIn import step, then the rebuild, under the stats lock.
-    Returns an error string, or None."""
-    lockf = _take_stats_lock()
-    if lockf is None:
-        return "another stats job held the lock for 5 minutes"
-    try:
-        env = dict(os.environ, STATS_LOCK_HELD="1")
-        for key in ("linkedin", "rebuild"):
-            st = {"key": key}
-            _run_step(st, env)
-            if st["state"] != "done":
-                return f"{key}: {st.get('error') or 'failed'}"
-        return None
-    finally:
-        lockf.close()
-
-
-def _lx_watch(t0, until, sleep=time.sleep, now=time.time):
-    """Poll Downloads until an export is imported or until() has passed.
-    until is a function, so a second press of the button can extend the watch."""
-    seen, ignored = {}, set()
-    while now() < until():
-        done = _lx_imported_since(t0)
-        if done:   # the hourly job may have imported it first
-            return _lx_set(state="imported", file=done[-1], message="Imported, reload")
-        files = {n: sz for n, sz in _lx_new_files(t0).items() if n not in ignored}
-        # Same size as at the last poll: the download has finished.
-        ready = [n for n, sz in files.items() if seen.get(n) == sz]
-        seen = files
-        if ready:
-            _lx_set(state="importing", file=ready[0], message="Importing…")
-            err = _lx_import()
-            done = _lx_imported_since(t0)
-            if done:
-                return _lx_set(state="imported", file=done[-1],
-                               message="Imported, reload" if not err else f"Imported, but {err}")
-            if err:
-                return _lx_set(state="failed", message=err)
-            ignored.update(ready)   # not a LinkedIn export: keep watching
-            _lx_set(state="watching", file=None, message=None)
-        sleep(WATCH_POLL)
-    _lx_set(state="timeout", message="No export arrived in 10 minutes.")
-
-
-_lx_until = [0.0]   # the watch's end time (time.time()); a second press pushes it out
-
-
-def _lx_start(opener=subprocess.Popen):
-    """Open LinkedIn's page and start the watch, or extend one already
-    running. Returns the end time as ISO."""
-    t0 = time.time()
-    _lx_until[0] = t0 + WATCH_SECONDS
-    opener(["xdg-open", LINKEDIN_URL], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-           stderr=subprocess.DEVNULL, start_new_session=True)
-    with _lx_lock:
-        running = _lx["state"] in ("watching", "importing")
-    _lx_set(until=_iso(_lx_until[0]))
-    if not running:
-        _lx_set(state="watching", file=None, message=None)
-
-        def run():
-            try:
-                _lx_watch(t0, lambda: _lx_until[0])
-            except Exception as e:  # never leave it "watching" forever
-                _lx_set(state="failed", message=f"dashboard server error: {e}")
-        threading.Thread(target=run, daemon=True).start()
-    return _iso(_lx_until[0])
-
-
 # ---------- site comments (the comments Worker's admin API) ----------
 COMMENT_ACTION = re.compile(r"^/comments/(\d{1,12})/(approve|reject)$")
 COMMENT_FIELDS = ("id", "slug", "name", "created_at", "body")   # never the email
@@ -481,9 +352,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._hn_desk(lambda f: desk_state.load(f))
         if path == "/status":
             return self._send(200, _status())
-        if path == "/linkedin/status":
-            with _lx_lock:
-                return self._send(200, dict(_lx))
         if path == "/refresh/status":
             job = _job or {"started": None, "finished": None, "steps": []}
             return self._send(200, {**job, **_status()})
@@ -543,14 +411,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global _running, _job
         path = self.path.split("?", 1)[0]
-        if path == "/linkedin/export":
-            if not self._from_page():
-                return self._send(403, {"error": "only from the dashboard page itself"})
-            try:
-                until = _lx_start()
-            except OSError as e:
-                return self._send(500, {"error": f"couldn't open the browser: {e}"})
-            return self._send(202, {"ok": True, "until": until})
         if path == "/baseline":
             return self._mark_seen()
         m = HN_ACTION.match(path)
