@@ -31,7 +31,7 @@ METRICS = {
     "bmc":      ("Buy Me a Coffee, all time", "cents", "good"),
     "gt":       ("Ghost Tracker opens to date (not Apple fetches)", "count", "good"),
     "gtusers":  ("Ghost Tracker accounts", "count", "good"),
-    "sources":  ("LinkedIn visitors, last 7 days (referrer + tagged links)", "count", "good"),
+    "sources":  ("visitors to the top page, last 7 days", "count", "good"),
     "jobs":     ("PRs merged on jobs in flight", "count", "good"),
     "github":   ("GitHub unique visitors, daily counts added up, all days", "count", "good"),
     "site":     ("pageviews since the reset", "count", "good"),

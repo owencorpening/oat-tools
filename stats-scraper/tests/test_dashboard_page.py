@@ -297,7 +297,7 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertEqual((saved["values"]["money"], saved["values"]["bmc"]), (None, 500), "no Stripe key; BMC's 500 cents")
         self.assertEqual(saved["values"]["gt"], 4, "Ghost Tracker opens to date, Apple fetches left out")
         self.assertEqual(saved["values"]["gtusers"], 3, "Ghost Tracker accounts")
-        self.assertEqual(saved["values"]["sources"], 2 + 4 + 1, "LinkedIn app referrer + linkedin and featured campaigns")
+        self.assertEqual(saved["values"]["sources"], 3, "visitors to the top page, /tools/riffkit")
         self.assertEqual(saved["values"]["jobs"], 1, "PRs merged since the job started")
         self.assertIn('id="markseen"', self.page)
 
