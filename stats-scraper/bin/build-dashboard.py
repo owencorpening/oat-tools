@@ -771,7 +771,8 @@ ROUTINES_DIR = os.path.join(os.path.dirname(os.path.dirname(SYSTEMD_DIR)), "loca
 TILE_SCHEDULE = {
     # tile id: (timer, what the timer does for it; None = "Updates")
     "work":     ("stats-hourly.timer", None),        # the hourly rebuild reads the Project
-    "money":    ("stats-hourly.timer", None),        # stripe_stats.py, bmc_stats.py
+    "money":    ("stats-hourly.timer", None),        # stripe_stats.py (Ghost Tracker revenue)
+    "bmc":      ("stats-hourly.timer", None),        # bmc_stats.py
     "gt":       ("stats-hourly.timer", None),        # ghost_tracker_stats.py
     "gtusers":  ("stats-hourly.timer", None),        # ghost_tracker_stats.py (sign-ups)
     "sources":  ("stats-hourly.timer", None),        # goatcounter_refs.py + the daily export
@@ -874,9 +875,8 @@ def tile_pulls():
     got = {}
     cache = _json(os.path.join(stats, "project-items.json")) or {}
     got["work"] = (_utc(cache.get("fetched")), _utc(datetime.now().isoformat()) if DATA["work"].get("cachedAt") else None)
-    money = [_fetched_file(STRIPE_FILE), _fetched_file(BMC_FILE)]
-    lasts = [l for l, _ in money]
-    got["money"] = (None if None in lasts else min(lasts), max((f for _, f in money if f), default=None))
+    got["money"] = _fetched_file(STRIPE_FILE)
+    got["bmc"] = _fetched_file(BMC_FILE)
     got["gt"] = _fetched_file(GT_FILE)
     got["gtusers"] = got["gt"]
     got["sources"] = _fetched_file(GC_REFS)
@@ -934,15 +934,12 @@ def tile_values(D, now):
         out[tile] = (value, tc.value_at(points, ago) if points is not None else ago_value)
     put("work", len(D["work"]["items"]))
     s, b = D["stripe"] or {}, D["bmc"] or {}
-    s_ok, b_ok = bool(s.get("allTime")), bool(b.get("allTime"))
-    if s_ok or b_ok:   # the same sum as the tile: BMC only when it's in Stripe's currency
-        same = not s_ok or not b_ok or (s.get("currency") or "usd").upper() == (b.get("currency") or "USD").upper()
-        bmc = b["allTime"]["amount"] if b_ok and same else 0
-        st = s["allTime"]["revenue"] if s_ok else 0
-        pts = [(t, v + bmc) for t, v in tc.daily_points({d["day"]: d["revenue"] for d in s.get("daily") or []}, st, SITE_TZ)] if s_ok else None
-        put("money", st + bmc, pts)
+    if s.get("allTime"):
+        rev = s["allTime"]["revenue"]
+        put("money", rev, tc.daily_points({d["day"]: d["revenue"] for d in s.get("daily") or []}, rev, SITE_TZ))
     else:
         put("money", None)
+    put("bmc", b["allTime"]["amount"] if b.get("allTime") else None)
     t = D["gt"] or {}
     if t.get("allTime"):
         gto = t["allTime"].get("opens") or 0
@@ -1110,6 +1107,8 @@ HTML = r"""<!doctype html>
     margin-top:3px;font-variant-numeric:tabular-nums}
   .stile .srows .k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stile .srows .v{text-align:right;color:var(--text);font-weight:650;white-space:nowrap}
+  .stile .srows a.k{color:inherit;text-decoration:none} .stile .srows a.k:hover{color:var(--text);text-decoration:underline}
+  .stile .sh a{color:inherit;text-decoration:none} .stile .sh a:hover{text-decoration:underline}
   .stile .srows .h{grid-column:1 / -1;font-size:11px;color:var(--faint);margin-top:3px}
   .stile .sd .wpct{font-weight:650;color:var(--text)} .stile .sd .wpct.down{color:var(--p0)}
   .stile .sw{font-size:11px;font-weight:650;line-height:1.3;margin-top:2px}
@@ -1538,6 +1537,15 @@ function card({id,name,color,meta,updated,pre,tileDefs,head,post,series,seriesLa
 // above the panels at the end. A tile: name, one big number, an optional
 // second line, the week-over-week change, a warning, and a sparkline or meter.
 const SUMMARY=[];
+// Tiles that share one place in the grid. The lead part gives the headline
+// number and the line; every part adds its `lines` ({k, v}), each a link to
+// that part's own panel. A warning on any part shows here, named, so a
+// quiet part can't hide a failed build or a comment waiting.
+const COMBINED=[
+  {id:'todo',name:'GitHub to-do',color:'var(--brass)',parts:['issues','work','builds']},
+  {id:'gtall',name:'Ghost Tracker',color:'var(--gt)',parts:['gt','gtusers','money']},
+  {id:'audience',name:'Audience',color:'var(--site)',parts:['kit','comments','bmc']},
+];
 function sumTile(o){ SUMMARY.push(o); }
 function spark(series, color){
   const pts=(series||[]).slice(-30).map(d=>d.y).filter(v=>v!=null);
@@ -1592,25 +1600,65 @@ function ctWhen(iso){
   const same=CT_KEY.format(t)===CT_KEY.format(new Date());
   return (same?'':CT_DAY.format(t)+', ')+CT_TIME.format(t)+' CT';
 }
-function pullFooter(p){
+function pullFooter(p,name){
   if(!p || !p.every) return '';
-  const lead=`${p.verb||'Updates'} ${p.every}`;
+  const v=p.verb||'Updates', lead=(name?`${name}: ${v.toLowerCase()}`:v)+` ${p.every}`;
   if(p.failedAt) return `<div class="sf bad" title="Last attempt failed ${ctWhen(p.failedAt)}">${lead} · last pull failed · last good ${ctWhen(p.last)}</div>`;
   return `<div class="sf">${lead} · last pulled ${ctWhen(p.last)}</div>`;
 }
 // A tile's change since the baseline: classes for the glow and a line
 // "▲ +12 · 0.5/h" (DATA.changes, from tile_changes.py at build time).
 function changeOf(id){ return ((DATA.changes||{}).tiles||{})[id]||null; }
-function changeLine(c){
+function changeLine(c,name){
   if(!c) return '';
   if(c.state==='new') return '<div class="sc new">new since Mark seen</div>';
   if(c.state!=='changed') return '';
-  return `<div class="sc" title="${c.metric}: ${c.deltaText} (${c.good?'good':'bad'} direction)"><span class="ar">${c.direction==='up'?'▲':'▼'}</span> ${c.deltaText} <span class="rt">· ${c.rateText}</span></div>`;
+  return `<div class="sc" title="${c.metric}: ${c.deltaText} (${c.good?'good':'bad'} direction)"><span class="ar">${c.direction==='up'?'▲':'▼'}</span> ${c.deltaText}${name?' '+name:''} <span class="rt">· ${c.rateText}</span></div>`;
 }
 function renderChangeBar(){
   const ch=DATA.changes, el=document.getElementById('chsince');
   if(!ch){ el.textContent=''; return; }
   el.textContent=ch.source==='mark'?'Changes since '+ctWhen(ch.since):'Changes since 24 h ago (no Mark seen yet)';
+}
+function openPanel(pid,e){
+  const p=document.getElementById('p-'+pid); if(!p) return;
+  e.preventDefault();
+  const d=p.querySelector('details.more'); if(d && !d.open) d.open=true;
+  p.scrollIntoView({behavior:'smooth',block:'start'});
+  try{ history.replaceState(null,'','#p-'+pid); }catch(err){}
+}
+function combinedTile(g,parts){
+  const lead=parts[0], red=parts.some(s=>s.warn&&s.warn.level==='red');
+  const el=document.createElement('div'); el.className='stile combined'+(red?' red':'');
+  el.dataset.tile=g.id; el.style.setProperty('--c',g.color);
+  const link=(s,cls,text)=>`<a class="${cls}" href="#p-${s.panel||s.id}" data-panel="${s.panel||s.id}" title="${escH(s.name)}: open the details">${escH(text)}</a>`;
+  let h=`<div class="sh"><span class="dot" style="background:${g.color}"></span>${link(lead,'nm',g.name)}</div>`;
+  h+=`<div class="sn">${lead.big==null?'—':lead.big}</div><div class="sl">${lead.label||''}</div>`;
+  h+='<div class="srows">'+parts.map(s=>(s.lines||[]).map(l=>link(s,'k',l.k)+`<span class="v">${l.v}</span>`).join('')).join('')+'</div>';
+  if(lead.delta) h+=`<div class="sd">${lead.delta}</div>`;
+  // Red first; parts with the same warning (one failed pull) say it once.
+  const said=new Set();
+  parts.filter(s=>s.warn).sort((a,b)=>(b.warn.level==='red')-(a.warn.level==='red')).forEach(s=>{
+    const key=(s.panel||s.id)+s.warn.text; if(said.has(key)) return; said.add(key);
+    h+=`<div class="sw ${s.warn.level}">${s.warn.level==='red'?'✗':'⚠'} ${escH(s.name)}: ${s.warn.text}</div>`; });
+  const ch=parts.map(s=>({s,c:changeOf(s.id)})).filter(x=>x.c&&x.c.state==='changed');
+  if(ch.length){
+    const size=['small','medium','large'];
+    el.classList.add('chg','pulse',ch.every(x=>x.c.good)?'good':'bad',size[Math.max(...ch.map(x=>size.indexOf(x.c.bucket)))]);
+    ch.forEach(x=>{ h+=changeLine(x.c,escH(x.s.unit||'')); });
+  } else el.classList.add('unchg');
+  el.innerHTML=h;
+  if(lead.series){ const sv=spark(lead.series,g.color); if(sv) el.appendChild(sv); }
+  // One footer per schedule, dated by its oldest pull; a failed part gets its own.
+  const by=new Map();
+  parts.forEach(s=>{ const p=(DATA.pulls||{})[s.id]; if(!p||!p.every) return;
+    if(p.failedAt){ by.set('failed '+(s.panel||s.id),{p,name:s.name}); return; }
+    const k=(p.verb||'')+p.every, o=by.get(k);
+    if(!o) by.set(k,{p,name:p.verb?s.name:null});
+    else if(!p.last||(o.p.last&&p.last<o.p.last)) o.p=p; });
+  by.forEach(({p,name})=>el.insertAdjacentHTML('beforeend',pullFooter(p,name)));
+  el.querySelectorAll('a[data-panel]').forEach(a=>a.addEventListener('click',e=>openPanel(a.dataset.panel,e)));
+  return el;
 }
 function renderSummary(){
   const box=document.getElementById('summary'); box.innerHTML='';
@@ -1618,6 +1666,12 @@ function renderSummary(){
   const any=SUMMARY.some(s=>{ const c=changeOf(s.id); return c&&c.state==='changed'; });
   box.classList.toggle('anychg',any);
   SUMMARY.forEach(s=>{
+    const g=COMBINED.find(g=>g.parts.includes(s.id));
+    if(g){   // the whole group goes where its first part would
+      const parts=g.parts.map(id=>SUMMARY.find(x=>x.id===id)).filter(Boolean);
+      if(SUMMARY.find(x=>g.parts.includes(x.id))===s) box.appendChild(combinedTile(g,parts));
+      return;
+    }
     const a=document.createElement('a'); a.className='stile'+(s.warn&&s.warn.level==='red'?' red':'');
     const pid=s.panel||s.id;
     a.href='#p-'+pid; a.style.setProperty('--c',s.color);
@@ -1641,13 +1695,7 @@ function renderSummary(){
     if(s.meter){ const m=document.createElement('div'); m.className='smeter';
       m.innerHTML=`<i class="${s.meter.level||''}" style="width:${Math.max(0,Math.min(100,s.meter.pct))}%"></i>`; a.appendChild(m); }
     const pf=pullFooter((DATA.pulls||{})[s.id]); if(pf) a.insertAdjacentHTML('beforeend',pf);
-    a.addEventListener('click',e=>{
-      const p=document.getElementById('p-'+pid); if(!p) return;
-      e.preventDefault();
-      const d=p.querySelector('details.more'); if(d && !d.open) d.open=true;
-      p.scrollIntoView({behavior:'smooth',block:'start'});
-      try{ history.replaceState(null,'','#p-'+pid); }catch(err){}
-    });
+    a.addEventListener('click',e=>openPanel(pid,e));
     box.appendChild(a);
   });
 }
@@ -1751,16 +1799,16 @@ grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
   const prog=items.filter(i=>i.status==='In progress').length, late=items.filter(i=>i.target&&i.target<today).length;
   const hi=items.filter(i=>i.priority==='P0'||i.priority==='P1').length;
   const md=items.filter(i=>i.flag==='maybe done').length, sl=items.filter(i=>i.flag==='stale').length;
-  sumTile({id:'work',name:'Work',color:getComputedStyle(document.documentElement).getPropertyValue('--brass').trim(),
-    big:fmt(items.length)+(md?` <small>· ${md} maybe done</small>`:''),label:'open · in progress &amp; next',
-    second:`<b>${prog}</b> in progress · <b>${hi}</b> P0/P1`+(sl?` · <b>${sl}</b> stale`:''),
+  sumTile({id:'work',name:'Work',unit:'open',big:fmt(items.length),
+    lines:[{k:'In progress & next',v:fmt(items.length)+(prog?` · ${prog} started`:'')},{k:'P0/P1',v:fmt(hi)}]
+      .concat(md?[{k:'Maybe done',v:fmt(md)}]:[],sl?[{k:'Stale',v:fmt(sl)}]:[]),
     warn:late?{level:'red',text:`${late} past target date`}:w.cachedAt?{level:'amber',text:'cached list: gh unreachable'}:null});
 })();
 
 // Money: Ghost Tracker on Stripe (read-only key) and Buy Me a Coffee through
-// the bmc-webhook Worker (oat-tools #87). Headline = both, last 7 days, when
-// they're in the same currency. Zero is a real number here. A missing key or
-// token is a red ✗, logged by its pull.
+// the bmc-webhook Worker (oat-tools #87): one panel, two summary parts, Stripe
+// in the Ghost Tracker tile and Buy Me a Coffee in Audience. Zero is a real
+// number here. A missing key or token is a red ✗, logged by its pull.
 (function(){
   const s=DATA.stripe||{status:'no-key'}, b=DATA.bmc||{status:'no-key'}, name='Money';
   const meta='Ghost Tracker: Stripe charges (read-only key) · Buy Me a Coffee: webhooks via the bmc-webhook Worker · both hourly';
@@ -1778,30 +1826,19 @@ grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
     pre.push(noteLine('The token is the bmc-webhook Worker’s READ_TOKEN; keyring: <code>service oat-stats account bmc-read-token</code>. See bmc_stats.py.'));
   } else upd.push(updatedLine(b.fetched, 'Buy Me a Coffee: hourly', 2));
   if(b.status==='error') pre.push(warnLine(`last Buy Me a Coffee pull failed (${b.error})${b.allTime?' — showing the last good numbers':''}`));
-  const red=[s.status==='no-key'?'no Stripe key':null, b.status==='no-key'?'no BMC token':null].filter(Boolean);
-  const amber=[s.status==='error'?'Stripe pull failed':null, b.status==='error'?'BMC pull failed':null].filter(Boolean);
-  const warn=red.length?{level:'red',text:red.join(' · ')}:amber.length?{level:'amber',text:amber.join(' · ')}:null;
-  const sOk=!!s.allTime, bOk=!!b.allTime;
+  const sOk=!!s.allTime, bOk=!!b.allTime, sCur=(s.currency||'usd').toUpperCase(), bCur=(b.currency||'USD').toUpperCase();
+  const partWarn=(d,none)=>d.status==='no-key'?{level:'red',text:none}:d.status==='error'?{level:'amber',text:'last pull failed'}:null;
+  sumTile({id:'money',name:'Stripe',unit:'revenue',warn:partWarn(s,'no read key'),
+    lines:[{k:'Revenue · 7 days',v:sOk?money(s.week.revenue,sCur):'—'},{k:'Revenue · all time',v:sOk?money(s.allTime.revenue,sCur):'—'}]});
+  sumTile({id:'bmc',panel:'money',name:'Buy Me a Coffee',unit:'coffee',warn:partWarn(b,'no read token'),
+    lines:[{k:'Buy Me a Coffee · 7 days',v:bOk?money(b.week.amount,bCur):'—'},{k:'Buy Me a Coffee · all time',v:bOk?money(b.allTime.amount,bCur):'—'}]});
   if(!sOk && !bOk){
-    sumTile({id:'money',name,color:C.money,big:null,label:'no numbers yet',warn});
     grid.appendChild(card({id:'money',name,color:C.money,meta,updated:upd,pre,tileDefs:[],empty:true,
       emptyMsg:'No money numbers yet — run stripe_stats.py and bmc_stats.py (see the stats-scraper README).'}));
     return;
   }
-  const sCur=(s.currency||'usd').toUpperCase(), bCur=(b.currency||'USD').toUpperCase();
-  const same=!sOk||!bOk||sCur===bCur, cur=sOk?sCur:bCur;
-  const wk=(sOk?s.week.revenue:0)+(bOk&&same?b.week.amount:0);
-  const pw=(sOk?(s.prevWeek||{}).revenue||0:0)+(bOk&&same?(b.prevWeek||{}).amount||0:0);
-  const w={ok:true,thisWeek:wk,lastWeek:pw,pct:pw?Math.round((wk-pw)/pw*1000)/10:null}; w.down25=w.pct!=null&&w.pct<-25;
-  const sLine=sOk?`Ghost Tracker <b>${money(s.week.revenue,sCur)}</b> · <b>${fmt(s.week.customers)}</b> paying`:'Ghost Tracker —';
-  const bLine=bOk?`BMC <b>${money(b.week.amount,bCur)}</b> · <b>${fmt(b.week.supporters)}</b> supporter${b.week.supporters===1?'':'s'}`:'BMC —';
-  const atLine=[sOk?`GT <b>${money(s.allTime.revenue,sCur)}</b> from <b>${fmt(s.allTime.customers)}</b>`:null,
-                bOk?`BMC <b>${money(b.allTime.amount,bCur)}</b> from <b>${fmt(b.allTime.supporters)}</b> since ${fmtDate(b.trackingSince)}`:null].filter(Boolean).join(' · ');
   // Daily revenue: Stripe's 30 days (BMC payments are few; they're in the numbers, not the line).
   const series=sOk?(s.daily||[]).map(d=>({x:d.day,y:d.revenue/100})):null;
-  sumTile({id:'money',name,color:C.money,big:money(wk,cur),label:'received · last 7 days'+(same?'':' (Ghost Tracker only: currencies differ)'),
-    second:sLine+' · '+bLine, third:'All time: '+atLine,
-    delta:weekDelta(w)||`the 7 days before: <b>${money(pw,cur)}</b>`,series,warn});
   const tdefs=[];
   if(sOk) tdefs.push({l:'Ghost Tracker · last 7 days',v:money(s.week.revenue,sCur)},{l:'Ghost Tracker paying · 7 days',v:fmt(s.week.customers)},
                      {l:'Ghost Tracker · all time',v:money(s.allTime.revenue,sCur)},{l:'Ghost Tracker paying · all time',v:fmt(s.allTime.customers)});
@@ -1844,10 +1881,8 @@ grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
   const w={ok:true,thisWeek:wk.opens||0,lastWeek:pw.opens||0,pct:pw.opens?Math.round(((wk.opens||0)-pw.opens)/pw.opens*1000)/10:null};
   w.down25=w.pct!=null&&w.pct<-25;
   const series=(t.daily||[]).map(d=>({x:d.day,y:d.opens||0}));
-  const apple=n=>`<b>${fmt(n||0)}</b> Apple fetch${n===1?'':'es'}`;
-  sumTile({id:'gt',name,color,big:fmt(wk.opens||0),label:'opens · last 7 days',
-    second:`<b>${fmt(wk.emails||0)}</b> tracked email${wk.emails===1?'':'s'} · ${apple(wk.apple)}`,
-    third:`<b>${fmt(u.total||0)}</b> account${u.total===1?'':'s'} · <b>${fmt(u.paying||0)}</b> paying · <b>${fmt(u.activeLast7||0)}</b> active this week`,
+  sumTile({id:'gt',name,unit:'opens',color,big:fmt(wk.opens||0),label:'opens · last 7 days',
+    lines:[{k:'Tracked emails · 7 days',v:fmt(wk.emails||0)}],
     delta:weekDelta(w)||`the 7 days before: <b>${fmt(pw.opens||0)}</b> opens`,series,warn});
   const tdefs=[
     {l:'Opens · last 7 days',v:fmt(wk.opens||0)},{l:'Apple fetches · last 7 days',v:fmt(wk.apple||0)},
@@ -1870,21 +1905,11 @@ grid.appendChild(jobsPanel(DATA.jobs||{jobs:[]}));
     chartOpts:{baseline:'zero',area:true},chartLabel:'Opens per day (not Apple fetches) · last 30 days',top:null,after:tb}));
 })();
 
-// Ghost Tracker sign-ups: the same pull as the usage tile, the accounts side,
-// as its own tile because sign-ups and paying users are the launch's number.
-// Opens the Ghost Tracker panel.
+// Ghost Tracker sign-ups: the same pull as the usage part, the accounts side.
 (function(){
-  const t=DATA.gt||{status:'no-token'}, color=getComputedStyle(document.documentElement).getPropertyValue('--gt').trim()||C.money;
-  const name='Ghost Tracker sign-ups';
-  const warn=t.status==='no-token'?{level:'red',text:'no stats token'}:t.status==='error'?{level:'amber',text:'pull failed'}:null;
-  if(!t.allTime){ sumTile({id:'gtusers',panel:'gt',name,color,big:null,label:'no numbers yet',warn}); return; }
-  const u=t.users||{}, s=DATA.stripe||{};
-  const pay=s.week?` · Stripe: <b>${fmt(s.week.customers||0)}</b> paid this week`:'';
-  sumTile({id:'gtusers',panel:'gt',name,color,big:fmt(u.newLast7||0),
-    label:`new account${u.newLast7===1?'':'s'} · last 7 days`,
-    second:`<b>${fmt(u.total||0)}</b> account${u.total===1?'':'s'} · <b>${fmt(u.paying||0)}</b> paying`+pay,
-    third:`<b>${fmt(u.newLast30||0)}</b> new in 30 days · <b>${fmt(u.activeLast7||0)}</b> sent tracked mail this week`,
-    warn});
+  const t=DATA.gt||{status:'no-token'}, u=t.users||{}, have=!!t.allTime, n=v=>have?fmt(v||0):'—';
+  sumTile({id:'gtusers',panel:'gt',name:'Ghost Tracker',unit:'accounts',
+    lines:[{k:'New accounts · 7 days',v:n(u.newLast7)},{k:'Accounts · paying',v:`${n(u.total)} · ${n(u.paying)}`}]});
 })();
 
 const g=DATA.github, gt=g.tiles||{}, uw=g.uvWeekly||{}, ghr=(g.refs&&g.refs.items)||[];
@@ -1968,8 +1993,7 @@ function issuesTable(rows){
 function issuesTile(I,V){
   return {big:V.needs==='—'?null:`${V.needs} <small>need${I.needsOwen===1?'s':''} you</small>`,
     label:V.have?`of ${V.issues} open issue${I.issues===1?'':'s'} · all repos`:'open issues · all repos',
-    second:V.have?`<b>${V.prs}</b> open pull request${I.prs===1?'':'s'}`:null,
-    rows:V.rows.filter(r=>r.needsOwen).slice(0,3).map(r=>({k:r.repo,v:fmt(r.needsOwen)})),
+    lines:[{k:'Open pull requests',v:V.prs}],
     warn:I.status==='error'?{level:'red',text:'last pull failed'}:V.problem?{level:'amber',text:'not pulled yet'}:null};
 }
 (function(){
@@ -2158,14 +2182,11 @@ grid.appendChild(card({id:'site',name:'OAT site (owensappliedthinking.com)',colo
   const none=document.createElement('div'); none.className='empty'; none.textContent=`No failed run left on a main branch or an open PR, from the last ${B.hours} hours.`;
   grid.appendChild(card({id:'builds',name,color,meta:`GitHub Actions · ${B.repos} repos · the ${B.hours} hours before each check`,
     pre,head:!B.checked?[]:F.length?[rows(F.slice(0,6))]:[none],extra:F.length>6?rows(F.slice(6)):null,hint:'older failures',top:null}));
-  sumTile({id:'builds',name,color,big:B.checked?fmt(F.length):null,label:`failed run${F.length===1?'':'s'} in ${B.hours} hours`,
-    second:F.length?escH([...new Set(F.map(f=>f.repo))].slice(0,4).join(', ')):null,
-    warn:!B.checked?{level:'amber',text:'not checked yet'}:F.length?{level:'red',text:'open to see them'}:old?{level:'amber',text:'last check is over a day old'}:
+  sumTile({id:'builds',name,lines:[{k:`Failed builds · ${B.hours} h`,v:B.checked?fmt(F.length):'—'}],
+    warn:!B.checked?{level:'amber',text:'not checked yet'}:F.length?{level:'red',text:escH([...new Set(F.map(f=>f.repo))].slice(0,4).join(', '))}:old?{level:'amber',text:'last check is over a day old'}:
       B.errors.length?{level:'amber',text:'some repos not read'}:null});
 })();
 
-// One comment waiting, any other count comments; the tile and the count after a click both use it.
-const commentsLabel=n=>n===1?'comment waiting':'comments waiting';
 // Site comments waiting for approval: the hourly count (comments_stats.py),
 // and, when the page is served by dashboard-server.py, the comments
 // themselves with Approve and Reject. The server makes those calls to the
@@ -2189,16 +2210,18 @@ const commentsLabel=n=>n===1?'comment waiting':'comments waiting';
   grid.appendChild(card({id:'comments',name,color:C.site,
     meta:'Comments Worker · held for approval · counted hourly',
     pre,tileDefs:[{l:'Waiting for approval',v:n!=null?fmt(n):'—'}],head:[box],top:null}));
-  sumTile({id:'comments',name,color:C.site,big:n!=null?fmt(n):null,
-    label:commentsLabel(n),
-    second:n?'open to approve or reject':null,
-    warn:cm.status==='no-token'?{level:'red',text:'no admin token'}:cm.status==='error'?{level:'red',text:'last count failed'}:null});
+  // Waiting comments are amber on the tile, so they stand out in a shared one.
+  const cErr=cm.status==='no-token'?{level:'red',text:'no admin token'}:cm.status==='error'?{level:'red',text:'last count failed'}:null;
+  const part={id:'comments',name};
+  const fill=c=>{ part.lines=[{k:'Comments waiting',v:c!=null?fmt(c):'—'}];
+    part.warn=cErr||(c?{level:'amber',text:`${fmt(c)} waiting for approval`}:null); };
+  fill(n); sumTile(part);
   // Live list: only from the dashboard server (same checks as Refresh now).
   if(!/^https?:$/.test(location.protocol)){ msg.textContent='Open the dashboard from its server (127.0.0.1:8790) to see and approve comments here.'; return; }
   const H={'X-OAT-Refresh':'1'};
   const setCount=c=>{ if(typeof c!=='number') return;
-    document.querySelectorAll('#p-comments .tile .n, a.stile[href="#p-comments"] .sn').forEach(e=>{ e.textContent=fmt(c); });
-    document.querySelectorAll('a.stile[href="#p-comments"] .sl').forEach(e=>{ e.textContent=commentsLabel(c); }); };
+    document.querySelectorAll('#p-comments .tile .n').forEach(e=>{ e.textContent=fmt(c); });
+    const was=part.lines[0].v; fill(c); if(part.lines[0].v!==was) renderSummary(); };
   const el=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; };
   async function load(){
     msg.textContent='Loading…';
@@ -2260,8 +2283,8 @@ const commentsLabel=n=>n===1?'comment waiting':'comments waiting';
   const daily=k.daily||[], week=daily.slice(-7).reduce((a,d)=>a+d.n,0);
   const post=[noteLine(`Includes my own test signup, which counts as 1 confirmed.${k.form?` Form 10310461: <b>${fmt(k.form.total)}</b> signups, confirmed or not.`:''} Unconfirmed = signed up but hasn't clicked the confirmation email yet.`)];
   const kw=week7(daily.map(d=>d.n));
-  sumTile({id:'kit',name,color:C.site,big:(week>0?'+':'')+fmt(week),label:'new confirmed · last 7 days',
-    second:`<b>${fmt(k.confirmed)}</b> confirmed all time · <b>${fmt(k.unconfirmed)}</b> unconfirmed`,
+  sumTile({id:'kit',name,unit:'subscribers',color:C.site,big:(week>0?'+':'')+fmt(week),label:'new subscribers · last 7 days',
+    lines:[{k:'Confirmed subscribers',v:fmt(k.confirmed)}].concat(k.unconfirmed?[{k:'Unconfirmed',v:fmt(k.unconfirmed)}]:[]),
     delta:weekDeltaOr(kw,'new'),
     series:daily.map(d=>({x:d.day,y:d.n})),warn:kWarn});
   grid.appendChild(card({id:'kit',name,color:C.site,meta,updated:upd,pre,hint:'signups per day, notes',

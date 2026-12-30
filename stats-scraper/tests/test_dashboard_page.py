@@ -289,12 +289,12 @@ class DashboardPageScripts(unittest.TestCase):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         ch = data["changes"]
         self.assertEqual(ch["source"], "24h", "no baseline.json in the fixture home: compare with 24 h ago")
-        self.assertEqual(set(ch["tiles"]), {"work", "money", "github", "site", "kit", "cws", "vscode", "fallacy", "gt",
+        self.assertEqual(set(ch["tiles"]), {"work", "money", "bmc", "github", "site", "kit", "cws", "vscode", "fallacy", "gt",
                                             "gtusers", "sources", "jobs"})
         self.assertEqual(ch["tiles"]["vscode"]["unit"], "count")
         saved = json.loads((Path(self.tmp.name) / "oat-data" / "stats" / "tile-values.json").read_text())
         self.assertEqual(saved["values"]["vscode"], 40 + 145)
-        self.assertEqual(saved["values"]["money"], 500, "BMC's 500 cents, no Stripe key")
+        self.assertEqual((saved["values"]["money"], saved["values"]["bmc"]), (None, 500), "no Stripe key; BMC's 500 cents")
         self.assertEqual(saved["values"]["gt"], 4, "Ghost Tracker opens to date, Apple fetches left out")
         self.assertEqual(saved["values"]["gtusers"], 3, "Ghost Tracker accounts")
         self.assertEqual(saved["values"]["sources"], 2 + 4 + 1, "LinkedIn app referrer + linkedin and featured campaigns")
@@ -340,13 +340,18 @@ class DashboardPageScripts(unittest.TestCase):
         for el in ('id="summary"', 'id="openall"', 'id="closeall"', "details.more{"):
             self.assertIn(el, self.page)
         cards = set(re.findall(r"card\(\{id:'([\w-]+)'", js)) | {"work", "jobs"}
-        tiles = set(re.findall(r"sumTile\(\{id:'([\w-]+)'", js))
+        tiles = set(re.findall(r"sumTile\(\{id:'([\w-]+)'", js)) | {"comments"}   # sumTile(part): its count changes live
+        self.assertIn("part={id:'comments'", js)
+        # Every part of a combined tile is a real tile, and is in only one.
+        parts = [p for g in re.findall(r"parts:\[([^\]]+)\]", js) for p in re.findall(r"'([\w-]+)'", g)]
+        self.assertEqual(sorted(parts), sorted(["issues", "work", "builds", "gt", "gtusers", "money", "kit", "comments", "bmc"]))
+        self.assertLessEqual(set(parts), tiles)
         boxes = set(re.findall(r"moreBox\('([\w-]+)'", js)) | cards
         self.assertEqual(cards, {"work", "jobs", "money", "github", "site", "kit", "cws", "vscode", "fallacy", "gt",
                                  "comments", "builds", "issues"})
         # Extra tiles open another tile's panel (panel:'...').
         extra = dict(re.findall(r"sumTile\(\{id:'([\w-]+)',panel:'([\w-]+)'", js))
-        self.assertEqual(extra, {"gtusers": "gt", "sources": "site"})
+        self.assertEqual(extra, {"gtusers": "gt", "sources": "site", "bmc": "money"})
         self.assertEqual(tiles - set(extra), cards, "a panel without a summary tile, or a tile without a panel")
         self.assertEqual(boxes, cards)
         self.assertIn("p-work", js)
@@ -358,7 +363,7 @@ class DashboardPageScripts(unittest.TestCase):
     def test_tile_footers_schedule_and_last_pull(self):
         data = json.loads(next(b for a, b, _ in self.scripts if "application/json" in a))
         p = data["pulls"]
-        self.assertEqual(set(p), {"work", "money", "github", "site", "kit", "cws", "vscode", "fallacy", "gt",
+        self.assertEqual(set(p), {"work", "money", "bmc", "github", "site", "kit", "cws", "vscode", "fallacy", "gt",
                                   "gtusers", "sources", "jobs", "comments", "builds", "issues"})
         # Wording comes from the timers in systemd/.
         self.assertEqual(p["kit"]["every"], "hourly")
@@ -464,7 +469,7 @@ class DashboardPageScripts(unittest.TestCase):
             ("0 need you", "of 0 open issues · all repos"), ("1 needs you", "of 1 open issue · all repos"),
             (None, "of 7 open issues · all repos")], "no count is a dash (null), never a zero")
         self.assertEqual([(g["tile"]["warn"] or {}).get("level") for g in got], ["red", "red", "amber", None, None, None])
-        self.assertEqual(got[0]["tile"]["rows"], [{"k": "riffkit", "v": "4"}], "only repos with something for Owen")
+        self.assertEqual([g["tile"]["lines"][0]["v"] for g in got], ["1", "—", "—", "0", "0", "1"])
         rows = [re.findall(r"<t[hd]>(.*?)</t[hd]>", tr) for tr in got[0]["table"].split("</tr>")[:-1]]
         self.assertEqual([[text(c) for c in r] for r in rows], [
             ["Repo", "Needs Owen", "Runner", "Other", "Open PRs"], ["riffkit", "4", "2", "1", "0"], ["oat-tools", "0", "0", "0", "1"]])
@@ -493,19 +498,33 @@ class DashboardPageScripts(unittest.TestCase):
         self.assertNotIn("innerHTML=p.", js)
         self.assertNotIn("#token=", js)
 
-    def test_comments_label_follows_the_count(self):
-        """After Approve or Reject the tile's label changes with the number, so
-        0 reads "comments waiting", not the label built for the old count."""
+    def test_waiting_comments_stand_out_in_the_shared_tile(self):
+        """A count above 0 is an amber warning, a failed count stays red, and
+        the live count redraws the tile."""
         js = next(b for a, b, _ in self.scripts if "application/json" not in a)
-        self.assertIn("label:commentsLabel(n),", js)
-        self.assertIn(""".sl').forEach(e=>{ e.textContent=commentsLabel(c); })""", js)
-        if not self.node:
-            self.skipTest("node not on PATH")
-        start = js.index("const commentsLabel=")
-        fn = js[start:js.index("\n", start)]
-        out = subprocess.run([self.node, "-e", fn + "console.log([0,1,2].map(commentsLabel).join('|'))"],
-                             capture_output=True, text=True, check=True).stdout.strip()
-        self.assertEqual(out, "comments waiting|comment waiting|comments waiting")
+        fill = js[js.index("  const fill=c=>{"):js.index("  fill(n); sumTile(part);")]
+        code = ("const fmt=String, got=[];for(const cErr of [null,{level:'red'}]) for(const c of [0,2,null]){const part={};"
+                + fill + "fill(c);got.push([part.lines[0].v,part.warn&&part.warn.level]);}console.log(JSON.stringify(got))")
+        out = subprocess.run([self.node, "-e", code], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout), [["0", None], ["2", "amber"], ["—", None],
+                                                  ["0", "red"], ["2", "red"], ["—", "red"]])
+        self.assertIn("fill(c); if(part.lines[0].v!==was) renderSummary();", js)
+
+    def test_combined_tile_names_each_warning_and_reddens(self):
+        js = next(b for a, b, _ in self.scripts if "application/json" not in a)
+        fn = js[js.index("function combinedTile("):js.index("function renderSummary(){")]
+        stub = """const escH=String, DATA={pulls:{}}, changeOf=()=>null, changeLine=()=>'', spark=()=>null, pullFooter=()=>'';
+const document={createElement:()=>({dataset:{},style:{setProperty(){}},classList:{add(){}},insertAdjacentHTML(){},querySelectorAll:()=>[]})};
+const lead={id:'kit',name:'Kit',big:'3',label:'new',lines:[{k:'All',v:'12'}]};
+const show=(...w)=>{const e=combinedTile({id:'g',name:'G',color:'c'},[lead,...w.map((x,i)=>({id:'p'+i,name:'P'+i,lines:[],warn:x}))]);
+  return [e.className,[...e.innerHTML.matchAll(/class="sw (\\w+)">. ([^<]+)/g)].map(m=>m[1]+' '+m[2])];};
+"""
+        code = stub.replace("\\\\", "\\") + fn + """
+console.log(JSON.stringify([show(null),show({level:'amber',text:'a'},{level:'red',text:'b'})]))"""
+        out = subprocess.run([self.node, "-e", code], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout), [["stile combined", []], ["stile combined red", ["red P1: b", "amber P0: a"]]])
 
     def test_old_live_counts_are_not_called_todays(self):
         js = next(b for a, b, _ in self.scripts if "application/json" not in a)

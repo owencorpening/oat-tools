@@ -27,7 +27,8 @@ TILE_VALUES = os.environ.get("OAT_TILE_VALUES") or os.path.join(HOME, "oat-data/
 # Units: count, cents (money in cents), usd (dollars, may be fractions of a cent).
 METRICS = {
     "work":     ("open items (in progress and next)", "count", "good"),
-    "money":    ("received, all time", "cents", "good"),
+    "money":    ("Ghost Tracker revenue, all time (Stripe)", "cents", "good"),
+    "bmc":      ("Buy Me a Coffee, all time", "cents", "good"),
     "gt":       ("Ghost Tracker opens to date (not Apple fetches)", "count", "good"),
     "gtusers":  ("Ghost Tracker accounts", "count", "good"),
     "sources":  ("LinkedIn visitors, last 7 days (referrer + tagged links)", "count", "good"),

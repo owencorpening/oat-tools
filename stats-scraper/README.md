@@ -235,8 +235,13 @@ open PR's branch and not yet followed by a pass, from
 `~/oat-data/build-watch/latest.json`, which `local-routines/bin/build_watch.py`
 writes daily at 7:41 AM. The panel changes at the next hourly rebuild.
 
-**Summary grid and Details.** Below that, the top of the page is a grid of summary tiles,
-one per panel: its headline number, a second line, a sparkline where the panel
+**Summary grid and Details.** Below that, the top of the page is a grid of summary tiles.
+Three of them combine quiet panels (`COMBINED` in `build-dashboard.py`):
+**GitHub to-do** (open issues, Work, build failures), **Ghost Tracker** (usage,
+sign-ups, Stripe revenue) and **Audience** (newsletter, site comments, Buy Me a
+Coffee). The first part gives the headline; each line opens its own panel, and
+a warning on any part shows on the tile with the part's name. The rest are one
+per panel: its headline number, a second line, a sparkline where the panel
 has a daily series (a spend meter for Fallacy Detector), the change against the
 7 days before where the panel computes one, and the panel's warning if it has
 one (red: a missing key, a failed pull, a spending cap hit, a Work item past its
@@ -368,8 +373,8 @@ test signup (1 confirmed).
 account counts as Ghost Tracker. A charge counts if it succeeded and wasn't
 fully refunded, net of partial refunds. Paying customers = distinct customer
 ids, or billing emails when there's no customer; emails are compared in
-memory and never written. The tile shows revenue for the last 7 days with the
-change against the 7 days before, and the all-time totals on the second line.
+memory and never written. The Ghost Tracker tile shows revenue for the last 7 days
+and all time.
 Zero is shown as $0.00, not hidden.
 
 The key is a restricted key (Charges: Read, Customers: Read, nothing else),
@@ -392,10 +397,9 @@ the Ghost Tracker Web App's read-only stats endpoint
 The endpoint answers counts only: accounts, paying, new and active senders,
 tracked emails, opens, and Apple's automatic fetches counted apart (never
 called opens), for the last 7 days, the 7 before, 30 days and all time, plus
-30 daily rows in Chicago days. The tile shows opens in the last 7 days. A
-second tile, **Ghost Tracker sign-ups**, shows new accounts in the last 7 days
-with accounts, paying (the Web App's own count) and Stripe's paying customers
-this week; it opens the same panel.
+30 daily rows in Chicago days. The tile leads with opens in the last 7
+days, then new accounts, accounts, paying (the Web App's own count) and
+Stripe revenue.
 
 Nothing about it is in this repo: the URL is `gas_url` in
 `~/dev/ghost-tracker/config.json`, and the token is
@@ -525,7 +529,7 @@ data, with the change against the 7 days before; all-time totals go on the
 second line. The Cheatsheets stores only report running totals,
 so their 7-day figure is the difference between saved snapshots about a week
 apart. Until there's enough history the tile says "7-day change: building"
-rather than show an all-time number as the headline. The Work tile flags open
+rather than show an all-time number as the headline. The GitHub to-do tile counts open
 Project items whose issue is closed or whose PR is merged ("maybe done"), or
 which haven't changed in 14 days ("stale"), using `work_flags.py`. It never
 changes the Project.
