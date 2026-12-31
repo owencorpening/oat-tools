@@ -115,12 +115,12 @@ class Page(unittest.TestCase):
 
     def test_prompt_forbids_comment_text(self):
         self.assertIn("NEVER write comment text", hn.SYSTEM)
-        self.assertIn('{"stories"', hn.TASK.format(profile="p", stories="[]"))
+        self.assertIn('{"stories"', hn.TASK.format(profile="p", fit="f", stories="[]"))
 
 
 class Run(unittest.TestCase):
     """main() with the network and Claude replaced."""
-    def run_main(self, during=lambda out: None):
+    def run_main(self, during=lambda out: None, news=lambda *a: ([], [])):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)
             (out / "profile.md").write_text("me")
@@ -130,7 +130,7 @@ class Run(unittest.TestCase):
             desk_state.change(out / "mine.json", "commented", {"id": "1", "commented": True})
             prompts = []
 
-            def ask(prompt):
+            def ask(prompt, system, cwd):
                 prompts.append(prompt)
                 during(out)
                 return json.dumps({"stories": [{"id": i, "fit": 80, "why": "", "angles": []} for i in "23"],
@@ -139,6 +139,7 @@ class Run(unittest.TestCase):
             hits = [{**hit(i), "created_at_i": int(now - H)} for i in (1, 2, 3)]
             with mock.patch.multiple(hn, CONFIG=out, OUT=out, ask_claude=ask,
                                      get=lambda url, tries=(): {"hits": hits, "children": []}), \
+                    mock.patch.object(hn.news_desk, "run", news), \
                     contextlib.redirect_stdout(io.StringIO()):
                 hn.main()
             return prompts[0], (out / "index.html").read_text()
@@ -155,6 +156,18 @@ class Run(unittest.TestCase):
         _, page = self.run_main(lambda out: desk_state.change(out / "mine.json", "commented", {"id": "2", "commented": True}))
         self.assertNotIn("Story 2", page)
         self.assertIn("Story 3", page)
+
+    def test_news_trouble_leaves_the_hn_part_and_fails_the_run(self):
+        pages = []
+
+        def broken(*a):
+            raise RuntimeError("no news feed <answered>")
+        real = hn.write
+        with mock.patch.object(hn, "write", lambda path, text: (pages.append(text), real(path, text))), \
+                self.assertRaisesRegex(SystemExit, "without news picks"):
+            self.run_main(news=broken)
+        self.assertIn("Start here", pages[-1])
+        self.assertIn("no news feed &lt;answered&gt;", pages[-1])
 
 
 if __name__ == "__main__":

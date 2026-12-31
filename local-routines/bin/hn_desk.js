@@ -89,6 +89,19 @@ function show() {
     row(day(d) + ': ' + n + (i ? ' (' + sign(n - k[i - 1][1]) + ')' : ''))).reverse().slice(0, 14));
 }
 
+// The news drafts' Copy buttons need only the clipboard, not the server's saved notes.
+document.querySelectorAll('.copy').forEach(b => {
+  b.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(b.dataset.copy);
+      b.textContent = 'Copied';
+    } catch (e) {
+      b.textContent = 'Not copied: select the text';
+    }
+    setTimeout(() => { b.textContent = 'Copy'; }, 2000);
+  };
+});
+
 async function start() {
   try {
     mine = await call('mine');

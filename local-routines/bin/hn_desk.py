@@ -5,6 +5,7 @@ Fetching and filtering are plain code. One `claude -p` call (Haiku, no tools,
 on the signed-in plan) scores the candidates against my background and asks
 questions about each. HN forbids AI-written comments, so the prompt allows
 questions only, and clean() drops any angle or gap that isn't a question.
+Then news_desk.py adds the news picks, with drafts for X and LinkedIn.
 
 Reads   ~/.config/oat-routines/profile.md        my background (never in this repo)
         ~/.config/oat-routines/hn-interests.txt  one search phrase per line
@@ -12,28 +13,25 @@ Reads   ~/.config/oat-routines/profile.md        my background (never in this re
                                                  leave out commented threads; no note goes in the prompt
 Writes  ~/oat-data/hn-desk/index.html    served at http://127.0.0.1:8790/hn-desk/
         ~/oat-data/hn-desk/threads.json  every scored thread of the last 72 hours
-        ~/oat-data/hn-desk/runs.jsonl    one line per run: counts and tokens"""
+        ~/oat-data/hn-desk/news.json     the news picks of the last 72 hours, with their drafts
+        ~/oat-data/hn-desk/runs.jsonl    one line per Claude call: which step, counts and tokens"""
 import html
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
 import desk_state
+import news_desk
+from desk_common import FIT, ask_claude, fetch, parse_answer, plain
 
 CONFIG = Path.home() / ".config/oat-routines"
 OUT = Path.home() / "oat-data/hn-desk"
 API = "https://hn.algolia.com/api/v1/"
-MODEL = os.environ.get("OAT_HN_MODEL") or "haiku"
 MIN_POINTS, MAX_AGE, HISTORY = 15, 36 * 3600, 72 * 3600
 MAX_CANDIDATES = 40
 SHOW_MIN, SHOW_MAX, GOOD_FIT = 8, 14, 50
@@ -52,8 +50,7 @@ TASK = """# The person
 
 # What to do
 For EVERY story below give:
-- fit: 0-100, how much this person's first-hand experience could add to this thread. Score low for policy fights,
-  flame wars and topics where they know no more than the thread does.
+- fit: {fit}
 - why: one sentence to the person ("you") saying why it fits or doesn't.
 - angles: 1 to 3 questions to the person.
 Then choose the pick: the story with the highest fit (prefer the newer one when close). For it, from its comments:
@@ -68,16 +65,7 @@ JSON shape: {{"stories":[{{"id":"1","fit":0,"why":"","angles":["?"]}}],"pick":{{
 
 
 def get(url, tries=(5, 20, 60)):
-    """JSON from a URL; waits and retries, since a run can start before Wi-Fi is up."""
-    for delay in (*tries, None):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "hn-desk/1.0"})
-            with urllib.request.urlopen(req, timeout=30) as r:
-                return json.load(r)
-        except (OSError, ValueError):
-            if delay is None:
-                raise
-            time.sleep(delay)
+    return json.loads(fetch(url, tries))
 
 
 def read_interests(text):
@@ -110,10 +98,6 @@ def candidates(front, by_interest, now, skip=()):
             if phrase and phrase not in t["matched"]:
                 t["matched"].append(phrase)
     return sorted(found.values(), key=lambda t: (not t["matched"], -t["points"]))[:MAX_CANDIDATES]
-
-
-def plain(text):
-    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", text or ""))).strip()
 
 
 def excerpts(item):
@@ -162,32 +146,6 @@ def merge_history(old, scored, now):
     return sorted(by_id.values(), key=lambda t: -t["posted"])
 
 
-def parse_answer(text):
-    a, b = text.find("{"), text.rfind("}")
-    if a < 0 or b < a:
-        raise ValueError(f"no JSON in the answer: {text[:200]!r}")
-    return json.loads(text[a:b + 1])
-
-
-def ask_claude(prompt):
-    """One call on the signed-in plan. An API key in the environment would bill per token, so it's dropped."""
-    exe = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
-    env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE")}
-    r = subprocess.run([exe, "-p", "--model", MODEL, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
-                        "--no-session-persistence", "--output-format", "json", "--system-prompt", SYSTEM],
-                       input=prompt, capture_output=True, text=True, timeout=600, env=env, cwd=OUT)
-    try:
-        d = json.loads(r.stdout)
-    except ValueError:
-        raise RuntimeError(f"claude -p exited {r.returncode}: {(r.stderr or r.stdout).strip()[:300]}") from None
-    if r.returncode or d.get("is_error"):
-        raise RuntimeError(f"claude -p failed: {str(d.get('result'))[:300]}")
-    u = d.get("usage") or {}
-    tokens = {"input": sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
-              "output": u.get("output_tokens") or 0, "model": ", ".join(d.get("modelUsage") or {}) or MODEL}
-    return d.get("result") or "", tokens
-
-
 CSS = """:root{color-scheme:light dark;--bg:light-dark(#f6f6ef,#161613);--ink:light-dark(#1b1b18,#eeeee6);--sub:light-dark(#62625a,#a8a89f);--line:light-dark(#dcdcd0,#34342e);--panel:light-dark(#fff,#21211d);--or:#ff6600;--deep:light-dark(#a84000,#ff8a3d)}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Verdana,Geneva,sans-serif}
 header{background:var(--or);color:#1b1b18;padding:10px max(16px,calc(50vw - 410px))}header b{margin-right:10px}
@@ -200,10 +158,13 @@ ol{list-style:none;margin:0;padding:0}ol>li{border-top:1px solid var(--line);pad
 textarea{display:block;width:100%;min-height:96px;padding:8px 10px}input{width:8em;padding:6px 8px}button{font-size:14px;padding:7px 12px;cursor:pointer}button:hover{border-color:var(--or)}:disabled{opacity:.6;cursor:default}
 :is(textarea,input,button,summary):focus-visible{outline:2px solid var(--deep);outline-offset:2px}.wc{color:var(--sub);min-height:1.5em}.act{margin-right:8px}.done .body{display:none}
 .nums{display:flex;flex-wrap:wrap;gap:8px 32px;color:var(--sub);font-size:14px}.nums b{display:block;font-size:28px;line-height:1.2;color:var(--ink)}#karmaform{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
-.log{padding:0}.log>li{display:block;border:0;padding:4px 0;font-size:14px}.log button{padding:2px 8px}#state{font-size:14px}#state.err{position:fixed;inset:auto 0 0;padding:10px 16px;background:#8f1d00;color:#fff;text-align:center}"""
+.log{padding:0}.log>li{display:block;border:0;padding:4px 0;font-size:14px}.log button{padding:2px 8px}#state{font-size:14px}#state.err{position:fixed;inset:auto 0 0;padding:10px 16px;background:#8f1d00;color:#fff;text-align:center}
+.news{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px 20px;margin:14px 0}h3{font-size:18px;line-height:1.3;margin:2px 0}
+.draft{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.dh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.dh .copy{margin-left:auto}
+.dt{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}.warn{color:light-dark(#8f1d00,#ff9a80);font-weight:bold;font-size:14px}.reply{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;font-size:14px}.reply li{margin:6px 0}.url{overflow-wrap:anywhere}"""
 
 
-def page(pick, queue, history, now, count, commented=(), noted=()):
+def page(pick, queue, history, now, count, commented=(), noted=(), news=""):
     """The page. hn_desk.js fills in the notes, buttons and record; they stay disabled until it has loaded them."""
     e = html.escape
 
@@ -243,12 +204,13 @@ def page(pick, queue, history, now, count, commented=(), noted=()):
 <header><b>HN desk</b> {datetime.fromtimestamp(now):%A, %b %-d, %-I:%M %p} · {count} threads read
 <div id="state" role="status">Notes and buttons are off: they need the dashboard server.</div></header>
 <main>{top}
+{news}
 <h2>Threads by fit</h2><ol>{rows}</ol>{earlier}
 <h2>Your record</h2>
 <div class="nums"><div><b id="ncomm">–</b>comments logged</div><div><b id="karmanow">–</b><span id="karmasince">karma</span></div></div>
 <form id="karmaform"><label for="karma">Karma today</label><input id="karma" type="number" step="1" required disabled><button disabled>Log it</button></form>
 <ol class="log" id="karmalog" aria-label="Karma log"></ol><ol class="log" id="comments" aria-label="Threads I commented on"></ol>
-<footer><p>Questions only. HN doesn't allow AI-written or AI-edited comments: the words are yours.</p></footer>
+<footer><p>The HN parts are questions only. HN doesn't allow AI-written or AI-edited comments: the words are yours.</p></footer>
 </main><script src="/hn-desk/desk.js"></script></body></html>
 """
 
@@ -275,16 +237,22 @@ def main():
             except (OSError, ValueError):
                 return []
         said = list(pool.map(comments, cands))
-    scored, pick, tokens = [], None, None
+
+    def ask(step, count, prompt, system):
+        text, tokens = ask_claude(prompt, system, OUT)
+        run = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), "step": step, "candidates": count, **tokens}
+        with open(OUT / "runs.jsonl", "a", encoding="utf-8") as f:  # logged before parsing: a bad answer cost tokens too
+            f.write(json.dumps(run) + "\n")
+        print(f"{step}: {tokens['input']:,} tokens in, {tokens['output']:,} out ({tokens['model']})")
+        return text
+
+    scored, pick = [], None
     if cands:
         stories = [{"id": t["id"], "title": t["title"], "site": urllib.parse.urlsplit(t["url"]).hostname or "",
                     "points": t["points"], "hours_old": round((now - t["posted"]) / 3600), "comments": c}
                    for t, c in zip(cands, said)]
-        text, tokens = ask_claude(TASK.format(profile=profile, stories=json.dumps(stories, ensure_ascii=False)))
-        run = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), "candidates": len(cands), **tokens}
-        with open(OUT / "runs.jsonl", "a", encoding="utf-8") as f:  # logged before parsing: a bad answer cost tokens too
-            f.write(json.dumps(run) + "\n")
-        print(f"tokens: {tokens['input']:,} in, {tokens['output']:,} out ({tokens['model']})")
+        text = ask("HN threads", len(cands), TASK.format(profile=profile, fit=FIT.format(what="thread"),
+                                                         stories=json.dumps(stories, ensure_ascii=False)), SYSTEM)
         scored, pick = clean(parse_answer(text), cands)
         if not scored:
             raise ValueError("the answer scored none of the stories")
@@ -293,13 +261,23 @@ def main():
     except (OSError, ValueError, KeyError):
         old = []
     history = merge_history(old, scored, now)
+    earlier, news, down, error = news_desk.load(OUT / "news.json", now), [], [], ""
+    try:
+        news, down = news_desk.run(profile, scored, earlier, now, lambda *a: ask(*a, news_desk.SYSTEM))
+        write(OUT / "news.json", json.dumps({"updated": int(now), "picks": news + earlier}, ensure_ascii=False, indent=1))
+    except Exception as e:  # whatever goes wrong with the news, the HN part still gets its page
+        error = f"{type(e).__name__}: {e}"
     state = desk_state.load(OUT / desk_state.FILE)  # again: I may have commented while this ran
     done = desk_state.commented(state)
     pick = None if pick and pick["id"] in done else pick
     queue = shown([t for t in scored if t["id"] not in done], pick)
     write(OUT / "threads.json", json.dumps({"updated": int(now), "pick": pick, "threads": history}, ensure_ascii=False, indent=1))
-    write(OUT / "index.html", page(pick, queue, history, now, len(cands), done, desk_state.noted(state)))
+    write(OUT / "index.html", page(pick, queue, history, now, len(cands), done, desk_state.noted(state),
+                                   news_desk.section(news, earlier, down, error, now)))
     print(f"{len(cands)} candidates, {len(scored)} scored, {len(queue)} listed; pick: {pick['title'] if pick else 'none'}")
+    print(f"{len(news)} news picks: " + "; ".join(p["title"] for p in news))
+    if error:
+        sys.exit(f"the page is written, but without news picks: {error}")  # a failed run notifies me
 
 
 if __name__ == "__main__":
