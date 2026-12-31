@@ -142,7 +142,8 @@ No script: Kit's own embed code also loads `ck.5.js` and inline styles, and
 both are left out. Kit answers the post with its own hosted page. Every
 generated page carries it once: articles at the end of the article (after the
 "Also on" line, before Previous / Next), every other page in the footer. The
-static tool pages keep their own footers and don't carry it.
+static tool pages keep their own footers and don't carry it, and neither do the
+goodbye pages, which have no form at all.
 
 Every page has the menu Writing · Free tools · Products · About. Pages inside
 a section have a breadcrumb band under the header (OAT › Writing › Water).
@@ -275,6 +276,15 @@ used only the image, so earlier visits show both as "unknown"). The script is
 told the same path and short title as the image, so pages aren't split or
 renamed in GoatCounter. No cookies either way. Unset means no counter and no
 JavaScript at all.
+
+Feedback and goodbye pages (`/tools/search-grid/` and `/tools/creditline/`, then
+`feedback/` or `goodbye/`; `FEEDBACK_TOOLS` in `lib/writeSite.js`): the Chrome
+extensions open these, so the addresses must not change. The goodbye page opens
+when an extension is removed, and each reason on it is a link to the same page
+with `?reason=<word>`. GoatCounter shows each as its own page, such as
+`/tools/search-grid/goodbye/?reason=slow`. For that, the page has no canonical
+link and gives the counter script no path (`countQuery`). It is `noindex` and
+not in the sitemap. Without JavaScript only the visit is counted, not the reason.
 
 The rule: **one pinned, integrity-checked analytics script (GoatCounter) and no
 other JavaScript.** An article that contains a script, iframe, embed or inline

@@ -393,7 +393,7 @@ ${supportLine('Search Grid')}
 </div>`;
 const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <h1>Privacy policy</h1>
-<p class="meta">${SEARCH_GRID_NAME} · Effective December 26, 2026</p>
+<p class="meta">${SEARCH_GRID_NAME} · Effective December 31, 2026</p>
 <p class="lede">This extension collects no personal information and sends nothing anywhere.</p>
 <h2>What it stores</h2>
 <p>This page covers version 1.4.0 and the version after it. Hide watched videos starts with the first version after 1.4.0; everything else here is in 1.4.0. Version 1.3.1 and earlier store and read less: only the card width, the maximum video age and the videos you hid.</p>
@@ -411,6 +411,8 @@ const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <li>No reading of your browser's history, your account details, or anything outside www.youtube.com. The red bar above is the only sign of what you have watched that it reads.</li>
 <li>Nothing is sold or shared with anyone.</li>
 </ul>
+<h2>When you remove it</h2>
+<p>From the first version after 1.4.0, your browser opens <a href="../goodbye/">a page on this website</a> when you remove the extension. It asks why. Answering is optional: each reason is a link, and there is no form. The page's address is the same for everyone and carries nothing from the extension. The visit is counted like any other on this website (below), and if you pick a reason, the reason is part of the page address. "Send feedback" in the popup opens a page on this website too, only when you click it.</p>
 <h2>This website</h2>
 <p>The extension itself has no analytics. This website, owensappliedthinking.com, runs one pinned, integrity-checked analytics script (GoatCounter) and no other JavaScript, except on two tool pages that load their fonts from Google Fonts and run their own script: the Offprint journal index (/tools/offprint/), for its search, and the Fallacy Detector (/tools/fallacy-detector/), which sends the text you submit to Claude, through the site's own checker, to look for fallacies and doesn't save it. Cutrate (/tools/cutrate/app/) also runs its own script, which works on your device and sends nothing; that page has no counter.COMMENTS_PRIVACY The counter counts page views with the page address, the referring site, screen size, browser and country, and sets no cookies.</p>
 <h2>Permissions</h2>
@@ -421,6 +423,46 @@ const SEARCH_GRID_PRIVACY_BODY = `<div class="about">
 <p><a href="${SEARCH_GRID_REPO}/issues">Open an issue on GitHub</a>.</p>
 <p><a href="../">Back to the extension page</a></p>
 </div>`;
+// Feedback and goodbye pages of the Chrome extensions (2026-12-31). Each
+// extension's "Send feedback" link opens feedback/, and the browser opens
+// goodbye/ when the extension is removed (chrome.runtime.setUninstallURL), so
+// these URLs must not change. A reason on the goodbye page is a plain link to
+// the same page with ?reason=<word>: no form and no script. The counter
+// records that whole address (see counter()), so GoatCounter lists each reason
+// as its own line. #thanks shows the thank-you line, by CSS alone.
+const FEEDBACK_TOOLS = [
+  { id: 'search-grid', name: 'Search Grid', issues: `${SEARCH_GRID_REPO}/issues`, again: SEARCH_GRID_STORE, againText: 'Chrome Web Store' },
+  { id: 'creditline', name: 'CreditLine', issues: 'https://github.com/owencorpening/oat-creditline/issues', again: 'https://github.com/owencorpening/oat-creditline', againText: 'GitHub page' }
+];
+const GOODBYE_REASONS = [
+  ['broken', "It didn't work"],
+  ['expected', "It wasn't what I expected"],
+  ['slow', 'It was too slow'],
+  ['done', 'I no longer need it'],
+  ['other', 'Something else']
+];
+function feedbackBody(t) {
+  return `<div class="about">
+<h1>${t.name} feedback</h1>
+<p class="lede">Tell me what works, what doesn't, and what you wish ${t.name} did.</p>
+<p><a class="cta" href="${t.issues}/new">Write to me on GitHub</a></p>
+<p>That opens an issue, which is a public note on the project's page. It's free but needs a GitHub account. You can also <a href="${t.issues}">see what others have said</a>.</p>
+<p>No GitHub account? Send me a message on <a href="${LINKEDIN_URL}">LinkedIn</a>.</p>
+<p>For a bug, it helps to say what you did, what happened, and which browser you use. It's a free side project, so replies may take a few days.</p>
+</div>`;
+}
+function goodbyeBody(t) {
+  return `<div class="about">
+<h1>Sorry to see you go</h1>
+<p class="lede">${t.name} is off your browser. If you have a second, what was the reason? One tap is enough.</p>
+<p class="thanks" id="thanks"><strong>Thank you.</strong> That's noted.</p>
+<ul class="reasons">
+${GOODBYE_REASONS.map(([word, text]) => `<li><a href="?reason=${word}#thanks" rel="nofollow">${escapeHtml(text)}</a></li>`).join('\n')}
+</ul>
+<p>There's no form. A tap is counted as a visit to this page, with no cookies and nothing that says who you are.</p>
+<p>Want to say more? <a href="../feedback/">Send feedback</a>. Removed it by mistake? Get it again from its <a href="${t.again}">${t.againText}</a>.</p>
+</div>`;
+}
 // Product page for the Cheatsheets VS Code extension
 // (owencorpening/cheatsheets-vscode). Its package.json names this page as the
 // extension's homepage, so the URL must not change. Wording matches that
@@ -615,6 +657,12 @@ main>*:nth-child(3){animation-delay:.16s}
 .about .elsewhere a{display:inline-flex;align-items:center;min-height:44px;padding:0 1rem;border:1px solid var(--line);border-radius:6px;background:var(--band);color:var(--granite);text-decoration:none;box-shadow:0 3px 0 var(--edge)}
 .about .cta{display:inline-flex;align-items:center;min-height:44px;padding:0 1.25rem;border:2px solid var(--brass);border-radius:6px;background:var(--band);color:var(--granite);text-decoration:none;font:600 1rem/1 system-ui,sans-serif;box-shadow:0 3px 0 var(--edge)}
 .about .cta:hover{background:var(--press)}
+.about .thanks{display:none;padding:.75rem 1rem;border-left:4px solid var(--brass);background:var(--band)}
+.about .thanks:target{display:block}
+.about .reasons{list-style:none;padding:0;display:grid;gap:.75rem;max-width:22rem}
+.about .reasons a{display:flex;align-items:center;min-height:48px;padding:0 1.25rem;border:1px solid var(--line);border-radius:6px;background:var(--band);color:var(--granite);text-decoration:none;font:600 1rem/1.2 system-ui,sans-serif;box-shadow:0 3px 0 var(--edge)}
+.about .reasons a:hover{background:var(--press);border-color:var(--brass)}
+.about .reasons a:focus-visible{outline:3px solid var(--brass);outline-offset:3px}
 .about .cta:focus-visible{outline:3px solid var(--brass);outline-offset:3px}
 .about .elsewhere a:hover{border-color:var(--brass);box-shadow:0 3px 0 var(--edge),0 6px 16px var(--glow)}
 .about .elsewhere a:active{transform:translateY(3px);box-shadow:0 0 0 var(--edge);background:var(--press)}
@@ -724,10 +772,13 @@ const COUNT_JS_SRI = 'sha384-nRw6qfbWyJha9LhsOtSb2YJDyZdKvvCFh0fJYlkquSFjUxp9FVN
 // given the same path and short title the image uses, so GoatCounter's page
 // list doesn't split or rename pages. Browsers without JavaScript load the
 // <noscript> image instead (never both).
-function counter(pixel, title) {
+// countQuery: for a page whose ?query should be counted too (goodbye/). With no
+// path given, count.js sends the address the visitor is on, query included,
+// but only if the page has no canonical link: it would send that instead.
+function counter(pixel, title, countQuery = false) {
   const img = pixelWithTitle(pixel, title);
   const u = new URL(img);
-  const settings = JSON.stringify({ path: u.searchParams.get('p'), title: u.searchParams.get('t') });
+  const settings = JSON.stringify(countQuery ? { title: u.searchParams.get('t') } : { path: u.searchParams.get('p'), title: u.searchParams.get('t') });
   return `<script data-goatcounter="${escapeHtml(u.origin + u.pathname)}" data-goatcounter-settings="${escapeHtml(settings)}" async src="${COUNT_JS}" integrity="${COUNT_JS_SRI}" crossorigin="anonymous"></script>
 <noscript><img class="count" src="${escapeHtml(img)}" alt="" width="1" height="1"></noscript>
 `;
@@ -754,7 +805,8 @@ function socialTags({ title, description, canonical, image, imageWidth = null, i
   return tags.filter(([, , v]) => v).map(([attr, key, v]) => ({ key, html: `<meta ${attr}="${key}" content="${escapeHtml(v)}">` }));
 }
 
-function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null, footerSignup = true, jsonLd = null, scripts = '' }) {
+function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null, footerSignup = true, jsonLd = null, scripts = '', noindex = false, countQuery = false }) {
+  if (countQuery && canonical) throw new Error(`${title}: a page that counts its query can't have a canonical link`);
   const nav = NAV.map(([id, label, href]) => `<a href="${rootPrefix}${href}"${current === id ? ` aria-current="${currentIsPage ? 'page' : 'true'}"` : ''}>${escapeHtml(label)}</a>`).join('');
   const band = crumbs
     ? `<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map(([label, href]) => (href ? `<a href="${href}">${escapeHtml(label)}</a>` : `<span aria-current="page">${escapeHtml(label)}</span>`)).join('<span class="sep" aria-hidden="true">›</span>')}</nav>\n`
@@ -765,7 +817,7 @@ function page({ title, description, canonical, rootPrefix, body, footerTagline =
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
-${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">\n` : ''}${socialTags({ title: ogTitle || title, description, canonical, image, imageWidth, imageHeight }).map((t) => t.html + '\n').join('')}<link rel="stylesheet" href="${rootPrefix}style.css?v=${CSS_VERSION}">
+${noindex ? '<meta name="robots" content="noindex">\n' : ''}${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">\n` : ''}${socialTags({ title: ogTitle || title, description, canonical, image, imageWidth, imageHeight }).map((t) => t.html + '\n').join('')}<link rel="stylesheet" href="${rootPrefix}style.css?v=${CSS_VERSION}">
 <link rel="icon" type="image/png" sizes="32x32" href="${rootPrefix}brand/favicon-32.png">
 <link rel="apple-touch-icon" href="${rootPrefix}brand/apple-touch-icon.png">
 ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}</head>
@@ -775,7 +827,7 @@ ${band}<main>
 ${body}
 </main>
 <footer>${footerSignup ? signupForm('footer') + '\n' : ''}${footerTagline ? escapeHtml(TAGLINE) : ''}<span class="sig">${escapeHtml(SIGN_OFF)}</span><span class="links"><a href="${rootPrefix}about/">About</a> · <a href="${rootPrefix || './'}">owensappliedthinking.com</a> · <a href="${LINKEDIN_URL}">LinkedIn</a></span></footer>
-${scripts}${pixel ? counter(pixel, title) : ''}</body>
+${scripts}${pixel ? counter(pixel, title, countQuery) : ''}</body>
 </html>
 `;
 }
@@ -1304,6 +1356,35 @@ async function writeSite(articles, outDir, options = {}) {
       ? ' Article pages also run the site\'s own comments script, which shows approved comments and sends a comment you post (your name, the email address if you give one, and the text) to the site\'s comments service, where it waits for approval. The email address is never shown. It loads Cloudflare Turnstile, a check that you\'re not a bot, only once you start filling in the comment form.'
       : '')
   }));
+
+  // Feedback and goodbye pages of the Chrome extensions (fixed URLs, see
+  // FEEDBACK_TOOLS). goodbye/ has no canonical link, so that its ?reason= is
+  // counted; that also keeps it out of the sitemap.
+  for (const t of FEEDBACK_TOOLS) {
+    const crumbs = [['OAT', '../../../'], ['Free tools', '../../']];
+    if (fs.existsSync(path.join(outDir, `tools/${t.id}/index.html`))) crumbs.push([t.name, '../']);
+    const common = { rootPrefix: '../../../', current: 'tools' };
+    writeFile(outDir, `tools/${t.id}/feedback/index.html`, sitePage({
+      ...common,
+      title: `${t.name} feedback · ${SITE_NAME}`,
+      description: `Tell Owen Corpening what works, what doesn't and what you wish the free ${t.name} browser extension did, on GitHub or LinkedIn.`,
+      canonical: canonical(`tools/${t.id}/feedback/`),
+      pixel: pixel(`tools/${t.id}/feedback/`),
+      crumbs: [...crumbs, ['Feedback', null]],
+      body: feedbackBody(t)
+    }));
+    writeFile(outDir, `tools/${t.id}/goodbye/index.html`, sitePage({
+      ...common,
+      title: `${t.name} removed · ${SITE_NAME}`,
+      description: `${t.name} has been removed from your browser. If you have a second, one tap says why. No form, no cookies and no personal data.`,
+      noindex: true,
+      countQuery: true,
+      footerSignup: false, // the page says it has no form
+      pixel: pixel(`tools/${t.id}/goodbye/`),
+      crumbs: [...crumbs, ['Goodbye', null]],
+      body: goodbyeBody(t)
+    }));
+  }
 
   // OAT stats OAuth app: home page and privacy policy (fixed URLs, linked from
   // Google's consent-screen Branding). Not in the Free tools list.
