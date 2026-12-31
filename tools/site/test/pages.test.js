@@ -120,7 +120,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
       }
     })(out);
     const htmlFiles = files.filter((f) => f.endsWith('.html')).sort();
-    assert.deepStrictEqual(htmlFiles, ['404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html', 'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/cutrate/app/index.html', 'tools/cutrate/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/offprint/index.html', 'tools/riffkit/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html', 'tools/sectionmark/index.html', 'vectors/essay/index.html', 'vectors/index.html', 'w1/index.html', 'w2/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html', 'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html', 'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html']);
+    assert.deepStrictEqual(htmlFiles, ['404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html', 'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/creditline/feedback/index.html', 'tools/creditline/goodbye/index.html', 'tools/cutrate/app/index.html', 'tools/cutrate/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/offprint/index.html', 'tools/riffkit/index.html', 'tools/search-grid/feedback/index.html', 'tools/search-grid/goodbye/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html', 'tools/sectionmark/index.html', 'vectors/essay/index.html', 'vectors/index.html', 'w1/index.html', 'w2/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html', 'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html', 'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html']);
     assert.strictEqual(files.filter((f) => f.startsWith('assets/')).length, 1, 'one image, copied once');
     assert.strictEqual(img.hits.length, 1, 'image downloaded once');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/cornerstone/')).sort(),
@@ -355,6 +355,11 @@ test('sitemap.xml lists every page at its canonical address, and no Moved page o
       assert.ok(!locs.includes(url), `${rel} (Moved or 404) is not in the sitemap`);
       continue;
     }
+    if (/^tools\/[a-z-]+\/goodbye\/index\.html$/.test(rel)) { // no canonical link, so its ?reason= is counted
+      assert.ok(text.includes('<meta name="robots" content="noindex">') && !text.includes('rel="canonical"'), rel);
+      assert.ok(!sitemap.includes('/goodbye/'), `${rel} is not in the sitemap`);
+      continue;
+    }
     const canon = /<link rel="canonical" href="([^"]+)">/.exec(text)[1];
     assert.strictEqual(canon, `https://owensappliedthinking.com/${rel.replace(/index\.html$/, '')}`, `${rel} canonical is its own address`);
     expected.push(canon);
@@ -365,6 +370,26 @@ test('sitemap.xml lists every page at its canonical address, and no Moved page o
   for (const u of locs) assert.ok(/^https:\/\/owensappliedthinking\.com\/(.*\/)?$/.test(u), `${u}: https, no www, trailing slash`);
 
   assert.strictEqual(read(out, 'robots.txt'), 'User-agent: *\nAllow: /\n\nSitemap: https://owensappliedthinking.com/sitemap.xml\n');
+});
+
+test('feedback and goodbye pages: free ways to write, and reasons GoatCounter counts one by one', async () => {
+  const out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat' });
+  const settings = (html) => JSON.parse(html.match(/data-goatcounter-settings="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  for (const [id, repo] of [['search-grid', 'oat-searchgrid'], ['creditline', 'oat-creditline']]) {
+    const feedback = read(out, `tools/${id}/feedback/index.html`);
+    assert.ok(feedback.includes(`href="https://github.com/owencorpening/${repo}/issues/new"`) && feedback.includes('linkedin.com/in/owencorpening/'), `${id}: GitHub and LinkedIn`);
+    assert.strictEqual(settings(feedback).path, `/tools/${id}/feedback/`);
+    const goodbye = read(out, `tools/${id}/goodbye/index.html`);
+    assert.ok(goodbye.includes('<h1>Sorry to see you go</h1>'));
+    assert.deepStrictEqual([...goodbye.matchAll(/<li><a href="\?reason=([a-z]+)#thanks"/g)].map((m) => m[1]), ['broken', 'expected', 'slow', 'done', 'other']);
+    // count.js sends the visitor's own address, ?reason= included, only without a set path and a canonical link.
+    assert.ok(!('path' in settings(goodbye)) && !goodbye.includes('rel="canonical"'), `${id}: the reason is counted`);
+    assert.ok(goodbye.includes('data-goatcounter="https://oat.goatcounter.com/count"'));
+    assert.ok(!/<form|<input|mailto:/.test(goodbye) && !/<form|mailto:/.test(feedback.split('<footer>')[0]), `${id}: no form of their own and no email address`);
+  }
+  assert.ok(!read(out, 'tools/creditline/feedback/index.html').includes('href="../"'), 'no link to a CreditLine page that does not exist');
+  assert.ok(read(out, 'tools/search-grid/privacy/index.html').includes('When you remove it'), 'the privacy page says what opens');
 });
 
 test('a GoatCounter code adds count.js, with a no-JavaScript image fallback, to each page', async () => {
@@ -674,6 +699,7 @@ test('the newsletter signup: once on every generated page, at the article end on
     const footer = page.slice(page.indexOf('<footer>'));
     assert.ok(/<a href="[^"]+">owensappliedthinking\.com<\/a>/.test(footer) && !/substack/i.test(footer), `${rel}: the footer links to the site, not Substack`);
     const forms = page.match(/<form [^>]*>/g) || [];
+    if (/\/goodbye\/index\.html$/.test(rel)) { assert.strictEqual(forms.length, 0, `${rel}: no form, as the page says`); continue; }
     assert.strictEqual(forms.length, 1, `${rel}: one signup form`);
     assert.strictEqual(forms[0], '<form action="https://app.kit.com/forms/10310461/subscriptions" method="post">', rel);
     assert.ok(page.includes('<input id="signup-') && page.includes('type="email" name="email_address"') && page.includes(' required>'), `${rel}: email field Kit reads`);
@@ -761,7 +787,7 @@ test('product pages show the product\'s own preview card', async () => {
 test('product pages have share descriptions LinkedIn accepts (100 to 160 characters)', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
-  for (const p of ['search-grid', 'search-grid/privacy', 'oat-stats', 'oat-stats/privacy', 'draftsman', 'draftsman/privacy', 'cheatsheets', 'fallacy-detector', 'sectionmark', 'offprint', 'riffkit', 'cutrate']) {
+  for (const p of ['search-grid', 'search-grid/privacy', 'search-grid/feedback', 'search-grid/goodbye', 'creditline/feedback', 'creditline/goodbye', 'oat-stats', 'oat-stats/privacy', 'draftsman', 'draftsman/privacy', 'cheatsheets', 'fallacy-detector', 'sectionmark', 'offprint', 'riffkit', 'cutrate']) {
     const html = read(out, `tools/${p}/index.html`);
     const m = /<meta property="og:description" content="([^"]*)">/.exec(html);
     assert.ok(m, `tools/${p}/ has og:description`);
