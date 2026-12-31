@@ -70,8 +70,11 @@ RULES = f"""- x: plain text, one post, at most 250 characters. No link, no hasht
 - The reader sees only the post, with no link or headline beside it. So say what happened, where, and name the news
   outlet or project. Never mention a summary, a title or a feed, and never write "this story" or "the story describes".
 - Make one real point about how the thing works or where its limit is, not a general remark that it is a system.
-- Don't call them a licensed or professional engineer; "former civil engineer" is right. Leave out family, health
-  and home life.
+- Owen is a retired civil engineer and programmer (33-year software career, UT Austin 1987), now a writer and a
+  caregiver for elderly clients in the Buda and Austin area. Drafts may draw on that when a story fits.
+- Never present him as a working engineer or programmer, a current PE (professional engineer) or someone available
+  for hire.
+- Keep out: clients' names, ages, health or any detail about them, and Owen's own family, health and home life.
 - Prefer plain words to acronyms ("artificial intelligence", "Texas highway department"). If you do use an acronym,
   company names and "AI" included, spell it out in parentheses right after its first use in EACH draft:
   "USGS (United States Geological Survey)", never the other way round. "U.S." needs nothing.
