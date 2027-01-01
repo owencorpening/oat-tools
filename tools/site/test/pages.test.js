@@ -833,6 +833,7 @@ test('the Draftsman pages: one setting says whether 1.0 is out, and nothing call
       assert.ok(site.home.includes(source) && site.privacy.includes(source), `both pages name ${source}`);
     }
     assert.ok(site.privacy.includes('<code>%LOCALAPPDATA%\\draftsman</code>'), 'the cache folder on Windows');
+    for (const html of [site.home, site.privacy]) assert.ok(/doesn't work (on Windows )?yet/.test(html), 'no Google sign-in on Windows');
   }
   assert.ok(before.home.includes('First release planned for January 12, 2027') && before.home.includes('isn\'t offered yet'));
   assert.ok(before.pack.includes('isn\'t out yet'));
