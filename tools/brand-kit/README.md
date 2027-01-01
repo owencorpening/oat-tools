@@ -50,6 +50,16 @@ before Cutrate, so the next product needs new ones. The neon icons come from
 `heroes.lineup()` draws the 3D family lineup. `slot=220` instead of 240 fits
 twelve products in the width of eleven.
 
+## Article covers
+
+`article_cover.py` draws an article's 1200 x 630 cover: its title, a small
+scene and the OAT mark. Add an entry to `COVERS`, then:
+
+    python3 article_cover.py skillsinator-in-a-day ~/dev/oat-assets OUT.png
+
+Look at it at 360 px wide before using it, and give it a `cover_alt:` in the
+article's header.
+
 ## Adding a product
 
 1. Add an entry to `products.py`: name, one-line description, endorsed or not,
@@ -110,6 +120,7 @@ the test.
 | `assets.py` | Per-platform exports, notes, resolution matrix, export script, licence |
 | `section-outline.txt`, `draftsman-D-outline.txt` | Letter outlines the heroes and Draftsman's icon are drawn from |
 | `motion.py` | Four looping videos per product (calm, night spotlight, night storm, snow) |
+| `article_cover.py` | Article covers, one scene per article |
 | `svgcairo.py` | Renders the kit's SVG through the system libcairo |
 | `readme_hero.py`, `lineup.py`, `add_to_row.py`, `contact.py`, `cornerstone_snow.py` | Extras above |
 

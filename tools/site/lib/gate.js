@@ -229,6 +229,7 @@ function selectPublished(repoDir, options = {}) {
       substackUrl: article.data.substack_url || null,
       linkedinUrl: article.data.linkedin_url || null,
       cover: article.data.cover || null,
+      coverAlt: article.data.cover_alt || null,
       body: article.body,
       tag: tag.name,
       formerSeries: tag.formerSeries || [],

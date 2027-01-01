@@ -123,7 +123,7 @@ test('fails on a product page with a short description or a missing tag', async 
 
 test('og:url and the canonical link must be the page\'s own address', () => {
   const problems = live.checkTags(BASE + 'about/', {
-    'og:title': 't', 'og:description': 'x'.repeat(120), 'og:url': BASE, 'og:image': 'i', 'twitter:card': 'c', canonical: BASE + 'other/'
+    'og:title': 't', 'og:description': 'x'.repeat(120), 'og:url': BASE, 'og:image': 'i', 'twitter:card': 'c', 'twitter:image': 'i', canonical: BASE + 'other/'
   }, BASE).map((p) => p.text);
   assert.deepStrictEqual(problems, [`og:url is ${BASE}, not the page's address`, `canonical link is ${BASE}other/, not the page's address`]);
 });

@@ -227,7 +227,8 @@ season for a missing name) fails the build. The current variants are copies
 of `oat-assets` `brand/oat-cornerstone`.
 
 Link previews: every page has Open Graph and Twitter tags. The image is the
-default OAT card (`brand/og-default.png`) except on articles with a cover and
+default OAT card (`brand/og-default.png`) except on articles with a cover
+(header `cover:`, described by the optional `cover_alt:`) and
 on product pages, which show the product's own card: Search Grid (and its
 privacy page), Cheatsheets and Fallacy Detector use oat-assets'
 `brand/<product>/exports/og-image-1200x630.png`, copied in as
@@ -240,7 +241,7 @@ Live check: after every successful publish, oat-content's "Check live site"
 workflow runs `check-live.js` against a checkout of oat-web. It waits (up to
 15 minutes) until GitHub Pages serves every page in `sitemap.xml` exactly as
 built, then checks what a share would see: each page has `og:title`,
-`og:description`, `og:url` (its own address), `og:image` and `twitter:card`;
+`og:description`, `og:url` (its own address), `og:image`, `twitter:card` and `twitter:image`;
 each preview image loads, is an image, and has the size the page states; and
 product pages (`/tools/<name>/...`) have a description of 100–160 characters.
 Shorter or longer descriptions elsewhere are listed in the run summary but

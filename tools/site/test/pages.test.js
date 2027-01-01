@@ -442,6 +442,7 @@ test('offprint is copied through unchanged, plus a canonical link, link-preview 
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="627">',
     '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="twitter:image" content="https://owensappliedthinking.com/brand/offprint-og.png?v=2">',
   ].join('\n') + '\n';
   const counter = page.slice(page.indexOf('<script data-goatcounter='), page.lastIndexOf('</body>'));
   assert.strictEqual(page.replace(canonical, '').replace(social, '').replace(counter, ''), original, 'nothing else changed');
@@ -771,7 +772,8 @@ test('every page has link-preview tags; pages without their own image get the de
     '<meta property="og:url" content="https://owensappliedthinking.com/">',
     '<meta property="og:image" content="https://owensappliedthinking.com/brand/og-default.png">',
     '<meta property="og:image:width" content="1200">', '<meta property="og:image:height" content="627">',
-    '<meta name="twitter:card" content="summary_large_image">']) {
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="twitter:image" content="https://owensappliedthinking.com/brand/og-default.png">']) {
     assert.ok(home.includes(tag), `home has ${tag}`);
   }
   assert.ok(/<meta property="og:description" content="[^"]+">/.test(home), 'home has og:description');
@@ -969,6 +971,23 @@ test('captions skip the brand block and keep hyphens', () => {
     'a list item that is long enough to be used as a caption here');
 });
 
+test('cover_alt describes the cover on the page and in link previews, with the cover\'s size', async () => {
+  const img = await startImageServer();
+  try {
+    const out = path.join(tmpDir('oat-cover-alt-'), 'site');
+    await writeSite([art('vectors', 'essay', { cover: `${img.base}/cover-one.png`, coverAlt: 'A "chat" & a skill' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
+    const html = read(out, 'writing/vectors/essay/index.html');
+    const alt = 'A &quot;chat&quot; &amp; a skill';
+    const fig = /<figure class="cover"><img src="[^"]+" alt="([^"]*)"(?: width="(\d+)" height="(\d+)")?>/.exec(html);
+    assert.strictEqual(fig[1], alt);
+    assert.ok(html.includes(`<meta property="og:image:alt" content="${alt}">`) && html.includes(`<meta name="twitter:image:alt" content="${alt}">`));
+    assert.strictEqual((/og:image:width" content="(\d+)"/.exec(html) || [])[1], fig[2], 'og:image:width is the cover\'s own');
+    assert.strictEqual((/og:image:height" content="(\d+)"/.exec(html) || [])[1], fig[3]);
+  } finally {
+    img.close();
+  }
+});
+
 test('covers show on cards and above the article title; no cover gets the OAT tile', async () => {
   const img = await startImageServer();
   try {
@@ -988,6 +1007,8 @@ test('covers show on cards and above the article title; no cover gets the OAT ti
     assert.ok(new RegExp(`<figure class="cover"><img src="\\.\\./\\.\\./\\.\\./${local}" alt=""( width="\\d+" height="\\d+")?></figure>\n<h1>`).test(one), 'cover above the title');
     assert.ok(one.includes(`<meta property="og:image" content="https://owencorpening.github.io/oat-web/${local}">`), 'social preview image');
     assert.ok(!one.includes('127.0.0.1'), 'cover served from the site, not the original host');
+    assert.ok(one.includes(`<meta name="twitter:image" content="https://owencorpening.github.io/oat-web/${local}">`), 'the same image for X');
+    assert.ok(!one.includes('image:alt'), 'no alt tags without cover_alt');
     const two = read(out, 'writing/water/part-02/index.html');
     assert.ok(!two.includes('class="cover"'), 'no cover, no figure');
     assert.ok(two.includes('<meta property="og:image" content="https://owencorpening.github.io/oat-web/brand/og-default.png">'), 'no cover: the default preview image');

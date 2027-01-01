@@ -800,7 +800,7 @@ function counter(pixel, title, countQuery = false) {
 // breadcrumb band under the header, starting at OAT.
 // The link-preview tags (Open Graph and Twitter/X) for a page. image is an
 // absolute URL; width and height only when known.
-function socialTags({ title, description, canonical, image, imageWidth = null, imageHeight = null }) {
+function socialTags({ title, description, canonical, image, imageWidth = null, imageHeight = null, imageAlt = null }) {
   const tags = [
     ['property', 'og:type', 'website'],
     ['property', 'og:site_name', SITE_NAME],
@@ -810,12 +810,15 @@ function socialTags({ title, description, canonical, image, imageWidth = null, i
     ['property', 'og:image', image],
     ['property', 'og:image:width', image && imageWidth ? String(imageWidth) : null],
     ['property', 'og:image:height', image && imageHeight ? String(imageHeight) : null],
+    ['property', 'og:image:alt', image && imageAlt],
     ['name', 'twitter:card', image ? 'summary_large_image' : 'summary'],
+    ['name', 'twitter:image', image],
+    ['name', 'twitter:image:alt', image && imageAlt],
   ];
   return tags.filter(([, , v]) => v).map(([attr, key, v]) => ({ key, html: `<meta ${attr}="${key}" content="${escapeHtml(v)}">` }));
 }
 
-function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null, footerSignup = true, jsonLd = null, scripts = '', noindex = false, countQuery = false }) {
+function page({ title, description, canonical, rootPrefix, body, footerTagline = true, image = null, imageWidth = null, imageHeight = null, imageAlt = null, ogTitle = null, current = null, currentIsPage = false, crumbs = null, pixel = null, footerSignup = true, jsonLd = null, scripts = '', noindex = false, countQuery = false }) {
   if (countQuery && canonical) throw new Error(`${title}: a page that counts its query can't have a canonical link`);
   const nav = NAV.map(([id, label, href]) => `<a href="${rootPrefix}${href}"${current === id ? ` aria-current="${currentIsPage ? 'page' : 'true'}"` : ''}>${escapeHtml(label)}</a>`).join('');
   const band = crumbs
@@ -827,7 +830,7 @@ function page({ title, description, canonical, rootPrefix, body, footerTagline =
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
-${noindex ? '<meta name="robots" content="noindex">\n' : ''}${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">\n` : ''}${socialTags({ title: ogTitle || title, description, canonical, image, imageWidth, imageHeight }).map((t) => t.html + '\n').join('')}<link rel="stylesheet" href="${rootPrefix}style.css?v=${CSS_VERSION}">
+${noindex ? '<meta name="robots" content="noindex">\n' : ''}${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">\n` : ''}${socialTags({ title: ogTitle || title, description, canonical, image, imageWidth, imageHeight, imageAlt }).map((t) => t.html + '\n').join('')}<link rel="stylesheet" href="${rootPrefix}style.css?v=${CSS_VERSION}">
 <link rel="icon" type="image/png" sizes="32x32" href="${rootPrefix}brand/favicon-32.png">
 <link rel="apple-touch-icon" href="${rootPrefix}brand/apple-touch-icon.png">
 ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}</head>
@@ -975,7 +978,7 @@ ${canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">\n` :
 }
 
 // The link-preview tags a short link copies from its target page.
-const COPIED_PREVIEW_TAGS = ['og:title', 'og:description', 'og:image', 'og:image:width', 'og:image:height', 'twitter:card'];
+const COPIED_PREVIEW_TAGS = ['og:title', 'og:description', 'og:image', 'og:image:width', 'og:image:height', 'og:image:alt', 'twitter:card', 'twitter:image', 'twitter:image:alt'];
 function previewTags(html) {
   const tags = {};
   for (const key of COPIED_PREVIEW_TAGS) {
@@ -1225,6 +1228,7 @@ async function writeSite(articles, outDir, options = {}) {
         ? `<nav class="pager">${prev ? `<a class="prev" href="../${prev.slug}/"><small>← Previous</small>${escapeHtml(prev.title)}</a>` : ''}${next ? `<a class="next" href="../${next.slug}/"><small>Next →</small>${escapeHtml(next.title)}</a>` : ''}</nav>`
         : '';
       const cover = coverOf(a);
+      const coverSize = cover ? imageMap.sizes.get(cover) : null;
       const html = pointAtCopies(linkFullSize(rendered.get(a), imageMap, '../../../', cover), imageMap, '../../../');
       // Every article with a neighbour gets the compact pair under the date line,
       // so the buttons never seem to vanish while paging through a series.
@@ -1241,11 +1245,14 @@ async function writeSite(articles, outDir, options = {}) {
         canonical: canonical(`${WRITING}/${s.id}/${a.slug}/`),
         pixel: pixel(`${WRITING}/${s.id}/${a.slug}/`),
         image: cover && baseUrl ? baseUrl + cover : null,
+        imageWidth: coverSize && coverSize.width,
+        imageHeight: coverSize && coverSize.height,
+        imageAlt: cover && a.coverAlt,
         jsonLd: articleJsonLd(a, canonical(`${WRITING}/${s.id}/${a.slug}/`), cover && baseUrl ? baseUrl + cover : null, canonical('about/')),
         rootPrefix: '../../../',
         current: 'writing',
         crumbs: [['OAT', '../../../'], ['Writing', '../../'], [s.name, '../']],
-        body: `<article>\n${coverOnTop ? `<figure class="cover"><img src="../../../${cover}" alt=""${sizeAttrs(imageMap.sizes.get(cover))}></figure>\n` : ''}<h1>${escapeHtml(a.title)}</h1>\n<p class="meta">${meta}</p>\n${topPager}${html}\n</article>\n${tool ? `<p class="also">The tool: <a href="../../../${tool.href}">${tool.name}</a>, free.</p>\n` : ''}${also.length ? `<p class="also">Also on ${also.join(' and ')}.</p>\n` : ''}${signupForm('article')}\n${comments ? commentsSection(comments, `${WRITING}/${s.id}/${a.slug}`) + '\n' : ''}${pager}`,
+        body: `<article>\n${coverOnTop ? `<figure class="cover"><img src="../../../${cover}" alt="${escapeHtml(a.coverAlt || '')}"${sizeAttrs(coverSize)}></figure>\n` : ''}<h1>${escapeHtml(a.title)}</h1>\n<p class="meta">${meta}</p>\n${topPager}${html}\n</article>\n${tool ? `<p class="also">The tool: <a href="../../../${tool.href}">${tool.name}</a>, free.</p>\n` : ''}${also.length ? `<p class="also">Also on ${also.join(' and ')}.</p>\n` : ''}${signupForm('article')}\n${comments ? commentsSection(comments, `${WRITING}/${s.id}/${a.slug}`) + '\n' : ''}${pager}`,
         scripts: comments ? `<script src="../../../comments.js?v=${COMMENTS_JS_VERSION}" defer></script>\n` : '',
         footerSignup: false
       }));

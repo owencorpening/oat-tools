@@ -67,7 +67,7 @@ function previewTags(html) {
 function checkTags(url, tags, base) {
   const out = [];
   const err = (text) => out.push({ level: 'error', text });
-  for (const t of ['og:title', 'og:description', 'og:url', 'og:image', 'twitter:card']) {
+  for (const t of ['og:title', 'og:description', 'og:url', 'og:image', 'twitter:card', 'twitter:image']) {
     if (!tags[t]) err(`no ${t}`);
   }
   if (tags['og:url'] && tags['og:url'] !== url) err(`og:url is ${tags['og:url']}, not the page's address`);

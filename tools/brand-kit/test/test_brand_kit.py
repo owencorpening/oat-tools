@@ -604,5 +604,23 @@ class TextFits(unittest.TestCase):
         self.assertIn('"word59" is left out', dict(self.problems('too-long', p))['card 1280'])
 
 
+@unittest.skipIf(NO_DRAWING, NO_DRAWING)
+class ArticleCovers(unittest.TestCase):
+    def test_every_cover_draws_with_its_title_clear_of_the_scene(self):
+        import article_cover
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            logo = os.path.join(tmp, 'brand', 'oat-cornerstone')
+            os.makedirs(logo)
+            Image.new('RGB', (1536, 1024), '#888888').save(os.path.join(logo, 'oatLogoGraniteGold.png'))
+            for name, c in article_cover.COVERS.items():
+                with self.subTest(name):
+                    out = os.path.join(tmp, name + '.png')
+                    brandlib.png(article_cover.cover_svg(name, tmp), out, 1200, 630)
+                    self.assertEqual(Image.open(out).size, (1200, 630))
+                    widest = max(brandlib.text_width(l, gen.SERIF, c['size']) for l in c['lines'])
+                    self.assertLess(article_cover.LEFT + widest, 680)
+
+
 if __name__ == '__main__':
     unittest.main()
