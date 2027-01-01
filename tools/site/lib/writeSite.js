@@ -50,8 +50,9 @@ const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // creditline-icon.png from oat-assets' brand/creditline/icon/creditline-icon-128.png,
 // fallacy-detector-icon.png from the icon embedded in the Fallacy Detector page,
 // draftsman-icon.png from oat-assets' brand/draftsman/icon/draftsman-icon-128.png,
-// cutrate-icon.png from oat-cutrate's brand/icon/cutrate-icon-128.png.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'creditline-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'cutrate-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'riffkit-og.png', 'cutrate-og.png', 'product-row-light.png', 'product-row-dark.png'];
+// cutrate-icon.png from oat-cutrate's brand/icon/cutrate-icon-128.png,
+// skillsinator-icon.png from oat-assets' brand/skillsinator/icon/skillsinator-icon-128.png.
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'creditline-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'cutrate-icon.png', 'skillsinator-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'riffkit-og.png', 'cutrate-og.png', 'skillsinator-og.png', 'product-row-light.png', 'product-row-dark.png'];
 // Link-preview images (og:image). Every page gets the default unless it has
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
@@ -75,6 +76,7 @@ const OG_PAGES = {
   'tools/sectionmark/': OG_PRODUCT('citation-capture'),
   'tools/riffkit/': OG_PRODUCT('riffkit'),
   'tools/cutrate/': OG_PRODUCT('cutrate'),
+  'tools/skillsinator/': OG_PRODUCT('skillsinator'),
 };
 // Hand-made pages and their files, copied to the same paths in the output
 // byte for byte (static/tools/offprint/ -> tools/offprint/). The build only
@@ -264,8 +266,16 @@ const FREE_TOOLS = [
   // Wording: the page's own (added 2026-12-27). A static page (static/tools/cutrate/);
   // the tool itself is in app/ below it, from the oat-cutrate repo.
   { name: 'Cutrate', short: 'Cutrate', href: 'tools/cutrate/', local: true, icon: 'brand/cutrate-icon.png',
-    note: 'Free, in your phone&#39;s browser · Point your phone at a TV and see how fast the picture changes: cuts per minute and flashes per second. A rough check, not a medical test. Nothing is saved or sent.' }
+    note: 'Free, in your phone&#39;s browser · Point your phone at a TV and see how fast the picture changes: cuts per minute and flashes per second. A rough check, not a medical test. Nothing is saved or sent.' },
+  // Wording: from the article (TOOL_OF_ARTICLE below). A static page (static/tools/skillsinator/, added 2026-12-31).
+  { name: 'Skillsinator', short: 'Skillsinator', href: 'tools/skillsinator/', local: true, icon: 'brand/skillsinator-icon.png',
+    note: 'Free, for claude.ai, Claude Code and VS Code · Find, review and install agent skills without typing commands. It reads a skill&#39;s files and tells you what they do before you install.' }
 ];
+// An article about one of the tools, by <series>/<slug>: its page links to the
+// tool's page, below the text. The article itself stays as it was tagged.
+const TOOL_OF_ARTICLE = {
+  'vectors/skillsinator-in-a-day': { name: 'Skillsinator', href: 'tools/skillsinator/' }
+};
 function toolsList(rootPrefix, thumbs) {
   const items = FREE_TOOLS.map((t) => {
     const href = t.local ? rootPrefix + t.href : t.href;
@@ -1210,6 +1220,7 @@ async function writeSite(articles, outDir, options = {}) {
         a.substackUrl ? `<a href="${escapeHtml(a.substackUrl)}">Substack</a>` : null,
         a.linkedinUrl ? `<a href="${escapeHtml(a.linkedinUrl)}">LinkedIn</a>` : null
       ].filter(Boolean);
+      const tool = TOOL_OF_ARTICLE[`${s.id}/${a.slug}`];
       const pager = (prev || next)
         ? `<nav class="pager">${prev ? `<a class="prev" href="../${prev.slug}/"><small>← Previous</small>${escapeHtml(prev.title)}</a>` : ''}${next ? `<a class="next" href="../${next.slug}/"><small>Next →</small>${escapeHtml(next.title)}</a>` : ''}</nav>`
         : '';
@@ -1234,7 +1245,7 @@ async function writeSite(articles, outDir, options = {}) {
         rootPrefix: '../../../',
         current: 'writing',
         crumbs: [['OAT', '../../../'], ['Writing', '../../'], [s.name, '../']],
-        body: `<article>\n${coverOnTop ? `<figure class="cover"><img src="../../../${cover}" alt=""${sizeAttrs(imageMap.sizes.get(cover))}></figure>\n` : ''}<h1>${escapeHtml(a.title)}</h1>\n<p class="meta">${meta}</p>\n${topPager}${html}\n</article>\n${also.length ? `<p class="also">Also on ${also.join(' and ')}.</p>\n` : ''}${signupForm('article')}\n${comments ? commentsSection(comments, `${WRITING}/${s.id}/${a.slug}`) + '\n' : ''}${pager}`,
+        body: `<article>\n${coverOnTop ? `<figure class="cover"><img src="../../../${cover}" alt=""${sizeAttrs(imageMap.sizes.get(cover))}></figure>\n` : ''}<h1>${escapeHtml(a.title)}</h1>\n<p class="meta">${meta}</p>\n${topPager}${html}\n</article>\n${tool ? `<p class="also">The tool: <a href="../../../${tool.href}">${tool.name}</a>, free.</p>\n` : ''}${also.length ? `<p class="also">Also on ${also.join(' and ')}.</p>\n` : ''}${signupForm('article')}\n${comments ? commentsSection(comments, `${WRITING}/${s.id}/${a.slug}`) + '\n' : ''}${pager}`,
         scripts: comments ? `<script src="../../../comments.js?v=${COMMENTS_JS_VERSION}" defer></script>\n` : '',
         footerSignup: false
       }));
