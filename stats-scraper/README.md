@@ -228,7 +228,9 @@ entry and it shows at the next rebuild. With no file or an empty list there is
 no row. "HN desk (local)" is `~/oat-data/hn-desk/index.html`, written by
 [`local-routines/`](../local-routines/README.md) and served here at `/hn-desk/`.
 This server also saves that page's notes, commented threads and karma log, in
-`~/oat-data/hn-desk/mine.json`.
+`~/oat-data/hn-desk/mine.json`. "Map" is `~/oat-data/map/index.html`, every
+markdown file in my repos, served at `/map/` and written by the same folder's
+`body_map.py`.
 
 **Build failures.** Failed GitHub Actions runs across all repos, on main or an
 open PR's branch and not yet followed by a pass, from

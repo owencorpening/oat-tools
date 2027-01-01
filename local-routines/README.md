@@ -9,6 +9,7 @@ start, and notifications wait for the desktop.
 |---|---|---|
 | `oat-build-watch` | daily 7:41 AM | Failed GitHub Actions runs of the last 25 hours in every repo, on the default branch or a branch with an open PR, until a later run of the same workflow on that branch passes. Tags (releases) aren't covered. Writes `~/oat-data/build-watch/latest.json` (dashboard: Build failures); notifies only about new ones. No AI. |
 | `oat-hn-desk` | 7:13 AM and 4:13 PM | HN threads worth a comment, and news picks with drafts for X and LinkedIn, at <http://127.0.0.1:8790/hn-desk/>. Three or four `claude -p` calls. |
+| `oat-map` | daily 6:50 AM | The map: every markdown file in my repos, with search, at <http://127.0.0.1:8790/map/>. No AI, no network. |
 | `oat-reminder-backlog` | Mondays 4:12 PM | Weekly backlog review: says to run `oat-backlog` |
 | `oat-reminder-linkedin-export` | Sundays 2:43 PM | Download the LinkedIn analytics export |
 | `oat-reminder-search-console` | once, 2026-12-31 10:00 AM | Search Console check |
@@ -108,3 +109,30 @@ In `~/oat-data/hn-desk/`: `index.html`, `threads.json` (every thread scored in t
 last 72 hours), `news.json` (the news picks of the last 72 hours; the earlier ones
 are folded up on the page) and `runs.jsonl` (tokens per Claude call). If the HN
 part fails, the last good page stays; its header says when it was made.
+
+## Map
+
+`bin/body_map.py` lists every `.md` file in the repos under `~/dev` whose origin
+is `owencorpening`, grouped by series, product, standards and other, newest
+first. **Local only: it lists private repos too, so never publish it or commit
+its output.**
+
+- **Left out:** worktrees, links and second clones of a repo, other people's
+  repos, licenses, and the folders in `SKIP_DIRS` (`node_modules`, `third_party`,
+  `generated` and so on).
+- **Title:** front matter `title`, else the first H1, else the file name.
+  **Summary:** front matter `description` or `subtitle`, else the first plain
+  sentence, cut at 140 characters.
+- **Published article:** it says `text_status: published` and has a `pub/` tag
+  for its series and slug. "As live" copies, carousels and header images' files
+  are Other.
+- **Products:** repos named in the first column of `product-inventory.md`
+  (oat-standards), or with a `brand/banner/` folder, `docs/competitors.md` or
+  `docs/Product_Specification.md`.
+- **Date:** the last commit that touched the file, or the file's own date if it
+  isn't committed.
+- It reads the clones as they are on disk: no pull, so a stale clone shows stale
+  files. A file that isn't on GitHub's default branch has no link.
+
+Output in `~/oat-data/map/`: `index.html` and `map.json` (the same rows, plus
+`no_title` and `no_summary`).
