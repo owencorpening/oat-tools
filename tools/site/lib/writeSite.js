@@ -529,7 +529,7 @@ const draftsmanBody = (released) => `<div class="about">
 <h2>In Word</h2>
 <p>${released ? '' : 'A side panel for Word is planned and isn\'t offered yet. '}The <a href="accessibility-pack/">Accessibility and Brand Pack</a> is a paid add-on for ${released ? 'Draftsman\'s side panel in Word' : 'it'}. The page says what the panel does free and what the pack adds.</p>
 <h2>Google sign-in</h2>
-<p>Signing in to Google is optional. You need it to work on a Google Doc, and to link table images to sheets; markdown and Word files need no sign-in. To open a Doc, you pick it in Google's own file picker, and Draftsman can open only the Docs you pick there. It asks for one permission, which covers only the Docs you pick and the files it creates, and nothing else in your Drive.</p>
+<p>Signing in to Google is optional. You need it to work on a Google Doc, and to link table images to sheets; markdown and Word files need no sign-in. Signing in doesn't work on Windows yet, only on macOS and Linux. To open a Doc, you pick it in Google's own file picker, and Draftsman can open only the Docs you pick there. It asks for one permission, which covers only the Docs you pick and the files it creates, and nothing else in your Drive.</p>
 <p><a href="privacy/">Privacy policy</a> · <a href="${DRAFTSMAN_REPO}">Source code (all rights reserved)</a> · <a href="${DRAFTSMAN_ISSUES}">Contact</a></p>
 </div>`;
 // The Accessibility and Brand Pack for Draftsman's side panel in Word (Owen,
@@ -601,7 +601,7 @@ It can't see or open any other file in your Drive, and it doesn't ask for or rea
 <p>Only to do what you ask: lay out your article, edit the Docs you picked, and, if you choose, make its table sheets. Nothing is used for advertising, sold, or used to train AI models. Draftsman has no analytics and no telemetry.</p>
 <h2>Where it's stored</h2>
 <ul>
-<li>Your Google sign-in and any API keys are kept in your operating system's keychain, or in environment variables, which you set yourself or through your AI app's settings. On Windows, Draftsman doesn't use the keychain, so they come from environment variables only. Draftsman never writes them to a file and sends them only to Google or the image source they belong to.</li>
+<li>Your Google sign-in and any API keys are kept in your operating system's keychain, or in environment variables, which you set yourself or through your AI app's settings. On Windows, signing in to Google doesn't work yet, and API keys come from environment variables only. Draftsman never writes them to a file and sends them only to Google or the image source they belong to.</li>
 <li>Images, credits and provenance records are saved beside your article. For a Google Doc, they're saved in a <code>.draftsman</code> folder in the folder you run Draftsman from, which also holds your settings and your brand profile. Carousels, exported copies and tables saved as files go beside your article. If you have a Word file checked for the side panel, the list of findings is kept inside that file. A search cache, undo history (the text before and after each change, and copies of pictures taken out) and batch plans are kept in Draftsman's cache folder on your computer (<code>~/.cache/draftsman</code> on Linux and macOS, <code>%LOCALAPPDATA%\\draftsman</code> on Windows).</li>
 <li>Table sheets and the "Draftsman images" folder live in your own Google Drive, and you own them.</li>
 </ul>
