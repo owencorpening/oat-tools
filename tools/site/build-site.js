@@ -38,6 +38,12 @@ const SHORT_LINKS = [
   { name: 'offprint-li', target: 'tools/offprint/', campaign: 'linkedin-featured-offprint' }
 ];
 
+// Payment links of Draftsman's Accessibility and Brand Pack
+// (/tools/draftsman/accessibility-pack/). Empty: the page says it isn't on sale
+// yet. Fill in both, and the page shows the two buy buttons instead.
+const PACK_LINK_ONE_SEAT = '';
+const PACK_LINK_TEN_SEATS = '';
+
 function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 2) {
@@ -67,6 +73,7 @@ async function main() {
     const series = readSeries(content, mainRef);
     await writeSite(articles, out, { series, baseUrl: args['base-url'] || DEFAULT_BASE_URL, goatcounter: args.goatcounter || GOATCOUNTER_CODE,
       comments: { api: args['comments-api'] || COMMENTS_API, sitekey: args['comments-sitekey'] || TURNSTILE_SITEKEY }, shortLinks: SHORT_LINKS,
+      packLinks: { oneSeat: PACK_LINK_ONE_SEAT, tenSeats: PACK_LINK_TEN_SEATS },
       lastmodOf, indexNowKey: INDEXNOW_KEY });
     console.log(`Built ${articles.length} published article(s) into ${args.out}`);
     for (const a of articles) console.log(`  ${a.series}/${a.slug}  (${a.tag})`);

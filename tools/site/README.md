@@ -60,6 +60,12 @@ The site is OAT with three parts under it (2026-11-22):
   policy of Draftsman's Google OAuth client (`drive.file`), needed for Google's
   brand verification; fixed URLs, not in the Free tools list until the first
   release.
+- Draftsman's Accessibility and Brand Pack
+  (`/tools/draftsman/accessibility-pack/`, 2027-01-01): what the Word panel does
+  free, what the paid pack adds and the two prices. To put it on sale, fill in
+  both payment links, `PACK_LINK_ONE_SEAT` and `PACK_LINK_TEN_SEATS` in
+  `build-site.js`: the page then shows the buy buttons and drops "Not on sale
+  yet". One link without the other, or one that isn't https, fails the build.
 - Offprint (`/tools/offprint/`): a hand-made static page, the Bell System
   Technical Journal index 1970–1989, kept in `static/tools/offprint/` and
   copied through unchanged (its `index.html`, `data.json`, icons and

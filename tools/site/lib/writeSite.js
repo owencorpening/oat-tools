@@ -521,10 +521,60 @@ const DRAFTSMAN_BODY = `<div class="about">
 <p>Your AI app suggests each change and you accept it or not. Every change can be undone.</p>
 <h2>How it runs</h2>
 <p>Draftsman is a local MCP server: it runs on your own computer, inside the AI app you use. It works in the Claude desktop app and in coding tools like Claude Code, Codex, Copilot and Grok Build (formerly Cursor). ChatGPT's app can't run it yet. So far it has been tried by hand in Claude Code. It calls no AI model of its own and has no server of its own. It sends nothing to me.</p>
+<h2>In Word</h2>
+<p>The <a href="accessibility-pack/">Accessibility and Brand Pack</a> is a paid add-on for Draftsman's side panel in Word. The page says what the panel does free and what the pack adds.</p>
 <h2>Google sign-in</h2>
 <p>Signing in to Google is optional. You need it to work on a Google Doc, and to link table images to sheets; markdown and Word files need no sign-in. To open a Doc, you pick it in Google's own file picker, and Draftsman can open only the Docs you pick there. It asks for one permission, which covers only the Docs you pick and the files it creates, and nothing else in your Drive.</p>
 <p><a href="privacy/">Privacy policy</a> · <a href="${DRAFTSMAN_REPO}">Source code (MIT)</a> · <a href="${DRAFTSMAN_ISSUES}">Contact</a></p>
 </div>`;
+// The Accessibility and Brand Pack for Draftsman's side panel in Word (Owen,
+// 2027-01-01). Facts: Draftsman's docs/pack-license.md, docs/document-checks.md
+// and panels/word/README.md. links (options.packLinks) is the two payment links
+// set in build-site.js; until both are there the pack isn't on sale.
+function packLinks(links) {
+  const { oneSeat = '', tenSeats = '' } = links || {};
+  if (!oneSeat && !tenSeats) return null;
+  for (const [name, url] of [['oneSeat', oneSeat], ['tenSeats', tenSeats]]) {
+    if (!/^https:\/\/[^\s"<>]+$/.test(url)) throw new Error(`accessibility pack: the ${name} payment link must be an https address, not ${JSON.stringify(url)} (fill in both links, or neither)`);
+  }
+  return { oneSeat, tenSeats };
+}
+function draftsmanPackBody(links) {
+  const buy = links
+    ? `<p><a class="cta" href="${escapeHtml(links.oneSeat)}">Buy one seat, $149</a></p>
+<p><a class="cta" href="${escapeHtml(links.tenSeats)}">Buy ten seats, $990</a></p>`
+    : '<p><strong>Not on sale yet.</strong> The side panel and the pack are planned for Draftsman 1.0, which isn\'t out yet.</p>';
+  return `<div class="about">
+<h1>Accessibility and Brand Pack</h1>
+<p class="meta">A paid add-on for Draftsman's side panel in Word, by Owen Corpening</p>
+<p class="lede">Draftsman's side panel checks the document you have open in Word and shows what it found. The check is free. The pack adds the buttons that fix things: one-click corrections, alt text you approve, and changes to your brand that you say yes to.</p>
+${buy}
+<h2>Free in the panel</h2>
+<ul>
+<li><strong>The strip.</strong> Six readings of the open document: blockiness (long runs of unbroken text), color, fonts, spacing, contrast and alt text. Color, fonts and spacing are compared with your brand, once you've set one up.</li>
+<li><strong>The findings.</strong> A list of the places to look at, left in the document by the AI app you use with <a href="../">Draftsman</a>.</li>
+<li><strong>Jump and Skip.</strong> Jump selects the place in the document. Skip marks a finding as skipped.</li>
+</ul>
+<h2>What the pack adds</h2>
+<ul>
+<li><strong>Apply.</strong> Makes the correction for you when there is one certain fix: spacing that's off your brand, or a color or font when your brand has just one. If the place has changed since the check, it changes nothing.</li>
+<li><strong>Alt text approval.</strong> Your AI app drafts the alt text. You edit it, approve it or reject it, and what you approve goes into the picture. The panel can't reach a picture that floats beside the text, and says so.</li>
+<li><strong>Brand corrections.</strong> When your AI app suggests a change to your brand, the panel asks you before it's saved.</li>
+</ul>
+<h2>Price</h2>
+<ul>
+<li><strong>One seat:</strong> $149</li>
+<li><strong>Ten seats:</strong> $990</li>
+</ul>
+<p>It's a one-time payment, not a subscription.</p>
+<h2>The key</h2>
+<p>The pack is unlocked with a key you type into the panel. The key is checked there, on your computer, with no server. It holds an order number, the number of seats and a date, never your name or address.</p>
+<h2>What it doesn't do</h2>
+<p>The panel and the pack find and fix some problems, not all of them. They don't certify a document, and using them doesn't mean it complies with any law or standard. Low contrast and long unbroken text are pointed out, and fixing them is up to you.</p>
+<p>The panel works in Word.</p>
+<p><a href="../">About Draftsman</a></p>
+</div>`;
+}
 const DRAFTSMAN_PRIVACY_BODY = `<div class="about">
 <h1>Privacy policy</h1>
 <p class="meta">Draftsman · Effective December 20, 2026</p>
@@ -1448,6 +1498,18 @@ async function writeSite(articles, outDir, options = {}) {
     current: 'tools',
     crumbs: [['OAT', '../../../'], ['Free tools', '../../'], ['Draftsman', '../'], ['Privacy', null]],
     body: DRAFTSMAN_PRIVACY_BODY
+  }));
+
+  // The Accessibility and Brand Pack for Draftsman's Word panel (see draftsmanPackBody).
+  writeFile(outDir, 'tools/draftsman/accessibility-pack/index.html', sitePage({
+    title: `Accessibility and Brand Pack · Draftsman · ${SITE_NAME}`,
+    description: "A paid add-on for Draftsman's side panel in Word: one-click corrections, alt text you approve and brand corrections. The check itself is free.",
+    canonical: canonical('tools/draftsman/accessibility-pack/'),
+    pixel: pixel('tools/draftsman/accessibility-pack/'),
+    rootPrefix: '../../../',
+    current: 'tools',
+    crumbs: [['OAT', '../../../'], ['Free tools', '../../'], ['Draftsman', '../'], ['Accessibility and Brand Pack', null]],
+    body: draftsmanPackBody(packLinks(options.packLinks))
   }));
 
   // Cheatsheets extension page (fixed URL: the extension's homepage).

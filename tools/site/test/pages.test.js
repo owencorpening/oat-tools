@@ -120,7 +120,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
       }
     })(out);
     const htmlFiles = files.filter((f) => f.endsWith('.html')).sort();
-    assert.deepStrictEqual(htmlFiles, ['404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html', 'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/creditline/feedback/index.html', 'tools/creditline/goodbye/index.html', 'tools/cutrate/app/index.html', 'tools/cutrate/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/offprint/index.html', 'tools/riffkit/index.html', 'tools/search-grid/feedback/index.html', 'tools/search-grid/goodbye/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html', 'tools/sectionmark/index.html', 'tools/skillsinator/index.html', 'vectors/essay/index.html', 'vectors/index.html', 'w1/index.html', 'w2/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html', 'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html', 'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html']);
+    assert.deepStrictEqual(htmlFiles, ['404.html', 'about/index.html', 'index.html', 'products/index.html', 'standalone/essay/index.html', 'standalone/index.html', 'tools/cheatsheets/index.html', 'tools/citation-capture/index.html', 'tools/creditline/feedback/index.html', 'tools/creditline/goodbye/index.html', 'tools/cutrate/app/index.html', 'tools/cutrate/index.html', 'tools/draftsman/accessibility-pack/index.html', 'tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/fallacy-detector/index.html', 'tools/index.html', 'tools/oat-stats/index.html', 'tools/oat-stats/privacy/index.html', 'tools/offprint/index.html', 'tools/riffkit/index.html', 'tools/search-grid/feedback/index.html', 'tools/search-grid/goodbye/index.html', 'tools/search-grid/index.html', 'tools/search-grid/privacy/index.html', 'tools/sectionmark/index.html', 'tools/skillsinator/index.html', 'vectors/essay/index.html', 'vectors/index.html', 'w1/index.html', 'w2/index.html', 'water/index.html', 'water/manifesto/index.html', 'water/part-01/index.html', 'water/part-02/index.html', 'writing/index.html', 'writing/vectors/essay/index.html', 'writing/vectors/index.html', 'writing/water/index.html', 'writing/water/manifesto/index.html', 'writing/water/part-01/index.html', 'writing/water/part-02/index.html']);
     assert.strictEqual(files.filter((f) => f.startsWith('assets/')).length, 1, 'one image, copied once');
     assert.strictEqual(img.hits.length, 1, 'image downloaded once');
     assert.deepStrictEqual(files.filter((f) => f.startsWith('brand/cornerstone/')).sort(),
@@ -787,6 +787,33 @@ test('every page has link-preview tags; pages without their own image get the de
   }
 });
 
+test('the Accessibility and Brand Pack page: not on sale until both payment links are set, then two buy buttons', async () => {
+  const build = async (packLinks) => {
+    const out = path.join(tmpDir('oat-pages-'), 'site');
+    await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', packLinks });
+    return out;
+  };
+  const rel = 'tools/draftsman/accessibility-pack/index.html';
+  for (const links of [undefined, { oneSeat: '', tenSeats: '' }]) {
+    const out = await build(links);
+    const page = read(out, rel);
+    assert.ok(page.includes('Not on sale yet.'), 'says it is not on sale');
+    assert.ok(!page.includes('class="cta"') && !/>Buy /.test(page), 'no buy button');
+    assert.ok(!/January|Jan \d/.test(page), 'no date');
+    assert.ok(page.includes('$149') && page.includes('$990') && page.includes('one-time payment') && page.includes('with no server'), 'prices, one-time payment, key check');
+    assert.ok(!/refund/i.test(page), 'refund wording is left to Owen');
+    assert.ok(read(out, 'tools/draftsman/index.html').includes('href="accessibility-pack/"'), 'the Draftsman page links to it');
+    assert.ok(read(out, 'sitemap.xml').includes('<loc>https://owensappliedthinking.com/tools/draftsman/accessibility-pack/</loc>'), 'in the sitemap');
+  }
+  const sold = read(await build({ oneSeat: 'https://pay.example/one?a=1&b=2', tenSeats: 'https://pay.example/ten' }), rel);
+  assert.ok(sold.includes('<a class="cta" href="https://pay.example/one?a=1&amp;b=2">Buy one seat, $149</a>'), 'one-seat button');
+  assert.ok(sold.includes('<a class="cta" href="https://pay.example/ten">Buy ten seats, $990</a>'), 'ten-seat button');
+  assert.ok(!/not on sale|isn't out yet/i.test(sold), 'the not-on-sale line is gone');
+  for (const bad of [{ oneSeat: 'https://pay.example/one' }, { tenSeats: 'https://pay.example/ten' }, { oneSeat: 'http://pay.example/one', tenSeats: 'https://pay.example/ten' }]) {
+    await assert.rejects(build(bad), /payment link must be an https address/);
+  }
+});
+
 test('product pages show the product\'s own preview card', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
@@ -814,7 +841,7 @@ test('product pages show the product\'s own preview card', async () => {
 test('product pages have share descriptions LinkedIn accepts (100 to 160 characters)', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
-  for (const p of ['search-grid', 'search-grid/privacy', 'search-grid/feedback', 'search-grid/goodbye', 'creditline/feedback', 'creditline/goodbye', 'oat-stats', 'oat-stats/privacy', 'draftsman', 'draftsman/privacy', 'cheatsheets', 'fallacy-detector', 'sectionmark', 'offprint', 'riffkit', 'cutrate', 'skillsinator']) {
+  for (const p of ['search-grid', 'search-grid/privacy', 'search-grid/feedback', 'search-grid/goodbye', 'creditline/feedback', 'creditline/goodbye', 'oat-stats', 'oat-stats/privacy', 'draftsman', 'draftsman/privacy', 'draftsman/accessibility-pack', 'cheatsheets', 'fallacy-detector', 'sectionmark', 'offprint', 'riffkit', 'cutrate', 'skillsinator']) {
     const html = read(out, `tools/${p}/index.html`);
     const m = /<meta property="og:description" content="([^"]*)">/.exec(html);
     assert.ok(m, `tools/${p}/ has og:description`);
