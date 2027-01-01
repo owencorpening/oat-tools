@@ -106,6 +106,14 @@ The site is OAT with three parts under it (2026-11-22):
   it, replace that whole folder with the newer `app/`; its `sw.js` carries a
   version made from the files, which is how phones get the new one. Its icon,
   hero, favicons and preview card are copies from that repo's `brand/`.
+- Skillsinator (`/tools/skillsinator/`, Owen, 2026-12-31): a hand-made static
+  page with no script, kept in `static/tools/skillsinator/index.html`. Its
+  text and install links come from the article
+  `/writing/vectors/skillsinator-in-a-day/`, which links back through
+  `TOOL_OF_ARTICLE` in `lib/writeSite.js`. Its icon, heroes and preview card are
+  copies from oat-assets' `brand/skillsinator/`; the favicons are made from its
+  `icon/`. It isn't in the product row picture on `/tools/`, which needs a neon
+  icon (`tools/brand-kit/add_to_row.py`).
 - Life stories (`/writing/family/life-stories/`, Owen, 2026-12-22): the page
   for his life stories and family tree service, beside the Family series and
   linked from the Family series page (a short box under the list). Wording
@@ -130,8 +138,8 @@ Support line (Owen, 2026-12-08): each tool page, and the Free tools list,
 ends with "If <tool> is useful to you, you can buy me a coffee", linking to
 buymeacoffee.com/owencorpening, the same wording as the line at the end of
 his articles. The generated pages get it from `supportLine()` in
-`lib/writeSite.js`; the five static pages (Offprint, Fallacy Detector,
-Sectionmark, Riffkit, Cutrate) carry it in their own footers, so put it back when one of
+`lib/writeSite.js`; the six static pages (Offprint, Fallacy Detector,
+Sectionmark, Riffkit, Cutrate, Skillsinator) carry it in their own footers, so put it back when one of
 them is replaced with a new export or copy. Privacy pages, Draftsman and
 OAT stats don't carry it.
 

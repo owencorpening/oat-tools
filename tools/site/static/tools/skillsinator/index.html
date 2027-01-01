@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skillsinator</title>
+<meta name="description" content="Find, review and install agent skills without typing commands: a free skill for claude.ai and Claude Code, and a free VS Code extension.">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root { color-scheme: light dark; --accent: #7A2F5B; --button: #7A2F5B; --button-deep: #57213F; --brass: #D9A93A;
+          --ink: #1E2226; --ground: #F4F1EA; --card: #fff; --line: #d8d2c4; --muted: #5c5f63; }
+  @media (prefers-color-scheme: dark) {
+    :root { --accent: #E3A6C8; --ink: #F4F1EA; --ground: #1E2226; --card: #282d32; --line: #3d434a; --muted: #b3b6b9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px; }
+  a { color: var(--accent); }
+  a:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+  .up { margin: 0 0 20px; font-size: 14px; }
+  .top { display: flex; align-items: center; gap: 28px; margin: 0 0 32px; }
+  .top img { flex: none; width: 200px; height: 200px; }
+  h1, h2 { font-family: Georgia, "Source Serif 4", serif; font-weight: 600; line-height: 1.2; }
+  h1 { margin: 0 0 8px; font-size: 40px; color: var(--accent); }
+  h2 { margin: 36px 0 12px; font-size: 23px; }
+  h3 { margin: 0 0 4px; font-size: 16px; }
+  .lede { margin: 0 0 8px; font-size: 18px; }
+  .status { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; }
+  .links a { display: inline-block; padding: 9px 16px; border: 1px solid var(--accent); border-radius: 6px;
+             font-weight: 600; text-decoration: none; }
+  .links a.main { background: var(--button); border-color: var(--button); color: #fff; }
+  .links a.main:hover { background: var(--button-deep); }
+  .cards { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .cards li { padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+  .cards p { margin: 0; }
+  @media (min-width: 620px) { .two { grid-template-columns: 1fr 1fr; } }
+  code { font: 14px/1.6 ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+  pre { margin: 8px 0 12px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line);
+        border-left: 4px solid var(--accent); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  footer strong { color: var(--accent); letter-spacing: .04em; }
+  @media (max-width: 560px) {
+    .top { display: block; }
+    .top img { display: block; width: 140px; height: 140px; margin: 0 0 8px; }
+    h1 { font-size: 34px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="up"><a href="../">Free tools</a></p>
+  <div class="top">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="skillsinator-hero-dark.svg">
+      <img src="skillsinator-hero.svg" alt="" width="200" height="200">
+    </picture>
+    <div>
+      <h1>Skillsinator</h1>
+      <p class="lede">Find, review and install agent skills without typing commands, including into claude.ai.</p>
+      <p class="status">Free · A skill for claude.ai and Claude Code · A VS Code extension for Claude Code, Cursor and Codex</p>
+      <p class="links"><a class="main" href="#install">Install</a><a href="../../writing/vectors/skillsinator-in-a-day/">How I built it in a day</a></p>
+    </div>
+  </div>
+
+  <h2>What it does</h2>
+  <p>A skill is like an instruction manual Claude reads when a task calls for it. Skillsinator finds skills, shows you what is in them and installs the ones you choose. It comes in two forms:</p>
+  <ul class="cards two">
+    <li><h3>The Skillsinator skill</h3>
+      <p>For claude.ai and Claude Code. Type <code>/skillsinator</code> and pick from a numbered menu in the chat: see the skills you have, search for new ones, read the details, install. In claude.ai it packages a skill so you can save it to your account from the chat.</p></li>
+    <li><h3>OAT Skillsinator for VS Code</h3>
+      <p>Point and click. It shows every skill you have installed, and installs skills into the AI coding tools you use, such as Claude Code, Cursor or Codex. Its <strong>Package for claude.ai</strong> button turns any skill into a zip ready for claude.ai's Upload plugin page.</p></li>
+  </ul>
+
+  <h2>It reads a skill before you install it</h2>
+  <p>Installing a skill blind is risky. Before it installs one, Skillsinator reads the skill's files and tells you whether it:</p>
+  <ul>
+    <li>runs scripts</li>
+    <li>downloads programs</li>
+    <li>installs hooks</li>
+  </ul>
+  <p>The VS Code extension also shows the security checks that the skills.sh directory has run on each skill. A review can't promise that a skill is safe, so read what a skill does before you let it run.</p>
+
+  <h2 id="install">Install</h2>
+  <p>Both are free.</p>
+  <ul class="cards">
+    <li><h3>In claude.ai</h3>
+      <p>Download <code>skillsinator.zip</code> from the <a href="https://github.com/owencorpening/oat-skills/releases/latest">latest release</a>. Then open Explore, choose Plugins, click Add, choose Upload plugin, and pick the file.</p></li>
+    <li><h3>In Claude Code</h3>
+      <p>Run this once, then type <code>/skillsinator</code> in a new session:</p>
+      <pre><code>npx skills add owencorpening/oat-skills --skill skillsinator --agent claude-code -g</code></pre>
+      <p>The skill's files are at <a href="https://github.com/owencorpening/oat-skills">github.com/owencorpening/oat-skills</a>.</p></li>
+    <li><h3>In VS Code, VSCodium, Cursor or Windsurf</h3>
+      <p>Search "OAT Skillsinator" in the Extensions view, or get it from the <a href="https://marketplace.visualstudio.com/items?itemName=owencorpening.oat-skillsinator">VS Code Marketplace</a>, or from <a href="https://open-vsx.org/extension/owencorpening/oat-skillsinator">Open VSX</a> for VSCodium, Cursor and Windsurf.</p></li>
+  </ul>
+
+  <h2>The story behind it</h2>
+  <p>Installing my first Claude skill was all totally cumbersome, so I built this: <a href="../../writing/vectors/skillsinator-in-a-day/">From cumbersome to shipped: building Skillsinator in a day</a>.</p>
+
+  <footer><strong>AN OAT TOOL</strong> from <a href="../../">Owen's Applied Thinking</a>: <em>Where reasoning meets the real world.</em><br>If Skillsinator is useful to you, you can <a href="https://buymeacoffee.com/owencorpening">buy me a coffee</a>.</footer>
+</main>
+</body>
+</html>
