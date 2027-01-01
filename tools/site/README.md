@@ -112,8 +112,8 @@ The site is OAT with three parts under it (2026-11-22):
   `/writing/vectors/skillsinator-in-a-day/`, which links back through
   `TOOL_OF_ARTICLE` in `lib/writeSite.js`. Its icon, heroes and preview card are
   copies from oat-assets' `brand/skillsinator/`; the favicons are made from its
-  `icon/`. It isn't in the product row picture on `/tools/`, which needs a neon
-  icon (`tools/brand-kit/add_to_row.py`).
+  `icon/`. Its neon icon in the product row
+  on `/tools/` is from that kit's `neon/icon/`.
 - Life stories (`/writing/family/life-stories/`, Owen, 2026-12-22): the page
   for his life stories and family tree service, beside the Family series and
   linked from the Family series page (a short box under the list). Wording
