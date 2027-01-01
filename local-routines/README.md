@@ -11,18 +11,24 @@ start, and notifications wait for the desktop.
 | `oat-hn-desk` | 7:13 AM and 4:13 PM | HN threads worth a comment, and news picks with drafts for X and LinkedIn, at <http://127.0.0.1:8790/hn-desk/>. Three or four `claude -p` calls. |
 | `oat-map` | daily 6:50 AM | The map: every markdown file in my repos, with search, at <http://127.0.0.1:8790/map/>. No AI, no network. |
 | `oat-reminder-backlog` | Mondays 4:12 PM | Weekly backlog review: says to run `oat-backlog` |
-| `oat-reminder-linkedin-export` | Sundays 2:43 PM | Download the LinkedIn analytics export |
+| `oat-reminder-linkedin-export` | Sundays 2:43 PM | Download the LinkedIn analytics export. Off since 2026-12-30 (`disabled.txt`) |
 | `oat-reminder-search-console` | once, 2026-12-31 10:00 AM | Search Console check |
 
 Reminders and new build failures stay on screen until dismissed.
 
 ```bash
-./install.sh                                   # copy the units and oat-backlog, turn the timers on (safe to repeat)
+./install.sh                                   # copy the units and oat-backlog, turn on new timers (safe to repeat)
+./install.sh --enable oat-map                  # the same, and turn on one that is off
 oat-backlog                                    # list the Backlog items of the OAT Command project, as repo#number title
 systemctl --user start oat-hn-desk.service     # run one now
 journalctl --user -u oat-hn-desk.service       # its output
 python3 -m unittest discover -s tests          # tests, no network
 ```
+
+`install.sh` updates every unit file but leaves a timer off if it's off now, or
+if it's new and listed in `disabled.txt`, and says so. To turn one off for good,
+run `systemctl --user disable --now <name>.timer` and add it to `disabled.txt`,
+so a new machine leaves it off too.
 
 Run `install.sh` again after changing anything in `systemd/` or
 `bin/oat-backlog`, which is copied to `~/.local/bin`. The other scripts run

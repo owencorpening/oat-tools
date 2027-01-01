@@ -1,0 +1,5 @@
+# Timers install.sh never turns on, one name per line, without ".timer".
+# To turn one on anyway: ./install.sh --enable <name>
+
+# Turned off on purpose, 2026-12-30.
+oat-reminder-linkedin-export
