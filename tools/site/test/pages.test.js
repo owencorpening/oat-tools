@@ -814,6 +814,35 @@ test('the Accessibility and Brand Pack page: not on sale until both payment link
   }
 });
 
+test('the Draftsman pages: one setting says whether 1.0 is out, and nothing calls it open source', async () => {
+  const pages = ['tools/draftsman/index.html', 'tools/draftsman/privacy/index.html', 'tools/draftsman/accessibility-pack/index.html'];
+  const build = async (draftsmanReleased) => {
+    const out = path.join(tmpDir('oat-pages-'), 'site');
+    await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', draftsmanReleased });
+    const card = (rel) => read(out, rel).match(/>Draftsman<\/a><p>(.*?)<\/p>/)[1];
+    return { home: read(out, pages[0]), privacy: read(out, pages[1]), pack: read(out, pages[2]), cards: [card('tools/index.html'), card('about/index.html')] };
+  };
+  const before = await build(undefined);
+  const after = await build(true);
+  for (const site of [before, after]) {
+    for (const html of [site.home, site.privacy, site.pack, ...site.cards]) {
+      assert.ok(!/\bMIT\b|open.source|free to copy/i.test(html), 'Draftsman is all rights reserved');
+      assert.ok(!html.includes('undefined') && !html.includes('=>'), 'the setting leaves no code in the page');
+    }
+    for (const source of ['Wikimedia Commons', 'Pixabay', 'Openverse', 'Pexels', 'The Cleveland Museum of Art', 'The Metropolitan Museum of Art']) {
+      assert.ok(site.home.includes(source) && site.privacy.includes(source), `both pages name ${source}`);
+    }
+    assert.ok(site.privacy.includes('<code>%LOCALAPPDATA%\\draftsman</code>'), 'the cache folder on Windows');
+  }
+  assert.ok(before.home.includes('First release planned for January 12, 2027') && before.home.includes('isn\'t offered yet'));
+  assert.ok(before.pack.includes('isn\'t out yet'));
+  for (const c of before.cards) assert.ok(c.startsWith('Coming January 12 · free · A publishing assistant'), c);
+  for (const html of [after.home, after.pack, ...after.cards]) assert.ok(!/January 12|planned|isn't out yet|isn't offered yet|Coming/.test(html), 'no wording from before the release');
+  assert.ok(after.pack.includes('Not on sale yet.'), 'the pack goes on sale by its own setting');
+  for (const c of after.cards) assert.ok(c.startsWith('Free · A publishing assistant'), c);
+  assert.strictEqual(after.privacy, before.privacy, 'the privacy policy does not depend on the release');
+});
+
 test('product pages show the product\'s own preview card', async () => {
   const out = path.join(tmpDir('oat-pages-'), 'site');
   await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com' });
