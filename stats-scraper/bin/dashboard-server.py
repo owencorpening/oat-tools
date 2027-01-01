@@ -13,6 +13,8 @@ free pulls on request, so the page's "Refresh now" button works.
                                /hn-desk/karma {"karma"}: saves to mine.json and
                                answers with the new state. These and GET mine
                                answer only the page (the checks below).
+  GET  /map/                   the map of everything I've written
+                               (local-routines/bin/body_map.py)
   GET  /status                 {"running": bool, "lastRefresh": iso|null, "nextAllowed": iso|null}
   POST /refresh                starts a refresh in a background job and answers
                                at once (202). The job takes the shared stats
@@ -93,6 +95,7 @@ HERE = Path(__file__).resolve().parent
 DASHBOARD = Path(os.environ.get("OAT_DASHBOARD_OUT") or HOME / "oat-data/stats/dashboard.html")
 HN_DESK = Path(os.environ.get("OAT_HN_DESK") or HOME / "oat-data/hn-desk/index.html")
 HN_DESK_JS = HERE.parents[1] / "local-routines/bin/hn_desk.js"
+MAP = Path(os.environ.get("OAT_MAP") or HOME / "oat-data/map") / "index.html"
 HN_ACTION = re.compile(r"^/hn-desk/(note|commented|karma)$")
 BODY_MAX = 64 * 1024
 REFRESH_SCRIPT = Path(os.environ.get("OAT_REFRESH_SCRIPT") or HERE / "stats-manual-refresh.sh")
@@ -350,6 +353,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, HN_DESK_JS.read_bytes(), "text/javascript; charset=utf-8")
         if path == "/hn-desk/mine":
             return self._hn_desk(lambda f: desk_state.load(f))
+        if path in ("/map", "/map/"):
+            # Its script is inline and only filters the list: it may not fetch or load anything.
+            try:
+                return self._send(200, MAP.read_bytes(), "text/html; charset=utf-8",
+                                  [("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                                    "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")])
+            except OSError:
+                return self._send(404, {"error": f"{MAP} doesn't exist yet; run: systemctl --user start oat-map.service"})
         if path == "/status":
             return self._send(200, _status())
         if path == "/refresh/status":

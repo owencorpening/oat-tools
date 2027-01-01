@@ -1,0 +1,9 @@
+[Unit]
+Description=Map of everything I've written, daily 6:50 AM
+
+[Timer]
+OnCalendar=*-*-* 06:50:00 America/Chicago
+Persistent=true
+
+[Install]
+WantedBy=timers.target

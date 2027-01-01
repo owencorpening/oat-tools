@@ -201,7 +201,7 @@ def page(pick, queue, history, now, count, commented=(), noted=(), news=""):
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HN desk</title><style>{CSS}</style></head><body>
-<header><b>HN desk</b> {datetime.fromtimestamp(now):%A, %b %-d, %-I:%M %p} · {count} threads read
+<header><b>HN desk</b> {datetime.fromtimestamp(now):%A, %b %-d, %-I:%M %p} · {count} threads read · <a href="/map/">Map</a>
 <div id="state" role="status">Notes and buttons are off: they need the dashboard server.</div></header>
 <main>{top}
 {news}

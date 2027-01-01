@@ -93,3 +93,32 @@ class HnDesk(unittest.TestCase):
         self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/javascript; charset=utf-8"))
         self.assertIn(b"I commented", r.read())
         c.close()
+
+
+class Map(unittest.TestCase):
+    def test_page(self):
+        port = free_port()
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"OAT_DASHBOARD_PORT": str(port), "OAT_MAP": tmp}):
+                srv = load_server()
+            httpd = srv.ThreadingHTTPServer(("127.0.0.1", port), srv.Handler)
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+            def get(host=None):
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                c.request("GET", "/map/", headers={"Host": host} if host else {})
+                r = c.getresponse()
+                out = r.status, r.getheader("Content-Security-Policy"), r.read()
+                c.close()
+                return out
+            try:
+                self.assertEqual(get()[0], 404, "no page yet")
+                (Path(tmp) / "index.html").write_text("<h1>map</h1>")
+                status, policy, body = get()
+                self.assertEqual((status, body), (200, b"<h1>map</h1>"))
+                self.assertIn("default-src 'none'", policy)
+                self.assertNotIn("connect-src", policy, "its script can't reach the refresh button or anything else")
+                self.assertEqual(get("evil.example")[0], 421)
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
