@@ -238,6 +238,7 @@ ${heading}
 }
 // Free tools: listed on /tools/, on About and counted on the home page.
 // Wording as on the About page before 2026-11-22 (see above).
+const draftsmanNote = (released) => `${released ? 'Free' : 'Coming January 12 · free'} · A publishing assistant your AI drives: it finds, licenses and credits images, turns tables into figures, styles pull quotes and builds a carousel, in markdown, Word or Google Docs.`;
 const FREE_TOOLS = [
   { name: 'Search Grid &amp; Recency Filter for YouTube™', short: 'Search Grid', href: 'tools/search-grid/', local: true, icon: 'brand/search-grid-icon.png',
     note: 'Free Chrome extension · Shows YouTube search results as a grid and hides videos older than a number of days you choose.' },
@@ -248,10 +249,11 @@ const FREE_TOOLS = [
   { name: 'CreditLine', short: 'CreditLine', href: 'https://github.com/owencorpening/oat-creditline', icon: 'brand/creditline-icon.png',
     note: 'Coming soon to the Chrome Web Store · free on GitHub now · CreditLine is a seamless, zero-friction tool that automates image compliance for content creation.',
     formerly: 'Image Attribution Logger' },
-  // Endorsed OAT tool since 2026-12-20; 1.0 due 2027-01-12, as the product row says.
+  // Endorsed OAT tool since 2026-12-20. Its note opens with "Coming January 12" or
+  // "Free", by DRAFTSMAN_RELEASED in build-site.js (see draftsmanNote).
   // Its page is the home page of its Google sign-in (see DRAFTSMAN_REPO below).
   { name: 'Draftsman', short: 'Draftsman', href: 'tools/draftsman/', local: true, icon: 'brand/draftsman-icon.png',
-    note: 'Coming January 12 · free and open source, on GitHub · A publishing assistant your AI drives: it finds, licenses and credits images, turns tables into figures, styles pull quotes and builds a carousel, in markdown, Word or Google Docs.' },
+    note: draftsmanNote },
   // Wording: oat-standards product-inventory.md (added 2026-11-22 at Owen's request).
   { name: 'Cheatsheets', short: 'Cheatsheets', href: 'tools/cheatsheets/', local: true, icon: 'brand/cheatsheets-icon.png',
     note: 'Free VS Code extension, on the VS Code Marketplace and Open VSX · Shows your own Markdown and HTML cheatsheets in the secondary sidebar.' },
@@ -276,10 +278,10 @@ const FREE_TOOLS = [
 const TOOL_OF_ARTICLE = {
   'vectors/skillsinator-in-a-day': { name: 'Skillsinator', href: 'tools/skillsinator/' }
 };
-function toolsList(rootPrefix, thumbs) {
+function toolsList(rootPrefix, thumbs, released) {
   const items = FREE_TOOLS.map((t) => {
     const href = t.local ? rootPrefix + t.href : t.href;
-    const link = `<a href="${href}">${t.name}</a><p>${t.note}</p>${t.formerly ? `<p class="meta">Formerly ${t.formerly}.</p>` : ''}`;
+    const link = `<a href="${href}">${t.name}</a><p>${typeof t.note === 'function' ? t.note(released) : t.note}</p>${t.formerly ? `<p class="meta">Formerly ${t.formerly}.</p>` : ''}`;
     if (!thumbs) return `<li>${link}</li>`;
     const img = t.icon
       ? `<img class="thumb" src="${rootPrefix}${t.icon}" alt="" width="72" height="72" loading="lazy">`
@@ -292,7 +294,7 @@ function toolsList(rootPrefix, thumbs) {
 function andList(names) {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
-const ABOUT_BODY = `<div class="about">
+const aboutBody = (released) => `<div class="about">
 <h1>About</h1>
 <p class="meta">Where reasoning meets the real world.</p>
 <p class="lede">Exploring the hidden logic and overlooked systems of everyday life — from the perspective of a civil engineer (former Texas PE) with 35+ years of field experience across civil infrastructure and software.</p>
@@ -307,7 +309,7 @@ const ABOUT_BODY = `<div class="about">
 <p>I held a Texas PE license and chose not to renew it after I left engineering practice, so this isn't professional engineering services. These are conceptual analyses and preliminary estimates intended for discussion — not stamped drawings you can build from.</p>
 <p>If you are actually building something, hire a licensed engineer in your jurisdiction.</p>
 <h2>Things I've built</h2>
-${toolsList('../', false)}
+${toolsList('../', false, released)}
 <h2>Elsewhere</h2>
 <ul class="elsewhere"><li><a href="${SUBSTACK_URL}">Substack</a></li><li><a href="${LINKEDIN_URL}">LinkedIn</a></li></ul>
 </div>`;
@@ -507,25 +509,28 @@ ${supportLine('Cheatsheets')}
 const DRAFTSMAN_REPO = 'https://github.com/owencorpening/Draftsman';
 const DRAFTSMAN_ISSUES = `${DRAFTSMAN_REPO}/issues`;
 const DRAFTSMAN_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-const DRAFTSMAN_BODY = `<div class="about">
+// released (options.draftsmanReleased, set in build-site.js) is whether 1.0 is out.
+// Facts: Draftsman's README.md, docs/tools.md and src/, checked 2027-01-01.
+const draftsmanBody = (released) => `<div class="about">
 <h1>Draftsman</h1>
-<p class="meta">A free, open-source tool by Owen Corpening · First release January 2027</p>
+<p class="meta">A free tool by Owen Corpening${released ? '' : ' · First release planned for January 12, 2027'}</p>
 <p class="lede">Draftsman takes a draft to a publish-ready post: a markdown file, a Word file or a Google Doc. You talk to the AI app you already use, and Draftsman does the layout work: images found, licensed and credited, tables turned into figures, pull quotes picked and styled, figures numbered, weak lists fixed and a carousel built from the summary.</p>
 <h2>What it does</h2>
 <ul>
-<li><strong>Images.</strong> It searches the image sources you turn on, passes a photo only when its license clearly allows commercial use and changes, puts it in your article with its credit, and keeps a record of where it came from.</li>
-<li><strong>Tables.</strong> It turns a table into a styled image with a numbered caption. If you sign in to Google, the table's data also goes into a new Google Sheet in your own Drive, and the image links to it.</li>
+<li><strong>Images.</strong> It searches Wikimedia Commons, Pixabay (with your own free key) and any other source you turn on: Openverse, Pexels, The Cleveland Museum of Art, The Metropolitan Museum of Art or a folder of your own. A picture passes its license check only when the license clearly allows commercial use and changes. It puts the picture in your article with its credit, and keeps a record of where it came from. A picture of yours whose license is unknown goes in only if you say yes to that one.</li>
+<li><strong>Tables.</strong> It turns a table into a styled image with a numbered caption. If you sign in to Google, the table's data also goes into a new Google Sheet in your own Drive. Anyone with the link can view that sheet, and the image links to it. It can also save a table as a CSV or Excel file, with no Google account.</li>
 <li><strong>Pull quotes, figures and lists.</strong> It styles pull quotes taken word for word from your article, keeps figure numbers in order, and finds lists that would read better as a table or a paragraph.</li>
-<li><strong>Carousels.</strong> It builds a LinkedIn-sized slide deck and PDF from the article's summary.</li>
+<li><strong>Covers and carousels.</strong> It makes a header or link-preview image from the article's title, and builds a LinkedIn-sized slide deck and PDF from its summary.</li>
+<li><strong>A last check, and a copy to publish from.</strong> It lists what's still missing, such as alt text, credits and dead links. For a markdown or Word article it makes a copy to paste from, with the images numbered in order. It never publishes.</li>
 </ul>
-<p>Your AI app suggests each change and you accept it or not. Every change can be undone.</p>
+<p>Your AI app suggests changes and you accept them or not, unless you turn on automatic changes for a batch. Changes to your text, pictures, tables and figures can be undone, one at a time. Undoing a table doesn't delete its Google Sheet.</p>
 <h2>How it runs</h2>
-<p>Draftsman is a local MCP server: it runs on your own computer, inside the AI app you use. It works in the Claude desktop app and in coding tools like Claude Code, Codex, Copilot and Grok Build (formerly Cursor). ChatGPT's app can't run it yet. So far it has been tried by hand in Claude Code. It calls no AI model of its own and has no server of its own. It sends nothing to me.</p>
+<p>Draftsman is a local MCP server: it runs on your own computer, inside the AI app you use. ${released ? 'It works' : 'It is built to work'} in the Claude desktop app and in coding tools like Claude Code, Codex, Copilot and Grok Build (formerly Cursor). ChatGPT's app can't run it yet. So far only Claude Code has a recorded run by hand; the others are covered by automated tests. It needs Chrome or Edge on your computer to draw images. It calls no AI model of its own and has no server of its own. It sends nothing to me.</p>
 <h2>In Word</h2>
-<p>The <a href="accessibility-pack/">Accessibility and Brand Pack</a> is a paid add-on for Draftsman's side panel in Word. The page says what the panel does free and what the pack adds.</p>
+<p>${released ? '' : 'A side panel for Word is planned and isn\'t offered yet. '}The <a href="accessibility-pack/">Accessibility and Brand Pack</a> is a paid add-on for ${released ? 'Draftsman\'s side panel in Word' : 'it'}. The page says what the panel does free and what the pack adds.</p>
 <h2>Google sign-in</h2>
 <p>Signing in to Google is optional. You need it to work on a Google Doc, and to link table images to sheets; markdown and Word files need no sign-in. To open a Doc, you pick it in Google's own file picker, and Draftsman can open only the Docs you pick there. It asks for one permission, which covers only the Docs you pick and the files it creates, and nothing else in your Drive.</p>
-<p><a href="privacy/">Privacy policy</a> · <a href="${DRAFTSMAN_REPO}">Source code (MIT)</a> · <a href="${DRAFTSMAN_ISSUES}">Contact</a></p>
+<p><a href="privacy/">Privacy policy</a> · <a href="${DRAFTSMAN_REPO}">Source code (all rights reserved)</a> · <a href="${DRAFTSMAN_ISSUES}">Contact</a></p>
 </div>`;
 // The Accessibility and Brand Pack for Draftsman's side panel in Word (Owen,
 // 2027-01-01). Facts: Draftsman's docs/pack-license.md, docs/document-checks.md
@@ -539,11 +544,11 @@ function packLinks(links) {
   }
   return { oneSeat, tenSeats };
 }
-function draftsmanPackBody(links) {
+function draftsmanPackBody(links, released) {
   const buy = links
     ? `<p><a class="cta" href="${escapeHtml(links.oneSeat)}">Buy one seat, $149</a></p>
 <p><a class="cta" href="${escapeHtml(links.tenSeats)}">Buy ten seats, $990</a></p>`
-    : '<p><strong>Not on sale yet.</strong> The side panel and the pack are planned for Draftsman 1.0, which isn\'t out yet.</p>';
+    : `<p><strong>Not on sale yet.</strong>${released ? '' : ' The side panel and the pack are planned for Draftsman 1.0, which isn\'t out yet.'}</p>`;
   return `<div class="about">
 <h1>Accessibility and Brand Pack</h1>
 <p class="meta">A paid add-on for Draftsman's side panel in Word, by Owen Corpening</p>
@@ -577,7 +582,7 @@ ${buy}
 }
 const DRAFTSMAN_PRIVACY_BODY = `<div class="about">
 <h1>Privacy policy</h1>
-<p class="meta">Draftsman · Effective December 20, 2026</p>
+<p class="meta">Draftsman · Effective January 1, 2027</p>
 <p class="lede">Draftsman runs on your computer and sends nothing to me. I don't collect, receive or store any of your information.</p>
 <h2>What Draftsman accesses</h2>
 <ul>
@@ -585,22 +590,23 @@ const DRAFTSMAN_PRIVACY_BODY = `<div class="about">
 <li><strong>Google Drive and Google Docs, only if you sign in.</strong> One permission, which Google shows as "See, edit, create, and delete only the specific Google Drive files you use with this app" (<code>${DRAFTSMAN_SCOPE}</code>). Draftsman uses it to:
 <ul>
 <li>read and edit a Google Doc you picked in Google's file picker, to make the changes you accept;</li>
-<li>put a picture into that Doc: it uploads the picture to a "Draftsman images" folder in your Drive, shares it by link just long enough for Google to copy it into the Doc, then takes the share off again;</li>
-<li>create a new Google Sheet for each table you turn into a figure, write that table's rows into it, and share it so anyone with the link can view it, which lets readers of your post open it from the table image.</li>
+<li>put a picture into that Doc: it uploads the picture to a "Draftsman images" folder in your Drive, shares it by link just long enough for Google to copy it into the Doc, then takes the share off again, and tells you if that fails;</li>
+<li>create a new Google Sheet for each table you turn into a figure, write that table's rows into it, with a chart and a tab that says where the table comes from (the article's file name or, for a Google Doc, the Doc's link, and the table's caption and source), and share it so anyone with the link can view it, which lets readers of your post open it from the table image.</li>
 </ul>
 It can't see or open any other file in your Drive, and it doesn't ask for or read your name, email address or contacts.</li>
-<li><strong>Image sources you turn on.</strong> When you search for an image, your search words go from your computer straight to that source (for example Pixabay, Openverse or Wikimedia Commons), under that source's own terms. Your own API key for a source goes only to that source.</li>
+<li><strong>Image sources.</strong> When you search for an image, your search words go from your computer straight to the sources that are on, under each source's own terms. Wikimedia Commons and Pixabay are on unless you turn them off, and Pixabay is searched only if you add a key. Openverse, Pexels, The Cleveland Museum of Art and The Metropolitan Museum of Art are off unless you turn them on. Previews and the pictures you choose are downloaded from the addresses the source gives. Your own API key for a source goes only to that source.</li>
+<li><strong>Web pages your article or pictures point to.</strong> The check before publishing asks each site your article links to whether the page is still there; you can have it skip that. If you ask where a picture in your own folder came from, Draftsman opens the page it was saved from and searches the image sources that are on.</li>
 </ul>
 <h2>How it's used</h2>
 <p>Only to do what you ask: lay out your article, edit the Docs you picked, and, if you choose, make its table sheets. Nothing is used for advertising, sold, or used to train AI models. Draftsman has no analytics and no telemetry.</p>
 <h2>Where it's stored</h2>
 <ul>
-<li>Your Google sign-in and any API keys are kept in your operating system's keychain, or in environment variables you set. Draftsman never writes them to a file and sends them only to Google or the image source they belong to.</li>
-<li>Images, credits and provenance records are saved beside your article. For a Google Doc, they're saved in a <code>.draftsman</code> folder in the folder you run Draftsman from. A search cache, undo history and batch plans are kept in Draftsman's cache folder on your computer (<code>~/.cache/draftsman</code> on Linux and macOS).</li>
+<li>Your Google sign-in and any API keys are kept in your operating system's keychain, or in environment variables, which you set yourself or through your AI app's settings. On Windows, Draftsman doesn't use the keychain, so they come from environment variables only. Draftsman never writes them to a file and sends them only to Google or the image source they belong to.</li>
+<li>Images, credits and provenance records are saved beside your article. For a Google Doc, they're saved in a <code>.draftsman</code> folder in the folder you run Draftsman from, which also holds your settings and your brand profile. Carousels, exported copies and tables saved as files go beside your article. If you have a Word file checked for the side panel, the list of findings is kept inside that file. A search cache, undo history (the text before and after each change, and copies of pictures taken out) and batch plans are kept in Draftsman's cache folder on your computer (<code>~/.cache/draftsman</code> on Linux and macOS, <code>%LOCALAPPDATA%\\draftsman</code> on Windows).</li>
 <li>Table sheets and the "Draftsman images" folder live in your own Google Drive, and you own them.</li>
 </ul>
 <h2>Sharing</h2>
-<p>I receive nothing, so I share nothing. Each table sheet Draftsman makes is viewable by anyone who has its link, because that's what lets your readers open it. A picture going into a Doc is shared by link for the moment Google takes to copy it, then unshared. Your AI app asks before each table is turned into a sheet, unless you've turned on automatic changes for tables yourself. Nothing else from Google's APIs is shared with or transferred to anyone.</p>
+<p>I receive nothing, so I share nothing. Each table sheet Draftsman makes is viewable by anyone who has its link, because that's what lets your readers open it. For a table from a Google Doc, the sheet shows the Doc's link; the Doc's own sharing isn't changed. A picture going into a Doc is shared by link for the moment Google takes to copy it, then unshared. Your AI app asks before each table is turned into a sheet, unless you've turned on automatic changes for tables yourself. Nothing else from Google's APIs is shared with or transferred to anyone.</p>
 <p>Draftsman's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <h2>Your AI app</h2>
 <p>Draftsman's results go to the AI app you run it in, which handles them under its own privacy policy.</p>
@@ -608,7 +614,7 @@ It can't see or open any other file in your Drive, and it doesn't ask for or rea
 <ul>
 <li>Remove Draftsman's Google access at any time at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>. After that it can't reach your Drive.</li>
 <li>Delete any table sheet, or the "Draftsman images" folder, in Google Drive, like any other file. Pictures already in a Doc stay in the Doc.</li>
-<li>Delete the cache folder, or uninstall Draftsman, to remove everything else it kept on your computer.</li>
+<li>Uninstalling Draftsman doesn't delete what it kept on your computer. To remove that, delete the cache folder, the <code>.draftsman</code> folder, the files it saved beside your articles, and the entries named "draftsman" in your keychain.</li>
 </ul>
 <h2>Changes</h2>
 <p>If this ever changes, this page will be updated first, with a new effective date.</p>
@@ -1103,6 +1109,8 @@ async function writeSite(articles, outDir, options = {}) {
     throw new Error(`output directory ${outDir} is not empty`);
   }
   const series = options.series || new Map([[DEFAULT_SERIES, { id: DEFAULT_SERIES, name: 'Vectors', description: '', order: 1000 }]]);
+  // Whether Draftsman 1.0 is out: one setting for every page that says so.
+  const released = options.draftsmanReleased === true;
   const baseUrl = options.baseUrl ? options.baseUrl.replace(/\/?$/, '/') : null;
   const basePath = baseUrl ? new URL(baseUrl).pathname : '/';
   const canonical = (rel) => (baseUrl ? baseUrl + rel : null);
@@ -1372,7 +1380,7 @@ async function writeSite(articles, outDir, options = {}) {
     rootPrefix: '../',
     current: 'about',
     currentIsPage: true,
-    body: ABOUT_BODY
+    body: aboutBody(released)
   }));
 
   // Free tools index.
@@ -1385,7 +1393,7 @@ async function writeSite(articles, outDir, options = {}) {
     current: 'tools',
     currentIsPage: true,
     crumbs: [['OAT', '../'], ['Free tools', null]],
-    body: `${PRODUCT_ROW}\n<h1>Free tools</h1>\n${toolsList('../', true)}\n${supportLine('one of these tools')}`
+    body: `${PRODUCT_ROW}\n<h1>Free tools</h1>\n${toolsList('../', true, released)}\n${supportLine('one of these tools')}`
   }));
 
   // Products: nothing for sale yet.
@@ -1481,13 +1489,13 @@ async function writeSite(articles, outDir, options = {}) {
   // URLs, linked from Google's consent-screen Branding). In Free tools since 2026-12-20.
   writeFile(outDir, 'tools/draftsman/index.html', sitePage({
     title: `Draftsman · ${SITE_NAME}`,
-    description: 'Draftsman: a free, open-source tool that takes a markdown, Word or Google Docs draft to a publish-ready post, with licensed images, figures and pull quotes.',
+    description: 'Draftsman: a free tool that takes a markdown, Word or Google Docs draft to a publish-ready post, with licensed images, figures and pull quotes.',
     canonical: canonical('tools/draftsman/'),
     pixel: pixel('tools/draftsman/'),
     rootPrefix: '../../',
     current: 'tools',
     crumbs: [['OAT', '../../'], ['Free tools', '../'], ['Draftsman', null]],
-    body: DRAFTSMAN_BODY
+    body: draftsmanBody(released)
   }));
   writeFile(outDir, 'tools/draftsman/privacy/index.html', sitePage({
     title: `Privacy policy · Draftsman · ${SITE_NAME}`,
@@ -1509,7 +1517,7 @@ async function writeSite(articles, outDir, options = {}) {
     rootPrefix: '../../../',
     current: 'tools',
     crumbs: [['OAT', '../../../'], ['Free tools', '../../'], ['Draftsman', '../'], ['Accessibility and Brand Pack', null]],
-    body: draftsmanPackBody(packLinks(options.packLinks))
+    body: draftsmanPackBody(packLinks(options.packLinks), released)
   }));
 
   // Cheatsheets extension page (fixed URL: the extension's homepage).

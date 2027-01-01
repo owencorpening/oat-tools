@@ -38,6 +38,11 @@ const SHORT_LINKS = [
   { name: 'offprint-li', target: 'tools/offprint/', campaign: 'linkedin-featured-offprint' }
 ];
 
+// Whether Draftsman 1.0 is out. On release day (planned for January 12, 2027) set
+// it to true: the Draftsman page, its card on Free tools and the pack's page drop
+// "First release planned for", "Coming January 12" and "isn't out yet".
+const DRAFTSMAN_RELEASED = false;
+
 // Payment links of Draftsman's Accessibility and Brand Pack
 // (/tools/draftsman/accessibility-pack/). Empty: the page says it isn't on sale
 // yet. Fill in both, and the page shows the two buy buttons instead.
@@ -73,6 +78,7 @@ async function main() {
     const series = readSeries(content, mainRef);
     await writeSite(articles, out, { series, baseUrl: args['base-url'] || DEFAULT_BASE_URL, goatcounter: args.goatcounter || GOATCOUNTER_CODE,
       comments: { api: args['comments-api'] || COMMENTS_API, sitekey: args['comments-sitekey'] || TURNSTILE_SITEKEY }, shortLinks: SHORT_LINKS,
+      draftsmanReleased: DRAFTSMAN_RELEASED,
       packLinks: { oneSeat: PACK_LINK_ONE_SEAT, tenSeats: PACK_LINK_TEN_SEATS },
       lastmodOf, indexNowKey: INDEXNOW_KEY });
     console.log(`Built ${articles.length} published article(s) into ${args.out}`);
