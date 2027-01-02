@@ -305,7 +305,7 @@ async function normalizeProviderAsset(input = {}, env = {}) {
   const sourceUrl = first(normalized.sourceUrl, input.sourceUrl);
   const imageSrc = first(normalized.imageSrc, input.imageSrc);
   const photographer = first(normalized.photographer, input.photographer, 'UNKNOWN');
-  const license = first(input.license, normalized.license, licenseForSource(sourceUrl));
+  const license = chooseLicense(input.license, normalized.license, sourceUrl);
   const displayName = first(input.displayName, normalized.title, titleFromUrl(sourceUrl));
   if (!sourceUrl) throw httpError(400, 'Missing sourceUrl');
 
@@ -352,7 +352,7 @@ async function normalizeCapturedAsset(input = {}, env = {}) {
   const metadata = await resolveCapturedMetadata(sourceUrl, env);
   const displayName = first(input.displayName, input.name, input.pageTitle, titleFromUrl(sourceUrl));
   const photographer = first(metadata.photographer, input.photographer, 'UNKNOWN');
-  const license = first(input.license, metadata.license, licenseForSource(sourceUrl));
+  const license = chooseLicense(input.license, metadata.license, sourceUrl);
   const imageSrc = first(input.imageSrc, input.image_src, metadata.imageSrc);
 
   return {
@@ -375,11 +375,30 @@ function capturedStatus(asset) {
   return asset.sourceUrl ? 'staged' : 'needs-provenance';
 }
 
+// What callers and providers write when they don't know the license.
+const NO_LICENSE = /^(unknown|manual check required|rights not stated\b.*)$/i;
+
+// The caller's license wins over the provider's, unless only the provider's is
+// a real one. The site's name is a guess, used when neither says anything.
+function chooseLicense(fromCaller, fromProvider, sourceUrl) {
+  const caller = first(fromCaller);
+  const provider = first(fromProvider);
+  if (caller && provider && NO_LICENSE.test(caller) && !NO_LICENSE.test(provider)) return provider;
+  return first(caller, provider, licenseForSource(sourceUrl));
+}
+
+const STOCK_SITE = /(^|\.)(pexels|pixabay|unsplash)\.com$/i;
+
 function licenseForSource(sourceUrl) {
-  if (/pexels\.com|pixabay\.com|unsplash\.com/i.test(sourceUrl)) {
-    return 'CC0 Equivalent (No Attribution)';
+  return STOCK_SITE.test(hostnameOf(sourceUrl)) ? 'CC0 Equivalent (No Attribution)' : 'MANUAL CHECK REQUIRED';
+}
+
+function hostnameOf(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
   }
-  return 'MANUAL CHECK REQUIRED';
 }
 
 function attributionFor({ displayName, photographer, sourceUrl, license }) {
