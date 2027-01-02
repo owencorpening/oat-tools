@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreditLine</title>
+<meta name="description" content="A free Chrome extension that saves an image with its source, photographer and license, so you can credit it when you publish. What each version does.">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root { color-scheme: light dark; --accent: #3F6B4A; --button: #3F6B4A; --button-deep: #2D4E36; --brass: #D9A93A;
+          --ink: #1E2226; --ground: #F4F1EA; --card: #fff; --line: #d8d2c4; --muted: #5c5f63; }
+  @media (prefers-color-scheme: dark) {
+    :root { --accent: #A9CDB2; --ink: #F4F1EA; --ground: #1E2226; --card: #282d32; --line: #3d434a; --muted: #b3b6b9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px; }
+  a { color: var(--accent); }
+  a:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+  .up { margin: 0 0 20px; font-size: 14px; }
+  .top { display: flex; align-items: center; gap: 28px; margin: 0 0 32px; }
+  .top img { flex: none; width: 200px; height: 200px; }
+  h1, h2 { font-family: Georgia, "Source Serif 4", serif; font-weight: 600; line-height: 1.2; }
+  h1 { margin: 0 0 8px; font-size: 40px; color: var(--accent); }
+  h2 { margin: 36px 0 12px; font-size: 23px; }
+  h3 { margin: 0 0 4px; font-size: 16px; }
+  .lede { margin: 0 0 8px; font-size: 18px; }
+  .status { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; }
+  .links a { display: inline-block; padding: 9px 16px; border: 1px solid var(--accent); border-radius: 6px;
+             font-weight: 600; text-decoration: none; }
+  .links a.main { background: var(--button); border-color: var(--button); color: #fff; }
+  .links a.main:hover { background: var(--button-deep); }
+  .cards { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .cards li { padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+  .cards p { margin: 0; }
+  @media (min-width: 620px) { .two { grid-template-columns: 1fr 1fr; } }
+  code { font: 14px/1.6 ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+  pre { margin: 8px 0 12px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line);
+        border-left: 4px solid var(--accent); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  footer strong { color: var(--accent); letter-spacing: .04em; }
+  @media (max-width: 560px) {
+    .top { display: block; }
+    .top img { display: block; width: 140px; height: 140px; margin: 0 0 8px; }
+    h1 { font-size: 34px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="up"><a href="../">Free tools</a></p>
+  <div class="top">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="creditline-hero-dark.svg">
+      <img src="creditline-hero.svg" alt="" width="200" height="200">
+    </picture>
+    <div>
+      <h1>CreditLine</h1>
+      <p class="lede">Save an image with its source, photographer and license, so you can credit it when you publish.</p>
+      <p class="status">Free · Chrome extension · Open source (MIT) · Formerly Image Attribution Logger</p>
+      <p class="links"><a class="main" href="#install">Install</a><a href="https://github.com/owencorpening/oat-creditline">Source on GitHub</a></p>
+    </div>
+  </div>
+
+  <h2>What it does</h2>
+  <p>You find a good picture, and a week later you can't say where it came from, so it stays out of the article. CreditLine writes that down when you find it. Right-click an image and choose <strong>Log this image</strong>, or click the toolbar button for the page's main image. It records:</p>
+  <ul>
+    <li>the page the image came from</li>
+    <li>the photographer, when the page shows one</li>
+    <li>the license: on Unsplash, Pexels and Pixabay, the site's own</li>
+  </ul>
+  <p>It works on single photo pages and on search grids. Page details can be wrong or missing, so check the license before you publish.</p>
+
+  <h2 id="versions">Which version does what</h2>
+  <p>As of January 1, 2027, there are two versions you can install and one that isn't out yet.</p>
+  <ul class="cards">
+    <li><h3>In the Chrome Web Store: 1.0.1</h3>
+      <p>Listed under the old name, Image Attribution Logger. It writes each image as a row in your own Google Sheet, and can save the image to your Downloads folder. Setting up the Sheet takes about ten minutes. On sites other than Unsplash, Pexels and Pixabay it doesn't look for a license: it writes <code>MANUAL CHECK REQUIRED</code>.</p></li>
+    <li><h3>On GitHub: 1.2.0</h3>
+      <p>Needs the same Google Sheet. On other sites it also looks for a license stated on the page, such as the license box on Wikimedia Commons, and shows you the creator, license and source page to correct or cancel before anything is saved. It saves a small record beside each image.</p></li>
+    <li><h3>Not released yet: 2.0</h3>
+      <p>No Google Sheet and nothing to set up. Its code is on GitHub, and it's still being tested.</p></li>
+  </ul>
+
+  <h2>What 2.0 will change</h2>
+  <ul>
+    <li><strong>Files instead of a Sheet.</strong> The image and a small <code>.json</code> file with its title, creator, license and source page go to a folder in your Downloads.</li>
+    <li><strong>A credit to paste.</strong> <strong>Copy credit</strong> gives you a line such as "Photo by Ann Lee on Unsplash", with its links.</li>
+    <li><strong>A credits list for each article.</strong> It marks the images whose license is unknown, and you can export it as a CSV file.</li>
+    <li><strong>A larger image.</strong> A right-click saves the largest version the page offers, not the preview you clicked.</li>
+    <li><strong>Ready for Draftsman.</strong> <a href="../draftsman/">Draftsman</a>, my tool for laying out articles, reads the folder and places an image with its credit.</li>
+  </ul>
+
+  <h2 id="install">Install</h2>
+  <p>This installs 1.2.0, the newest version that is out:</p>
+  <ol>
+    <li>Download <code>creditline-1.2.0.zip</code> from the <a href="https://github.com/owencorpening/oat-creditline/releases/latest">latest release</a> and unzip it.</li>
+    <li>In Chrome, open <code>chrome://extensions</code> and turn on <strong>Developer mode</strong>.</li>
+    <li>Choose <strong>Load unpacked</strong> and pick the unzipped folder.</li>
+    <li>Follow the <a href="https://github.com/owencorpening/oat-creditline/tree/v1.2.0#setup-about-10-minutes">setup guide for 1.2.0</a> to make your Sheet and connect it.</li>
+  </ol>
+  <p>Don't want to set up a Sheet? Wait for 2.0. It will be at the same download link.</p>
+
+  <h2>Privacy</h2>
+  <p>CreditLine reads a page only when you use it there, and sends nothing to me. Versions 1.0.1 and 1.2.0 send what they record to a small script in your own Google account, which writes it to your Sheet. Version 2.0 will keep everything on your computer: see its <a href="https://github.com/owencorpening/oat-creditline/blob/master/PRIVACY.md">privacy policy</a>.</p>
+
+  <h2>Support</h2>
+  <p>Found a bug or have a question? <a href="feedback/">Send feedback</a>, or <a href="https://github.com/owencorpening/oat-creditline/issues">open an issue on GitHub</a>. It's a free side project, so replies may take a few days.</p>
+
+  <footer><strong>AN OAT TOOL</strong> from <a href="../../">Owen's Applied Thinking</a>: <em>Where reasoning meets the real world.</em><br>If CreditLine is useful to you, you can <a href="https://buymeacoffee.com/owencorpening">buy me a coffee</a>.</footer>
+</main>
+</body>
+</html>
