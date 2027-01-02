@@ -9,7 +9,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { writeSite, copyStatic, SCRIPT_EXCEPTIONS, BOOKMARKLET_PAGES } = require('../lib/writeSite');
+const { WORD_PANEL_PAGES, writeSite, copyStatic, SCRIPT_EXCEPTIONS, BOOKMARKLET_PAGES } = require('../lib/writeSite');
 const { loadCornerstone } = require('../lib/cornerstone');
 const { readSeries } = require('../lib/series');
 const { GateError } = require('../lib/gate');
@@ -17,6 +17,9 @@ const { firstParagraph } = require('../lib/render');
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4ab0000000049454e44ae426082', 'hex');
 const tmpRoots = [];
+
+// The Word panel's files aren't the site's own pages: they are copied as they are, and have a test of their own.
+const inWordPanel = (rel) => rel.split(path.sep).join('/').startsWith('draftsman/word-panel/');
 
 function tmpDir(prefix) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -116,7 +119,7 @@ test('builds home, series, article and not-found pages with no JavaScript when n
     (function walk(d) {
       for (const e of fs.readdirSync(d, { withFileTypes: true })) {
         const f = path.join(d, e.name);
-        if (e.isDirectory()) walk(f); else files.push(path.relative(out, f));
+        if (e.isDirectory()) walk(f); else if (!inWordPanel(path.relative(out, f))) files.push(path.relative(out, f));
       }
     })(out);
     const htmlFiles = files.filter((f) => f.endsWith('.html')).sort();
@@ -340,7 +343,7 @@ test('sitemap.xml lists every page at its canonical address, and no Moved page o
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.html')) html.push(path.relative(out, p).split(path.sep).join('/'));
+      else if (e.name.endsWith('.html') && !inWordPanel(path.relative(out, p))) html.push(path.relative(out, p).split(path.sep).join('/'));
     }
   })(out);
   const expected = [];
@@ -650,6 +653,61 @@ test("Cutrate's tool is copied byte for byte, uses only its own folder, and is n
   const manifest = JSON.parse(fs.readFileSync(path.join(built, 'manifest.webmanifest'), 'utf8'));
   assert.deepStrictEqual([manifest.id, manifest.start_url, manifest.scope], [undefined, './', './'], 'the app is this folder, not the whole site');
   for (const { src: icon } of manifest.icons) assert.ok(files.includes(icon), icon);
+});
+
+// The Word panel's files as Draftsman builds them, in a folder of their own.
+// Made up here: the real build isn't in this repo. WORD_PANEL_BUILD=<folder>
+// uses a real one instead (Draftsman's npm run word-panel -- --out <folder>).
+function wordPanel() {
+  if (process.env.WORD_PANEL_BUILD) return process.env.WORD_PANEL_BUILD;
+  const dir = tmpDir('oat-word-panel-');
+  const office = '<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>';
+  const files = {
+    // A line end of Windows and a byte that isn't UTF-8: a copy through text would change them.
+    'taskpane.html': Buffer.concat([Buffer.from(`<!doctype html>\r\n<html lang="en"><head><meta charset="utf-8"><title>Draftsman</title>${office}<script src="taskpane.js" defer></script></head><body>`), Buffer.from([0xe9]), Buffer.from('</body></html>')]),
+    'commands.html': `<!doctype html><html><head><meta charset="utf-8"><title>Draftsman</title>${office}</head><body></body></html>\n`,
+    'taskpane.js': 'void 0;\n', 'taskpane.css': 'p{}\n', 'manifest.xml': '<OfficeApp/>\n', 'assets/icon-16.png': PNG
+  };
+  for (const [f, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), content);
+  }
+  return dir;
+}
+
+test("Draftsman's Word panel: its two pages are copied byte for byte, and the build works without them", async () => {
+  assert.deepStrictEqual([...WORD_PANEL_PAGES], ['draftsman/word-panel/taskpane.html', 'draftsman/word-panel/commands.html']);
+  assert.deepStrictEqual([...SCRIPT_EXCEPTIONS], ['tools/offprint/index.html', 'tools/fallacy-detector/index.html', 'tools/cutrate/app/index.html'], 'no other page is excepted');
+  const panel = wordPanel();
+  const staticSrc = tmpDir('oat-static-');
+  fs.cpSync(path.join(__dirname, '..', 'static'), staticSrc, { recursive: true, filter: (f) => path.basename(f) !== 'word-panel' });
+  const options = { series: SERIES, baseUrl: 'https://owensappliedthinking.com', goatcounter: 'oat', staticSrc };
+  const without = path.join(tmpDir('oat-pages-'), 'site'), out = path.join(tmpDir('oat-pages-'), 'site');
+  await writeSite([art('water', 'part-01', { part: '01' })], without, options);
+  assert.ok(!fs.existsSync(path.join(without, 'draftsman')), 'no panel, no folder');
+
+  fs.cpSync(panel, path.join(staticSrc, 'draftsman/word-panel'), { recursive: true });
+  await writeSite([art('water', 'part-01', { part: '01' })], out, options);
+  const list = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir, path.join(e.parentPath, e.name))).sort();
+  const files = list(panel);
+  for (const f of ['taskpane.html', 'commands.html', 'taskpane.js', 'manifest.xml']) assert.ok(files.includes(f), f);
+  assert.deepStrictEqual(list(path.join(out, 'draftsman/word-panel')), files);
+  // So no counter, preview tags, canonical link, favicon or security policy was added either.
+  for (const f of files) assert.ok(fs.readFileSync(path.join(out, 'draftsman/word-panel', f)).equals(fs.readFileSync(path.join(panel, f))), `${f} unchanged`);
+  // And nothing else on the site changed: same files, same bytes, the sitemap among them.
+  assert.deepStrictEqual(list(out).filter((f) => !f.startsWith('draftsman/')), list(without));
+  for (const f of list(without)) assert.ok(fs.readFileSync(path.join(out, f)).equals(fs.readFileSync(path.join(without, f))), `${f} is the same with and without the panel`);
+  assert.ok(!read(out, 'sitemap.xml').includes('word-panel'));
+});
+
+test('a script on any other static page stops the build, also beside the Word panel', async () => {
+  const page = '<!doctype html><html><head><meta charset="utf-8"><title>x</title><script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script></head><body></body></html>';
+  for (const rel of ['draftsman/word-panel/index.html', 'draftsman/word-panel/other.html', 'draftsman/word-panel/assets/taskpane.html', 'draftsman/taskpane.html', 'word-panel/commands.html', 'tools/draftsman/word-panel/taskpane.html', 'tools/other/index.html']) {
+    const staticSrc = tmpDir('oat-static-');
+    fs.mkdirSync(path.join(staticSrc, path.dirname(rel)), { recursive: true });
+    fs.writeFileSync(path.join(staticSrc, rel), page);
+    await assert.rejects(() => writeSite([], path.join(tmpDir('oat-pages-'), 'site'), { series: SERIES, staticSrc }), (e) => e.message.startsWith(`static page ${rel} has a script; only `), rel);
+  }
 });
 
 test('the old Citation Capture address redirects to /tools/sectionmark/, with no script, and stays out of the sitemap', async () => {
@@ -1157,6 +1215,7 @@ test('every page carries a Content-Security-Policy worked out from what it loads
   const pages = [];
   (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (e.name.endsWith('.html')) pages.push(path.relative(out, f)); } })(out);
   for (const rel of pages) {
+    if (inWordPanel(rel)) continue; // copied as it is, with a test of its own
     if (rel === 'tools/cutrate/app/index.html') continue; // brings its own, stricter one (tested with Cutrate)
     const html = readWithPolicy(out, rel);
     const policy = policyOf(html);
@@ -1286,7 +1345,7 @@ async function sectionDescriptions(articles, series) {
   await writeSite(articles, out, { series, baseUrl: 'https://owensappliedthinking.com' });
   const isArticle = new Set(articles.map((a) => `writing/${a.series}/${a.slug}/index.html`));
   const pages = fs.readdirSync(out, { recursive: true }).map((f) => f.split(path.sep).join('/'))
-    .filter((f) => f.endsWith('.html') && !isArticle.has(f) && !/http-equiv="refresh"/i.test(read(out, f)));
+    .filter((f) => f.endsWith('.html') && !inWordPanel(f) && !isArticle.has(f) && !/http-equiv="refresh"/i.test(read(out, f)));
   return pages.map((rel) => {
     const text = (attr) => ((new RegExp(`<meta ${attr} content="([^"]*)">`).exec(read(out, rel)) || [])[1] || '')
       .replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');

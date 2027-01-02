@@ -196,8 +196,8 @@ analytics script (GoatCounter, the visitor counter below) and no other
 JavaScript; the counter's requests are the only outside ones a page makes
 on its own (the newsletter box sends to Kit only when a visitor presses
 Subscribe). The exceptions are the Offprint page, the home page's
-cornerstone swap, the Fallacy Detector page, Cutrate's tool and article comments (see the rule
-below). Every image a published article uses is downloaded into
+cornerstone swap, the Fallacy Detector page, Cutrate's tool, Draftsman's Word panel and article
+comments (see the rule below). Every image a published article uses is downloaded into
 `assets/` and the page points at the copy. Links between published
 articles become site links; Substack `?r=` referral codes are removed.
 Each copied image gets its own `width` and `height` (read from the file),
@@ -337,10 +337,10 @@ event handler fails the build (`lib/render.js`), and the tests check that the
 counter is the only script on a page. Adding any other script means changing
 this rule here first.
 
-Five approved exceptions: the Offprint and Fallacy Detector pages, Cutrate's
-tool, the home page's cornerstone swap, and article pages' comments.
-`SCRIPT_EXCEPTIONS` in `lib/writeSite.js` names the three static pages; any other static page with a
-script fails the build.
+Six approved exceptions: the Offprint and Fallacy Detector pages, Cutrate's
+tool, Draftsman's Word panel, the home page's cornerstone swap, and article pages' comments.
+`SCRIPT_EXCEPTIONS` in `lib/writeSite.js` names the first three static pages and
+`WORD_PANEL_PAGES` the panel's two; any other static page with a script fails the build.
 
 - **Offprint** (`/tools/offprint/`, Owen, 2026-11-29), the Bell System
   Technical Journal index. It runs its own inline script (search, filters,
@@ -374,6 +374,23 @@ script fails the build.
   allows nothing outside its folder and no requests by script. The build copies
   this page as it is (`UNTOUCHED_PAGES` in `lib/writeSite.js`): no visitor
   counter, so "nothing is sent" is true, and not in the sitemap.
+- **Draftsman's Word panel** (`/draftsman/word-panel/taskpane.html` and
+  `commands.html`, oat-tools #233). These two pages open in a side panel inside Word, not
+  in a browser tab. They load Microsoft's Office.js, which Word requires, from
+  `appsforoffice.microsoft.com`, and the first also loads the panel's own `taskpane.js`. They are
+  excepted by exact path (`WORD_PANEL_PAGES` in `lib/writeSite.js`) and copied
+  byte for byte:
+  - no visitor counter, because it would run beside people's documents;
+  - no canonical link, preview tags or favicon, because nobody shares or finds these pages;
+  - not in the sitemap, for the same reason;
+  - no Content-Security-Policy added: in a browser test the one this build makes
+    blocked a style and a Microsoft frame that Office.js loads, and what Office.js
+    needs inside Word can only be found out in Word.
+
+  Any other page in that folder is held to the rule. The files are Draftsman's
+  build output and go in `static/draftsman/word-panel/`; the build works with
+  or without them. How to make and update them: `docs/word-panel-hosting.md` in
+  the Draftsman repo.
 - **Comments on article pages** (Owen, 2026-12-12). When `COMMENTS_API` and
   `TURNSTILE_SITEKEY` in `build-site.js` are both set, every article page gets
   a Comments section after the newsletter box and loads the site's own
@@ -404,7 +421,8 @@ other static page fails the build.
 
 Google Fonts, that Worker, and (on article pages, when comments are on) the
 comments Worker and Turnstile are the site's only outside requests besides the
-counter. The Search Grid privacy page says the same.
+counter, apart from the Office.js that the Word panel's two pages load inside
+Word. The Search Grid privacy page says the same, without the panel.
 
 Series names, descriptions and order come from `site/series.json` in
 oat-content (read from `main`):
