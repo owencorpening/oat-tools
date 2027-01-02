@@ -38,10 +38,12 @@ const SHORT_LINKS = [
   { name: 'offprint-li', target: 'tools/offprint/', campaign: 'linkedin-featured-offprint' }
 ];
 
-// Whether Draftsman 1.0 is out. On release day (planned for January 12, 2027) set
-// it to true: the Draftsman page, its card on Free tools and the pack's page drop
-// "First release planned for", "Coming January 12" and "isn't out yet".
-const DRAFTSMAN_RELEASED = false;
+// Whether Draftsman 1.0 is out (release day: January 12, 2027). With true the
+// Draftsman page says how to get it, and that page, its card on Free tools and the
+// pack's page drop "First release planned for", "Coming January 12" and "isn't out
+// yet". The side panel in Word and the pack stay "not offered" until the pack's
+// payment links below are filled in.
+const DRAFTSMAN_RELEASED = true;
 
 // Payment links of Draftsman's Accessibility and Brand Pack
 // (/tools/draftsman/accessibility-pack/). Empty: the page says it isn't on sale

@@ -63,7 +63,7 @@ const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', '
 // To add a product, see tools/brand-kit/add_to_row.py.
 const PRODUCT_ROW = '<figure class="banner"><picture>'
   + '<source media="(prefers-color-scheme: dark)" srcset="../brand/product-row-dark.png" width="2490" height="470">'
-  + '<img src="../brand/product-row-light.png" alt="OAT products. Available now: Search Grid, Fallacy Detector, Sectionmark, Cheatsheets, Offprint, Cutrate, Skillsinator. Coming soon: CreditLine, Draftsman (Jan 12), Riffkit." width="2490" height="470" loading="eager">'
+  + '<img src="../brand/product-row-light.png" alt="OAT products. Available now: Search Grid, Fallacy Detector, Sectionmark, Cheatsheets, Offprint, Cutrate, Skillsinator, Draftsman. Coming soon: CreditLine, Riffkit." width="2490" height="470" loading="eager">'
   + '</picture></figure>';
 const OG_DEFAULT = { file: 'brand/og-default.png', width: 1200, height: 627 };
 const OG_PRODUCT = (name) => ({ file: `brand/${name}-og.png`, width: 1200, height: 630 });
@@ -512,8 +512,9 @@ const DRAFTSMAN_REPO = 'https://github.com/owencorpening/Draftsman';
 const DRAFTSMAN_ISSUES = `${DRAFTSMAN_REPO}/issues`;
 const DRAFTSMAN_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 // released (options.draftsmanReleased, set in build-site.js) is whether 1.0 is out.
-// Facts: Draftsman's README.md, docs/tools.md and src/, checked 2027-01-01.
-const draftsmanBody = (released) => `<div class="about">
+// onSale is whether the pack can be bought; until then the Word panel isn't offered.
+// Facts: Draftsman's README.md, docs/tools.md and src/, checked 2027-01-02.
+const draftsmanBody = (released, onSale) => `<div class="about">
 <h1>Draftsman</h1>
 <p class="meta">A free tool by Owen Corpening${released ? '' : ' · First release planned for January 12, 2027'}</p>
 <p class="lede">Draftsman takes a draft to a publish-ready post: a markdown file, a Word file or a Google Doc. You talk to the AI app you already use, and Draftsman does the layout work: images found, licensed and credited, tables turned into figures, pull quotes picked and styled, figures numbered, weak lists fixed and a carousel built from the summary.</p>
@@ -528,10 +529,16 @@ const draftsmanBody = (released) => `<div class="about">
 <p>Your AI app suggests changes and you accept them or not, unless you turn on automatic changes for a batch. Changes to your text, pictures, tables and figures can be undone, one at a time. Undoing a table doesn't delete its Google Sheet.</p>
 <h2>How it runs</h2>
 <p>Draftsman is a local MCP server: it runs on your own computer, inside the AI app you use. ${released ? 'It works' : 'It is built to work'} in the Claude desktop app and in coding tools like Claude Code, Codex, Copilot and Grok Build (formerly Cursor). ChatGPT's app can't run it yet. So far only Claude Code has a recorded run by hand; the others are covered by automated tests. It needs Chrome or Edge on your computer to draw images. It calls no AI model of its own and has no server of its own. It sends nothing to me.</p>
-<h2>In Word</h2>
-<p>${released ? '' : 'A side panel for Word is planned and isn\'t offered yet. '}The <a href="accessibility-pack/">Accessibility and Brand Pack</a> is a paid add-on for ${released ? 'Draftsman\'s side panel in Word' : 'it'}. The page says what the panel does free and what the pack adds.</p>
+${released ? `<h2>Get it</h2>
+<p>You need <a href="https://nodejs.org">Node</a> 22.12 or later, and Chrome or Edge.</p>
+<ul>
+<li><strong>Claude Code:</strong> type <code>/plugin marketplace add owencorpening/Draftsman</code>, then <code>/plugin install draftsman@draftsman</code>.</li>
+<li><strong>Another AI app:</strong> add a local MCP server that runs <code>npx -y draftsman</code>. <a href="${DRAFTSMAN_REPO}/blob/main/docs/works-with.md">The steps for each app</a> say where.</li>
+</ul>
+` : ''}<h2>In Word</h2>
+<p>${onSale ? '' : 'Draftsman works on Word files through your AI app. A side panel inside Word is planned and isn\'t offered yet. '}The <a href="accessibility-pack/">Accessibility and Brand Pack</a> is a paid add-on for ${onSale ? 'Draftsman\'s side panel in Word' : 'that panel, and isn\'t on sale yet'}. The page says what the panel does free and what the pack adds.</p>
 <h2>Google sign-in</h2>
-<p>Signing in to Google is optional. You need it to work on a Google Doc, and to link table images to sheets; markdown and Word files need no sign-in. Signing in doesn't work on Windows yet, only on macOS and Linux. To open a Doc, you pick it in Google's own file picker, and Draftsman can open only the Docs you pick there. It asks for one permission, which covers only the Docs you pick and the files it creates, and nothing else in your Drive.</p>
+<p>Signing in to Google is optional. You need it to work on a Google Doc, and to link table images to sheets; markdown and Word files need no sign-in. Signing in works on macOS and Linux. On Windows it passes Draftsman's own tests, but nobody has signed in to Google there yet. To open a Doc, you pick it in Google's own file picker, and Draftsman can open only the Docs you pick there. It asks for one permission, which covers only the Docs you pick and the files it creates, and nothing else in your Drive.</p>
 <p><a href="privacy/">Privacy policy</a> · <a href="${DRAFTSMAN_REPO}">Source code (all rights reserved)</a> · <a href="${DRAFTSMAN_ISSUES}">Contact</a></p>
 </div>`;
 // The Accessibility and Brand Pack for Draftsman's side panel in Word (Owen,
@@ -550,7 +557,7 @@ function draftsmanPackBody(links, released) {
   const buy = links
     ? `<p><a class="cta" href="${escapeHtml(links.oneSeat)}">Buy one seat, $149</a></p>
 <p><a class="cta" href="${escapeHtml(links.tenSeats)}">Buy ten seats, $990</a></p>`
-    : `<p><strong>Not on sale yet.</strong>${released ? '' : ' The side panel and the pack are planned for Draftsman 1.0, which isn\'t out yet.'}</p>`;
+    : `<p><strong>Not on sale yet.</strong> ${released ? 'The side panel isn\'t offered yet either. Draftsman itself is out, and works without it.' : 'The side panel and the pack are planned for Draftsman 1.0, which isn\'t out yet.'}</p>`;
   return `<div class="about">
 <h1>Accessibility and Brand Pack</h1>
 <p class="meta">A paid add-on for Draftsman's side panel in Word, by Owen Corpening</p>
@@ -584,7 +591,7 @@ ${buy}
 }
 const DRAFTSMAN_PRIVACY_BODY = `<div class="about">
 <h1>Privacy policy</h1>
-<p class="meta">Draftsman · Effective January 1, 2027</p>
+<p class="meta">Draftsman · Effective January 12, 2027</p>
 <p class="lede">Draftsman runs on your computer and sends nothing to me. I don't collect, receive or store any of your information.</p>
 <h2>What Draftsman accesses</h2>
 <ul>
@@ -603,7 +610,7 @@ It can't see or open any other file in your Drive, and it doesn't ask for or rea
 <p>Only to do what you ask: lay out your article, edit the Docs you picked, and, if you choose, make its table sheets. Nothing is used for advertising, sold, or used to train AI models. Draftsman has no analytics and no telemetry.</p>
 <h2>Where it's stored</h2>
 <ul>
-<li>Your Google sign-in and any API keys are kept in your operating system's keychain, or in environment variables, which you set yourself or through your AI app's settings. On Windows, signing in to Google doesn't work yet, and API keys come from environment variables only. Draftsman never writes them to a file and sends them only to Google or the image source they belong to.</li>
+<li>Your Google sign-in and any API keys are kept in your operating system's keychain, or in environment variables, which you set yourself or through your AI app's settings. On Windows, Draftsman keeps each one in a file in <code>%LOCALAPPDATA%\\draftsman-keys</code>, encrypted by Windows so that only your account on that computer can open it. Draftsman never writes them to a file unencrypted, and sends them only to Google or the image source they belong to.</li>
 <li>Images, credits and provenance records are saved beside your article. For a Google Doc, they're saved in a <code>.draftsman</code> folder in the folder you run Draftsman from, which also holds your settings and your brand profile. Carousels, exported copies and tables saved as files go beside your article. If you have a Word file checked for the side panel, the list of findings is kept inside that file. A search cache, undo history (the text before and after each change, and copies of pictures taken out) and batch plans are kept in Draftsman's cache folder on your computer (<code>~/.cache/draftsman</code> on Linux and macOS, <code>%LOCALAPPDATA%\\draftsman</code> on Windows).</li>
 <li>Table sheets and the "Draftsman images" folder live in your own Google Drive, and you own them.</li>
 </ul>
@@ -616,7 +623,7 @@ It can't see or open any other file in your Drive, and it doesn't ask for or rea
 <ul>
 <li>Remove Draftsman's Google access at any time at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>. After that it can't reach your Drive.</li>
 <li>Delete any table sheet, or the "Draftsman images" folder, in Google Drive, like any other file. Pictures already in a Doc stay in the Doc.</li>
-<li>Uninstalling Draftsman doesn't delete what it kept on your computer. To remove that, delete the cache folder, the <code>.draftsman</code> folder, the files it saved beside your articles, and the entries named "draftsman" in your keychain.</li>
+<li>Uninstalling Draftsman doesn't delete what it kept on your computer. To remove that, delete the cache folder, the <code>.draftsman</code> folder, the files it saved beside your articles, and the entries named "draftsman" in your keychain (on Windows, the <code>draftsman-keys</code> folder).</li>
 </ul>
 <h2>Changes</h2>
 <p>If this ever changes, this page will be updated first, with a new effective date.</p>
@@ -1498,7 +1505,7 @@ async function writeSite(articles, outDir, options = {}) {
     rootPrefix: '../../',
     current: 'tools',
     crumbs: [['OAT', '../../'], ['Free tools', '../'], ['Draftsman', null]],
-    body: draftsmanBody(released)
+    body: draftsmanBody(released, Boolean(packLinks(options.packLinks)))
   }));
   writeFile(outDir, 'tools/draftsman/privacy/index.html', sitePage({
     title: `Privacy policy · Draftsman · ${SITE_NAME}`,
@@ -1514,7 +1521,9 @@ async function writeSite(articles, outDir, options = {}) {
   // The Accessibility and Brand Pack for Draftsman's Word panel (see draftsmanPackBody).
   writeFile(outDir, 'tools/draftsman/accessibility-pack/index.html', sitePage({
     title: `Accessibility and Brand Pack · Draftsman · ${SITE_NAME}`,
-    description: "A paid add-on for Draftsman's side panel in Word: one-click corrections, alt text you approve and brand corrections. The check itself is free.",
+    description: packLinks(options.packLinks)
+      ? "A paid add-on for Draftsman's side panel in Word: one-click corrections, alt text you approve and brand corrections. The check itself is free."
+      : "Not on sale yet: an add-on for Draftsman's side panel in Word, with one-click corrections, alt text you approve and brand corrections.",
     canonical: canonical('tools/draftsman/accessibility-pack/'),
     pixel: pixel('tools/draftsman/accessibility-pack/'),
     rootPrefix: '../../../',
