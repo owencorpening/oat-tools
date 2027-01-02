@@ -12,7 +12,8 @@ the first paragraph.
 
 1. Change the wording if you like, then put the `description:` line in the
    article's front matter in oat-content (replace the line if there is one).
-2. Commit to `main`, then push a new `pub/<series>/<slug>/<date>` tag for that
+2. Commit to `main`, run `tools/site/check-tag.js` (see `tools/site/README.md`),
+   then push a new `pub/<series>/<slug>/<date>` tag for that
    article. The site takes the text from the tagged commit, so the commit alone
    changes nothing.
 

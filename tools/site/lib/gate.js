@@ -62,11 +62,11 @@ function seriesOf(data) {
 }
 
 // Newest tag per series/slug. Malformed pub/ tags are errors, not skipped.
-function listPublishTags(repoDir, problems) {
+// `proposed` names tags that don't exist yet (check-tag.js).
+function listPublishTags(repoDir, problems, proposed = []) {
   const out = git(repoDir, ['tag', '--list', 'pub/*']).trim();
   const newest = new Map();
-  if (!out) return newest;
-  for (const name of out.split('\n')) {
+  for (const name of new Set([...out.split('\n').filter(Boolean), ...proposed])) {
     const m = TAG_PATTERN.exec(name);
     if (!m) {
       problems.push(`tag ${name}: name must be pub/<series>/<slug>/<YYYY-MM-DD>[.N]`);
@@ -180,8 +180,11 @@ function checkFields(where, data) {
 }
 
 // Returns the published articles. Throws GateError if anything is wrong.
+// options.proposedTags, a Map of tag name to commit, counts tags that don't
+// exist yet as if they did, so check-tag.js can ask before one is made.
 function selectPublished(repoDir, options = {}) {
   const mainRef = options.mainRef || 'main';
+  const proposedTags = options.proposedTags || new Map();
   const problems = [];
   const articles = [];
 
@@ -189,9 +192,9 @@ function selectPublished(repoDir, options = {}) {
     throw new GateError([`main branch "${mainRef}" not found`]);
   }
 
-  const tags = resolveMoves(repoDir, mainRef, [...listPublishTags(repoDir, problems).values()], problems);
+  const tags = resolveMoves(repoDir, mainRef, [...listPublishTags(repoDir, problems, proposedTags.keys()).values()], problems);
   for (const tag of tags) {
-    const commit = git(repoDir, ['rev-list', '-n', '1', tag.name]).trim();
+    const commit = proposedTags.get(tag.name) || git(repoDir, ['rev-list', '-n', '1', tag.name]).trim();
     const where = `tag ${tag.name}`;
 
     if (!gitOk(repoDir, ['merge-base', '--is-ancestor', commit, mainRef])) {
