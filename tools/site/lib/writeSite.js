@@ -52,7 +52,7 @@ const BRAND_SRC = path.join(__dirname, '..', 'brand');
 // draftsman-icon.png from oat-assets' brand/draftsman/icon/draftsman-icon-128.png,
 // cutrate-icon.png from oat-cutrate's brand/icon/cutrate-icon-128.png,
 // skillsinator-icon.png from oat-assets' brand/skillsinator/icon/skillsinator-icon-128.png.
-const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'creditline-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'cutrate-icon.png', 'skillsinator-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'riffkit-og.png', 'cutrate-og.png', 'skillsinator-og.png', 'product-row-light.png', 'product-row-dark.png'];
+const BRAND_FILES = ['oat-mark.png', 'favicon-32.png', 'apple-touch-icon.png', 'search-grid-icon.png', 'cheatsheets-icon.png', 'riffkit-icon.png', 'creditline-icon.png', 'fallacy-detector-icon.png', 'draftsman-icon.png', 'cutrate-icon.png', 'skillsinator-icon.png', 'og-default.png', 'offprint-og.png', 'search-grid-og.png', 'cheatsheets-og.png', 'fallacy-detector-og.png', 'citation-capture-og.png', 'riffkit-og.png', 'cutrate-og.png', 'skillsinator-og.png', 'creditline-og.png', 'product-row-light.png', 'product-row-dark.png'];
 // Link-preview images (og:image). Every page gets the default unless it has
 // its own: an article its cover, a product page (and its privacy page) the
 // product's card listed here, by the page's path. The default and offprint's
@@ -77,6 +77,7 @@ const OG_PAGES = {
   'tools/riffkit/': OG_PRODUCT('riffkit'),
   'tools/cutrate/': OG_PRODUCT('cutrate'),
   'tools/skillsinator/': OG_PRODUCT('skillsinator'),
+  'tools/creditline/': OG_PRODUCT('creditline'),
 };
 // Hand-made pages and their files, copied to the same paths in the output
 // byte for byte (static/tools/offprint/ -> tools/offprint/). The build only
@@ -246,8 +247,9 @@ const FREE_TOOLS = [
   { name: 'Riffkit', short: 'Riffkit', href: 'tools/riffkit/', local: true, icon: 'brand/riffkit-icon.png',
     note: 'Coming soon · free beta on GitHub now · Turn any song into a practice project: stems you can mute, lyrics on your TV, your phone as the remote. Also splits live concerts into songs.' },
   // Renamed from Image Attribution Logger (2026-12-11); repo renamed to oat-creditline (2026-12-15); icon file unchanged.
-  { name: 'CreditLine', short: 'CreditLine', href: 'https://github.com/owencorpening/oat-creditline', icon: 'brand/creditline-icon.png',
-    note: 'Coming soon to the Chrome Web Store · free on GitHub now · CreditLine is a seamless, zero-friction tool that automates image compliance for content creation.',
+  // A static page (static/tools/creditline/, added 2027-01-01), which says what each version does.
+  { name: 'CreditLine', short: 'CreditLine', href: 'tools/creditline/', local: true, icon: 'brand/creditline-icon.png',
+    note: 'Free Chrome extension · version 2 coming soon · CreditLine is a seamless, zero-friction tool that automates image compliance for content creation.',
     formerly: 'Image Attribution Logger' },
   // Endorsed OAT tool since 2026-12-20. Its note opens with "Coming January 12" or
   // "Free", by DRAFTSMAN_RELEASED in build-site.js (see draftsmanNote).
@@ -1438,7 +1440,8 @@ async function writeSite(articles, outDir, options = {}) {
   // counted; that also keeps it out of the sitemap.
   for (const t of FEEDBACK_TOOLS) {
     const crumbs = [['OAT', '../../../'], ['Free tools', '../../']];
-    if (fs.existsSync(path.join(outDir, `tools/${t.id}/index.html`))) crumbs.push([t.name, '../']);
+    // The tool's page is written above, or is a static one, copied further down.
+    if ([outDir, STATIC_SRC].some((dir) => fs.existsSync(path.join(dir, `tools/${t.id}/index.html`)))) crumbs.push([t.name, '../']);
     const common = { rootPrefix: '../../../', current: 'tools' };
     writeFile(outDir, `tools/${t.id}/feedback/index.html`, sitePage({
       ...common,

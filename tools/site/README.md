@@ -142,6 +142,14 @@ The site is OAT with three parts under it (2026-11-22):
   copies from oat-assets' `brand/skillsinator/`; the favicons are made from its
   `icon/`. Its neon icon in the product row
   on `/tools/` is from that kit's `neon/icon/`.
+- CreditLine (`/tools/creditline/`, 2027-01-01): a hand-made static page with no
+  script, kept in `static/tools/creditline/index.html`. It says which version is
+  in the Chrome Web Store, which is on GitHub and what 2.0 will change, from the
+  store's page and the oat-creditline repo's `README.md` and `CHANGELOG.md`.
+  **Update it when 2.0 is released or the store's version changes**: the
+  versions, the install steps and the privacy paragraph, and the note in
+  `FREE_TOOLS`. Its feedback and goodbye pages are generated (see below). Its
+  heroes, favicons and preview card come from oat-assets' `brand/creditline/`.
 - Life stories (`/writing/family/life-stories/`, Owen, 2026-12-22): the page
   for his life stories and family tree service, beside the Family series and
   linked from the Family series page (a short box under the list). Wording
@@ -166,8 +174,8 @@ Support line (Owen, 2026-12-08): each tool page, and the Free tools list,
 ends with "If <tool> is useful to you, you can buy me a coffee", linking to
 buymeacoffee.com/owencorpening, the same wording as the line at the end of
 his articles. The generated pages get it from `supportLine()` in
-`lib/writeSite.js`; the six static pages (Offprint, Fallacy Detector,
-Sectionmark, Riffkit, Cutrate, Skillsinator) carry it in their own footers, so put it back when one of
+`lib/writeSite.js`; the seven static pages (Offprint, Fallacy Detector,
+Sectionmark, Riffkit, Cutrate, Skillsinator, CreditLine) carry it in their own footers, so put it back when one of
 them is replaced with a new export or copy. Privacy pages, Draftsman and
 OAT stats don't carry it.
 
