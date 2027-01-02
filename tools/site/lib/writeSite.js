@@ -15,6 +15,8 @@
 // Fonts; the Fallacy Detector also sends the text a visitor submits to its
 // Cloudflare Worker. Cutrate's loads only its own files and sends nothing.
 // Article bodies may not carry scripts (render.js).
+// Draftsman's Word panel is an exception of its own: two pages that open inside
+// Word, not in a browser (see WORD_PANEL_PAGES).
 // Another exception, for article pages (Owen, 2026-12-12): when comments are
 // configured, each article page loads the site's own comments.js, which reads
 // and posts comments through the comments Worker and loads Cloudflare
@@ -91,6 +93,13 @@ const SCRIPT_EXCEPTIONS = new Set(['tools/offprint/index.html', 'tools/fallacy-d
 // for it. Cutrate says that nothing is sent, and its offline copy is made for
 // exactly these files. Such a page must bring its own Content-Security-Policy.
 const UNTOUCHED_PAGES = new Set(['tools/cutrate/app/index.html']);
+// Draftsman's Word panel: the two pages Word opens, by exact path. They load
+// Microsoft's Office.js and the panel's own script, and are copied byte for
+// byte: no visitor counter (it would run beside people's documents), no preview
+// tags, not in the sitemap, and no Content-Security-Policy, because the one this
+// build makes blocks parts of Office.js. Any other page in that folder is held
+// to the rule like the rest of the site.
+const WORD_PANEL_PAGES = new Set(['draftsman/word-panel/taskpane.html', 'draftsman/word-panel/commands.html']);
 // The only page allowed a javascript: link: the Citation Capture bookmarklet
 // button, which a visitor drags to their bookmarks bar (see README.md).
 const BOOKMARKLET_PAGES = new Set(['tools/sectionmark/index.html']);
@@ -973,6 +982,7 @@ function addSecurityPolicy(outDir, counterOrigin) {
       const full = path.join(dir, e.name);
       if (e.isDirectory()) { walk(full); continue; }
       if (!e.name.endsWith('.html')) continue;
+      if (WORD_PANEL_PAGES.has(path.relative(outDir, full).split(path.sep).join('/'))) continue;
       const html = fs.readFileSync(full, 'utf8');
       if (/http-equiv="Content-Security-Policy"/i.test(html)) continue;
       const tag = `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(contentSecurityPolicy(html, counterOrigin))}">`;
@@ -1073,7 +1083,8 @@ ${meta.join('\n')}
 }
 
 // Copies every file under src to the same path in outDir. Each .html file goes
-// through addToPage(relPath, html) first; everything else is copied as is.
+// through addToPage(relPath, html) first; everything else, and the Word panel's
+// two pages, is copied as is.
 // Fails if a file is already there, so a static file can't replace a page.
 function copyStatic(src, outDir, addToPage) {
   if (!fs.existsSync(src)) return;
@@ -1084,9 +1095,9 @@ function copyStatic(src, outDir, addToPage) {
       const rel = path.relative(src, from).split(path.sep).join('/');
       const to = path.join(outDir, rel);
       if (fs.existsSync(to)) throw new Error(`static file ${rel} would replace a page the build wrote`);
-      if (rel.endsWith('.html')) {
+      if (rel.endsWith('.html') && !WORD_PANEL_PAGES.has(rel)) {
         const html = fs.readFileSync(from, 'utf8');
-        if (/<script/i.test(html) && !SCRIPT_EXCEPTIONS.has(rel)) throw new Error(`static page ${rel} has a script; only ${[...SCRIPT_EXCEPTIONS].join(', ')} may (see the rule in README.md)`);
+        if (/<script/i.test(html) && !SCRIPT_EXCEPTIONS.has(rel)) throw new Error(`static page ${rel} has a script; only ${[...SCRIPT_EXCEPTIONS, ...WORD_PANEL_PAGES].join(', ')} may (see the rule in README.md)`);
         if (/=\s*["']?\s*javascript:/i.test(html) && !BOOKMARKLET_PAGES.has(rel)) throw new Error(`static page ${rel} has a javascript: link; only ${[...BOOKMARKLET_PAGES].join(', ')} may (see the rule in README.md)`);
         writeFile(outDir, rel, addToPage(rel, html));
       } else {
@@ -1114,6 +1125,7 @@ async function writeSite(articles, outDir, options = {}) {
   // Whether Draftsman 1.0 is out: one setting for every page that says so.
   const released = options.draftsmanReleased === true;
   const baseUrl = options.baseUrl ? options.baseUrl.replace(/\/?$/, '/') : null;
+  const staticSrc = options.staticSrc || STATIC_SRC; // another folder in tests only
   const basePath = baseUrl ? new URL(baseUrl).pathname : '/';
   const canonical = (rel) => (baseUrl ? baseUrl + rel : null);
   // Every page written with a canonical address is listed in sitemap.xml.
@@ -1441,7 +1453,7 @@ async function writeSite(articles, outDir, options = {}) {
   for (const t of FEEDBACK_TOOLS) {
     const crumbs = [['OAT', '../../../'], ['Free tools', '../../']];
     // The tool's page is written above, or is a static one, copied further down.
-    if ([outDir, STATIC_SRC].some((dir) => fs.existsSync(path.join(dir, `tools/${t.id}/index.html`)))) crumbs.push([t.name, '../']);
+    if ([outDir, staticSrc].some((dir) => fs.existsSync(path.join(dir, `tools/${t.id}/index.html`)))) crumbs.push([t.name, '../']);
     const common = { rootPrefix: '../../../', current: 'tools' };
     writeFile(outDir, `tools/${t.id}/feedback/index.html`, sitePage({
       ...common,
@@ -1545,7 +1557,7 @@ async function writeSite(articles, outDir, options = {}) {
   }));
 
   // Static pages and files, copied through (see STATIC_SRC).
-  copyStatic(STATIC_SRC, outDir, (rel, html) => {
+  copyStatic(staticSrc, outDir, (rel, html) => {
     if (UNTOUCHED_PAGES.has(rel)) {
       if (!/<meta http-equiv="Content-Security-Policy" content="default-src 'none';/.test(html)) throw new Error(`static page ${rel} is copied as it is, so it needs its own Content-Security-Policy`);
       return html;
@@ -1627,4 +1639,4 @@ async function writeSite(articles, outDir, options = {}) {
   addSecurityPolicy(outDir, code ? `https://${code}.goatcounter.com` : null);
 }
 
-module.exports = { writeSite, escapeHtml, copyStatic, contentSecurityPolicy, SCRIPT_EXCEPTIONS, BOOKMARKLET_PAGES, MOVED_STATIC };
+module.exports = { writeSite, escapeHtml, copyStatic, contentSecurityPolicy, SCRIPT_EXCEPTIONS, WORD_PANEL_PAGES, BOOKMARKLET_PAGES, MOVED_STATIC };
