@@ -30,6 +30,25 @@ so drafts, notes and corrections can't be picked up. A published article that
 links to an OAT Substack post that isn't published, or to a repo `.md` file,
 fails the build. Any failure stops the build before anything is written.
 
+### Before you tag: `check-tag.js`
+
+A tag the gate refuses stops the site build for every article until it is
+replaced. So ask first, after the article is merged to `main` and before
+`git tag`:
+
+```bash
+cd ~/dev/oat-content && git switch main && git pull --tags
+node ~/dev/oat-tools/tools/site/check-tag.js <article.md> pub/<series>/<slug>/<YYYY-MM-DD>
+```
+
+It runs the gate itself on the tags there are plus this one, for the commit
+that would be tagged (`HEAD`, or `--commit <commit>`), not the file on disk.
+`main` is `origin/main`, or `--main <branch>`. It also refuses a tag the gate
+would quietly ignore: an older date than the newest tag, or the wrong series.
+It makes no tag and pushes nothing. Exit status 0: tag it. 1: don't, and why.
+2: wrong use. For articles that link to each other, give each article and its
+tag in the same call. Images and links out to other sites aren't checked.
+
 ## The gate test (`test/publishGate.test.js`)
 
 Builds throwaway git repos with made-up articles and plants `CANARY_` text in
