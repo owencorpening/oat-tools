@@ -968,6 +968,69 @@ function smithsonianRow(id) {
   };
 }
 
+async function captured(path, body, env = {}) {
+  const db = new FakeD1();
+  const response = await handleRequest(jsonRequest(path, body), { LEDGER_ALLOW_UNAUTHENTICATED: 'true', ...env, DB: db });
+  const { asset } = await response.json();
+  assert.strictEqual(response.status, 201);
+  return db.one('asset', asset.id);
+}
+
+async function testLicenseComesFromTheSiteNotAMention() {
+  const free = 'CC0 Equivalent (No Attribution)';
+  const check = 'MANUAL CHECK REQUIRED';
+  const cases = [
+    ['https://unsplash.com/photos/river-abc123', free],
+    ['https://www.pexels.com/photo/river-1/', free],
+    ['https://images.unsplash.com/photo-1', free],
+    ['https://PIXABAY.com/photos/river-1/', free],
+    ['https://www.google.com/search?q=site:unsplash.com', check],
+    ['https://example.org/?from=https://unsplash.com/photos/abc', check],
+    ['https://example.org/unsplash.com/river.jpg', check],
+    ['https://example.org/#pexels.com', check],
+    ['https://unsplash.com.example.org/photos/abc', check],
+    ['https://notunsplash.com/photos/abc', check],
+    ['https://unsplash.com@example.org/photos/abc', check],
+    ['not an address, unsplash.com', check]
+  ];
+  for (const [sourceUrl, license] of cases) {
+    const row = await captured('/captures/image', { sourceUrl });
+    assert.strictEqual(row.license, license, sourceUrl);
+    assert(row.attribution.endsWith(`License: ${license}.`), row.attribution);
+  }
+}
+
+async function testLicenseOfCallerAndProvider() {
+  const real = 'CC BY-SA 4.0';
+  const check = 'MANUAL CHECK REQUIRED';
+  // [the caller sends, the provider says, saved]; the provider writes '' as Unknown.
+  const cases = [
+    [undefined, real, real],
+    [check, real, real],
+    ['UNKNOWN', real, real],
+    [' manual check required ', real, real],
+    ['Bought from the photographer', real, 'Bought from the photographer'],
+    ['Bought from the photographer', '', 'Bought from the photographer'],
+    [check, '', check],
+    [undefined, '', 'Unknown']
+  ];
+  for (const [license, says, saved] of cases) {
+    const env = {
+      fetch: async () => ({ ok: true, json: async () => ({ query: { pages: { 555: wikimediaPage(555, says) } } }) })
+    };
+    const note = JSON.stringify([license, says]);
+    const page = { sourceUrl: 'https://commons.wikimedia.org/wiki/File:Lighthouse_at_dusk.jpg', license };
+    assert.strictEqual((await captured('/captures/image', page, env)).license, saved, `page ${note}`);
+    const result = { provider: 'wikimedia', providerId: '555', license };
+    assert.strictEqual((await captured('/captures/provider-image', result, env)).license, saved, `provider ${note}`);
+  }
+
+  // No provider answers: what the caller sends stays, also on a stock site.
+  const unsplash = 'https://unsplash.com/photos/river-abc123';
+  assert.strictEqual((await captured('/captures/image', { sourceUrl: unsplash, license: check })).license, check);
+  assert.strictEqual((await captured('/captures/image', { sourceUrl: unsplash, license: 'OAT' })).license, 'OAT');
+}
+
 function wikimediaPage(pageid, licenseShortName) {
   return {
     pageid,
@@ -1049,6 +1112,8 @@ function pexelsPhoto(id) {
   await testCreateAsset();
   await testCaptureImage();
   await testCaptureImageResolvesBareUnsplashId();
+  await testLicenseComesFromTheSiteNotAMention();
+  await testLicenseOfCallerAndProvider();
   await testPexelsProviderRoutes();
   await testPexelsProviderSearchFailureIsControlled();
   await testUnsplashProviderRoutes();

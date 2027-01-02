@@ -99,7 +99,10 @@ Endpoints:
   The Worker normalizes these into a staged `asset` row. When
   `UNSPLASH_ACCESS_KEY` or `PEXELS_ACCESS_KEY` is configured, the Worker also
   asks the provider API for authoritative photographer metadata before writing
-  the asset.
+  the asset. A real `license` in the request is kept. A placeholder
+  (`MANUAL CHECK REQUIRED`, `UNKNOWN`) gives way to the license the provider's
+  API states. With neither, pages on Unsplash, Pexels and Pixabay themselves get
+  `CC0 Equivalent (No Attribution)` and all others `MANUAL CHECK REQUIRED`.
 - `GET /image-providers` lists enabled image search providers. Pexels appears
   when `PEXELS_ACCESS_KEY` is configured.
 - `GET /image-providers/search?q=wetland&providers=pexels` searches enabled
@@ -147,6 +150,20 @@ These replace the old Google Apps Script Script Properties used by the
 sheet-backed capture endpoint. In deployed Cloudflare Workers, store them as
 Worker secrets. In `npm run ledger:dev:node`, pass them as environment
 variables before starting the local server.
+
+## Licenses to check
+
+Until #207 was fixed, a page that only mentioned a stock site was saved with a
+free license, and a placeholder from the caller hid the license the provider's
+API stated. Rows saved then keep what they have. This lists the ones to look at;
+it only reads. From the repo's main folder:
+
+```bash
+npx wrangler d1 execute oat-publishing-ledger --remote --config tools/d1/worker/wrangler.jsonc --command="$(cat tools/d1/queries/licenses-to-check.sql)"
+```
+
+Use `--command`, not `--file`: with `--remote`, a file is run as an import, which
+doesn't show the rows. Discarded assets are left out.
 
 ## Scheduled Sync
 
