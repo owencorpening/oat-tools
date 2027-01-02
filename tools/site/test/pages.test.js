@@ -829,7 +829,7 @@ test('the Accessibility and Brand Pack page: not on sale until both payment link
   const sold = read(await build({ oneSeat: 'https://pay.example/one?a=1&b=2', tenSeats: 'https://pay.example/ten' }), rel);
   assert.ok(sold.includes('<a class="cta" href="https://pay.example/one?a=1&amp;b=2">Buy one seat, $149</a>'), 'one-seat button');
   assert.ok(sold.includes('<a class="cta" href="https://pay.example/ten">Buy ten seats, $990</a>'), 'ten-seat button');
-  assert.ok(!/not on sale|isn't out yet/i.test(sold), 'the not-on-sale line is gone');
+  assert.ok(!/not on sale|isn't out yet|isn't offered/i.test(sold), 'the not-on-sale line is gone');
   for (const bad of [{ oneSeat: 'https://pay.example/one' }, { tenSeats: 'https://pay.example/ten' }, { oneSeat: 'http://pay.example/one', tenSeats: 'https://pay.example/ten' }]) {
     await assert.rejects(build(bad), /payment link must be an https address/);
   }
@@ -841,7 +841,7 @@ test('the Draftsman pages: one setting says whether 1.0 is out, and nothing call
     const out = path.join(tmpDir('oat-pages-'), 'site');
     await writeSite([art('water', 'part-01', { part: '01' })], out, { series: SERIES, baseUrl: 'https://owensappliedthinking.com', draftsmanReleased });
     const card = (rel) => read(out, rel).match(/>Draftsman<\/a><p>(.*?)<\/p>/)[1];
-    return { home: read(out, pages[0]), privacy: read(out, pages[1]), pack: read(out, pages[2]), cards: [card('tools/index.html'), card('about/index.html')] };
+    return { home: read(out, pages[0]), privacy: read(out, pages[1]), pack: read(out, pages[2]), tools: read(out, 'tools/index.html'), cards: [card('tools/index.html'), card('about/index.html')] };
   };
   const before = await build(undefined);
   const after = await build(true);
@@ -854,13 +854,19 @@ test('the Draftsman pages: one setting says whether 1.0 is out, and nothing call
       assert.ok(site.home.includes(source) && site.privacy.includes(source), `both pages name ${source}`);
     }
     assert.ok(site.privacy.includes('<code>%LOCALAPPDATA%\\draftsman</code>'), 'the cache folder on Windows');
-    for (const html of [site.home, site.privacy]) assert.ok(/doesn't work (on Windows )?yet/.test(html), 'no Google sign-in on Windows');
+    assert.ok(site.home.includes('nobody has signed in to Google there yet'), 'Google sign-in on Windows is untried');
+    assert.ok(site.privacy.includes('<code>%LOCALAPPDATA%\\draftsman-keys</code>, encrypted'), 'where keys are kept on Windows');
+    assert.ok(site.home.includes('A side panel inside Word is planned and isn\'t offered yet.') && site.home.includes('isn\'t on sale yet'), 'the Word panel and the pack can\'t be had, before the release or after');
   }
-  assert.ok(before.home.includes('First release planned for January 12, 2027') && before.home.includes('isn\'t offered yet'));
+  assert.ok(before.home.includes('First release planned for January 12, 2027') && !before.home.includes('<h2>Get it</h2>'));
   assert.ok(before.pack.includes('isn\'t out yet'));
   for (const c of before.cards) assert.ok(c.startsWith('Coming January 12 · free · A publishing assistant'), c);
-  for (const html of [after.home, after.pack, ...after.cards]) assert.ok(!/January 12|planned|isn't out yet|isn't offered yet|Coming/.test(html), 'no wording from before the release');
-  assert.ok(after.pack.includes('Not on sale yet.'), 'the pack goes on sale by its own setting');
+  for (const html of [after.home, after.pack, ...after.cards]) assert.ok(!/January 12|First release|isn't out yet|Coming/.test(html), 'no wording from before the release');
+  for (const cmd of ['/plugin marketplace add owencorpening/Draftsman', '/plugin install draftsman@draftsman', 'npx -y draftsman']) assert.ok(after.home.includes(`<code>${cmd}</code>`), `says how to get it: ${cmd}`);
+  assert.ok(after.pack.includes('Not on sale yet.') && after.pack.includes('The side panel isn\'t offered yet either.'), 'the pack goes on sale by its own setting');
+  assert.ok(after.pack.includes('<meta name="description" content="Not on sale yet'), 'a search result says so too');
+  const row = (html) => /product-row-light\.png" alt="([^"]*)"/.exec(html)[1];
+  assert.ok(/Available now:[^.]*Draftsman\. Coming soon: CreditLine, Riffkit\.$/.test(row(after.tools)), 'the product row\'s alt text says what the picture shows');
   for (const c of after.cards) assert.ok(c.startsWith('Free · A publishing assistant'), c);
   assert.strictEqual(after.privacy, before.privacy, 'the privacy policy does not depend on the release');
 });

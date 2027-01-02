@@ -44,7 +44,7 @@ and have no source here, so `add_to_row.py` adds a product to the finished
 picture. It keeps the picture's and the icons' size, moves the icons closer
 together where the row is full, and leaves every other pixel alone. Each
 picture's measurements are in its `LAYOUTS`; they fit the picture as it was
-before its newest product (the site's: Skillsinator; the others: Cutrate), so
+before its newest product (the site's: Draftsman, from "Coming soon"; the others: Cutrate), so
 the next product needs new ones. The neon icons come from
 `oat-assets/brand/neon-preview/make/neon.py`.
 

@@ -77,11 +77,11 @@ The site is OAT with three parts under it (2026-11-22):
   them, so they keep their URLs too. They aren't in the Free tools list.
   `/tools/draftsman/` and its `privacy/` page are the home page and privacy
   policy of Draftsman's Google OAuth client (`drive.file`), needed for Google's
-  brand verification; fixed URLs. On release day, set `DRAFTSMAN_RELEASED` in
-  `build-site.js` to `true`: that changes the wording on these pages, the Free
-  tools card and the pack's page. The product row picture on Free tools says
-  "Jan 12" in the picture itself, so make it again then
-  (`tools/brand-kit/add_to_row.py`) and change its alt text in `writeSite.js`.
+  brand verification; fixed URLs. `DRAFTSMAN_RELEASED` in `build-site.js`
+  says that 1.0 is out: these pages, the Free tools card and the pack's page
+  follow it. The product row picture on Free tools has Draftsman under "Available
+  now", so going back to `false` also needs the picture and its alt text from
+  before. Until the pack is on sale, the pages say that the panel isn't offered.
 - Draftsman's Accessibility and Brand Pack
   (`/tools/draftsman/accessibility-pack/`, 2027-01-01): what the Word panel does
   free, what the paid pack adds and the two prices. To put it on sale, fill in

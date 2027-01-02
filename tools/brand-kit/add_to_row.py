@@ -6,7 +6,7 @@ The neon rows (the site's /tools/ banner, the LinkedIn cards and banners, an
 article cover) were made outside this repo and have no source, so the new icon
 is added to the picture itself. NAME goes last under "Available now". ICON.png
 is the product's 512 px neon icon: the plain one on light, the -dark one on
-dark (oat-assets/brand/<product>/neon/icon/).
+dark (oat-assets/brand/<product>/neon/icon/, or icon/ where there is no neon one).
 
 The picture and the icons keep their size. Where the row was already full, the
 icons move closer together: LAYOUTS has, for each picture, where every piece is
@@ -26,20 +26,22 @@ def row(old, new, half, top, bottom):
     return [(int(a - half), top, int(a + half), bottom, int(b - a)) for a, b in zip(old, new)]
 
 
-def layout(moves, cx, size, top, label=None):
+def layout(moves, cx, size, top, label=None, clear=()):
     """cx, top and size: the new icon's centre, top edge and width, glow
-    included. label: (font size, baseline), or None for a row without names."""
-    return dict(moves=moves, cx=cx, size=size, top=top, label=label)
+    included. label: (font size, baseline), or None for a row without names.
+    clear: boxes to empty first, for a product that leaves "Coming soon"."""
+    return dict(moves=moves, cx=cx, size=size, top=top, label=label, clear=clear)
 
 
 _FEATURED = [152, 331, 510, 690, 869]
 LAYOUTS = {
-    # The site's /tools/ banner, 2490 x 470: six and three become seven and three.
+    # The site's /tools/ banner, 2490 x 470: Draftsman and its date leave
+    # "Coming soon" for the end of "Available now", so seven and three become
+    # eight and two. Its icon there was the plain one, not a neon one.
     'site': layout(
-        row([185, 439, 693, 947, 1201, 1455], [170, 400, 630, 860, 1090, 1320], 114, 95, 400)
-        + row([1797, 2051, 2305], [1860, 2090, 2320], 114, 95, 435)
-        + [(710, 40, 930, 66, 40), (1950, 40, 2150, 66, 39), (1621, 38, 1631, 412, 79)],
-        1550, 220, 100, (28, 385)),
+        row([1860], [2090], 114, 95, 400)
+        + [(750, 40, 970, 66, 115), (1989, 40, 2189, 66, 115), (1700, 38, 1710, 412, 230)],
+        1780, 220, 100, (28, 385), clear=[(1976, 95, 2204, 435)]),
     # LinkedIn "featured" card, 1200 x 627, five on top; and its first version, with four.
     'featured': layout(row([152, 376, 600, 824, 1048], _FEATURED, 85, 66, 256), 1048, 140, 70, (24, 244)),
     'featured-4': layout(row([225, 475, 725, 975], [152, 376, 600, 824], 85, 66, 256), 1048, 140, 70, (24, 244)),
@@ -71,12 +73,12 @@ def art(L, w, h, icon, name, text):
     return Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg_doc(w, h, body).encode()))).convert('RGBA')
 
 
-def move(px, moves):
-    """A copy of px with each box moved. Boxes must sit on flat background and
-    land on it, clear of each other."""
+def move(px, moves, clear=()):
+    """A copy of px with each box moved, and the boxes in clear emptied. Boxes
+    must sit on flat background and land on it, clear of each other."""
     out = px.copy()
     bg = px[moves[0][1], moves[0][0]] if moves else None
-    for x0, y0, x1, y1, _ in moves:
+    for x0, y0, x1, y1, *_ in [*moves, *clear]:
         b = px[y0:y1, x0:x1]
         for edge in (b[0], b[-1], b[:, 0], b[:, -1]):
             if (edge != bg).any():
@@ -94,7 +96,7 @@ def add(L, img, icon, name):
     from brandlib import INK, LIMESTONE
     px = np.asarray(img.convert('RGB'))
     h, w = px.shape[:2]
-    out = move(px, L['moves'])
+    out = move(px, L['moves'], L['clear'])
     light = px[int(L['top']), L['moves'][0][0] if L['moves'] else 0].mean() > 128
     new = art(L, w, h, icon, name, INK if light else LIMESTONE)
     box = new.getchannel('A').getbbox()
